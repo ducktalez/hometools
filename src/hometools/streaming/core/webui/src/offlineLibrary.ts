@@ -96,7 +96,7 @@ export function initOfflineLibrary(cfg: OfflineLibraryCfg): OfflineLibrary {
       s.inPlaylist = true;
       s.currentPlaylistId = OFFLINE_PATH;
       s.playlistItems = items;
-      cfg.enterTrackListView({ title: "Downloaded", backDisabled: false, resetIndex: true });
+      cfg.enterTrackListView({ title: "Downloaded", resetIndex: true });
       showUsage(ready);
     });
   }

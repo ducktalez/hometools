@@ -34,16 +34,18 @@ header {
 .logo-home-btn svg { width: 20px; height: 20px; }
 .logo-home-btn:hover { opacity: 0.75; }
 .logo-home-btn:disabled, .logo-home-btn.disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
-.back-btn:disabled, .back-btn.disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
-.play-all-btn:disabled, .play-all-btn.disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
-.logo-title {
-  font-size: 1.1rem; font-weight: 700; color: var(--accent);
-  user-select: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; min-width: 0;
+.hist-btn, .back-btn {
+  background: none; border: none; line-height: 1; cursor: pointer; padding: 0 2px;
+  color: inherit; flex-shrink: 0; -webkit-tap-highlight-color: transparent;
+  display: inline-flex; align-items: center; justify-content: center;
 }
-/* Flexible spacer — pushes play-all/view-toggle/tools/search to the right,
-   keeping the header structure constant regardless of which leading
-   elements (logo-title vs. breadcrumb) are currently visible. */
-.header-spacer { flex: 1 1 auto; min-width: 0.5rem; }
+.hist-btn svg, .back-btn svg { width: 20px; height: 20px; }
+.hist-btn:hover, .back-btn:hover { opacity: 0.75; color: var(--accent); }
+.hist-btn:disabled, .back-btn:disabled, .back-btn.disabled { opacity: 0.3; cursor: not-allowed; pointer-events: none; }
+/* Header = 3 fixed zones: nav | address bar (stretches) | actions. Same in every view. */
+.hdr-nav { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
+.hdr-actions { display: flex; align-items: center; gap: 0.75rem; flex: 0 1 auto; min-width: 0; }
+header #global-search-input { flex: 0 1 220px; min-width: 80px; }
 .offline-close, .offline-action-btn {
   background: var(--surface2); color: var(--text); border: 1px solid #444;
   border-radius: 999px; cursor: pointer; padding: 0.4rem 0.8rem;

@@ -1,25 +1,11 @@
 /**
- * "Play all" for the current folder.
- * (`playAllCurrent`). State via `htState`, view effects via hooks.
+ * Folder playback entry points (descend, play folder, leaf-folder playlist view).
+ * State via `htState`, view effects via hooks.
  */
 
 import { getState } from "./stateBridge";
 import { itemsUnder } from "./catalogQuery";
 import { rebuildShuffleQueue } from "./shuffle";
-
-export interface PlayAllHooks {
-  /** Direct files of a folder (app `contentsAt(path).files`). */
-  filesAt(path: string): CatalogItem[];
-  showPlaylist(items: CatalogItem[], autoplay: boolean): void;
-}
-
-export function playAllCurrent(hooks: PlayAllHooks): void {
-  const s = getState();
-  if (!s) return;
-  let items = itemsUnder(s.currentPath, s.allItems);
-  if (!items.length) items = hooks.filesAt(s.currentPath);
-  if (items.length) hooks.showPlaylist(items, true);
-}
 
 export interface FolderNavHooks {
   showFolderView(): void;
@@ -63,7 +49,7 @@ export function playAllIn(name: string, hooks: FolderNavHooks): void {
 export interface ShowPlaylistHooks {
   destroyPlaylistDragDrop(): void;
   sortByFolderOrder(path: string, items: CatalogItem[]): CatalogItem[];
-  enterTrackListView(opts: { backDisabled: boolean; resetIndex: boolean }): void;
+  enterTrackListView(opts: { resetIndex: boolean }): void;
   refreshFolderRatings(items: CatalogItem[]): void;
   playTrack(idx: number): void;
   restoreLastEpisode(): void;
@@ -87,7 +73,7 @@ export function showPlaylist(
   s.currentPlaylistId = "__folder__";
   s.playlistItems = hooks.sortByFolderOrder(s.currentPath, items);
 
-  hooks.enterTrackListView({ backDisabled: !s.currentPath, resetIndex: true });
+  hooks.enterTrackListView({ resetIndex: true });
 
   hooks.refreshFolderRatings(items);
   if (s.shuffleMode) rebuildShuffleQueue(startIdx || 0);

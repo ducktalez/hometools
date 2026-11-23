@@ -102,7 +102,7 @@ export interface PlayDuplicatesHooks {
   toast(msg: string): void;
   closePanel(): void;
   destroyPlaylistDragDrop(): void;
-  enterTrackListView(opts: { title: string; playAllDisabled: boolean; collapseFilterBar: boolean; resetIndex: boolean }): void;
+  enterTrackListView(opts: { title: string; collapseFilterBar: boolean; resetIndex: boolean }): void;
   rebuildShuffleQueue(startIndex: number): void;
 }
 /**
@@ -127,7 +127,6 @@ export function playDuplicates(dupeMap: DupeMap, h: PlayDuplicatesHooks): void {
   st.playlistItems = dupeItems as unknown as CatalogItem[];
   h.enterTrackListView({
     title: "Duplikate (" + keys.length + " Gruppen)",
-    playAllDisabled: true,
     collapseFilterBar: true,
     resetIndex: true,
   });

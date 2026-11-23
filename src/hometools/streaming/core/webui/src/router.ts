@@ -6,6 +6,7 @@
  */
 
 import { getState } from "./stateBridge";
+import { navIndex, setNavMax, notifyNavChange } from "./navHistory";
 
 export interface UrlState {
   view: string;
@@ -90,6 +91,7 @@ export function createRouter(h: RouterHooks): Router {
      overwrite the deep-link URL the user reloaded with. */
   let suppress = true;
   let lastKey = "";
+  if (!(history.state && typeof history.state._i === "number")) setNavMax(0); // fresh entry: no forward history
 
   function collectUiState(s: UrlState): UrlState {
     const sortField = document.getElementById("sort-field") as HTMLSelectElement | null;
@@ -156,12 +158,19 @@ export function createRouter(h: RouterHooks): Router {
       return;
     }
     try {
-      if (k === lastKey) history.replaceState(s, "", url);
-      else history.pushState(s, "", url);
+      if (k === lastKey || !lastKey) {
+        // first sync after load replaces the entry, so "/" and "/?view=folder" aren't two history steps
+        history.replaceState({ ...s, _i: navIndex() }, "", url);
+      } else {
+        const i = navIndex() + 1;
+        history.pushState({ ...s, _i: i }, "", url);
+        setNavMax(i);
+      }
     } catch {
       /* ignore */
     }
     lastKey = k;
+    notifyNavChange();
   }
 
   function markTrack(trackRp: string): void {

@@ -1489,7 +1489,7 @@ def test_header_controls_only_touched_by_shared_state_function():
     the entry points delegate, so no view can show/hide a control the
     others don't have."""
     header, track, grid = _view_entry_bodies()
-    for control in ("d.headerTitle.textContent", "d.backBtn.classList", "d.playAllBtn.classList", "h.applyViewMode()"):
+    for control in ("d.backBtn.classList", "h.renderBreadcrumb(loc)", "h.applyViewMode()"):
         assert control in header, control
     # Neither entry point may set header controls itself.
     for name, body in (("enterTrackListView", track), ("enterFolderGridView", grid)):

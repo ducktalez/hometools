@@ -9,7 +9,6 @@ describe("catalogStateOpts", () => {
     expect(o.trackCount).toBe("Loading\u2026");
     expect(o.contentHtml).toContain("Loading library\u2026");
     expect(o.disableSearch).toBe(true);
-    expect(o.playAllDisabled).toBe(true);
   });
   it("error: escapes detail", () => {
     const o = catalogStateOpts("error", "<b>x", esc);
@@ -41,14 +40,15 @@ function el() {
 
 function setup(recent: { hidden: boolean } | null = { hidden: false }) {
   const dom = {
-    headerTitle: el(), backBtn: el(), playAllBtn: el(), folderGrid: el(), trackView: el(),
+    backBtn: el(), folderGrid: el(), trackView: el(),
     filterBar: el(), playerBar: el(), trackCount: el(), searchInput: el(), player: el(),
   };
   const calls: string[] = [];
+  const crumbs: any[] = [];
   const h = {
     dom,
-    originalTitle: "Orig",
-    renderBreadcrumb: () => calls.push("crumb"),
+    rootLabel: "Orig",
+    renderBreadcrumb: (loc: unknown) => (calls.push("crumb"), crumbs.push(loc)),
     applyViewMode: () => calls.push("viewMode"),
     initGlobalSearch: () => calls.push("initSearch"),
     hideGlobalSearch: () => calls.push("hideSearch"),
@@ -57,29 +57,31 @@ function setup(recent: { hidden: boolean } | null = { hidden: false }) {
     routerUpdate: () => calls.push("router"),
   };
   vi.stubGlobal("document", { getElementById: (id: string) => (id === "recent-section" ? recent : null) });
-  return { dom, calls, h: h as unknown as ViewHooks, recent };
+  return { dom, calls, crumbs, h: h as unknown as ViewHooks, recent };
 }
 
 describe("applyHeaderState", () => {
-  it("title falls back: opts.title > leaf of currentPath > original", () => {
+  it("location: opts.title > currentPath > root", () => {
     const s = installState({ allItems: [item("a")] });
     const t = setup();
     applyHeaderState({ title: "T" }, t.h);
-    expect(t.dom.headerTitle.textContent).toBe("T");
+    expect(t.crumbs[0].crumbs.map((c: { label: string }) => c.label)).toEqual(["Orig", "T"]);
     s.currentPath = "A/B";
     applyHeaderState({}, t.h);
-    expect(t.dom.headerTitle.textContent).toBe("B");
+    expect(t.crumbs[1].crumbs.map((c: { label: string }) => c.label)).toEqual(["Orig", "A", "B"]);
     s.currentPath = "";
     applyHeaderState(null, t.h);
-    expect(t.dom.headerTitle.textContent).toBe("Orig");
+    expect(t.crumbs[2].crumbs.map((c: { label: string }) => c.label)).toEqual(["Orig"]);
   });
-  it("toggles disabled classes, refreshes breadcrumb + view toggle", () => {
-    installState({ allItems: [item("a")] });
+  it("up button disabled only at root, refreshes breadcrumb + view toggle", () => {
+    const s = installState({ allItems: [item("a")] });
     const t = setup();
-    applyHeaderState({ backDisabled: true, playAllDisabled: false }, t.h);
+    applyHeaderState({}, t.h);
     expect(t.dom.backBtn.cls.has("disabled")).toBe(true);
-    expect(t.dom.playAllBtn.cls.has("disabled")).toBe(false);
-    expect(t.calls).toEqual(["crumb", "viewMode", "initSearch"]);
+    s.currentPath = "A";
+    applyHeaderState({}, t.h);
+    expect(t.dom.backBtn.cls.has("disabled")).toBe(false);
+    expect(t.calls.slice(0, 3)).toEqual(["crumb", "viewMode", "initSearch"]);
   });
   it("search hidden when catalog empty or disableSearch", () => {
     installState({ allItems: [] });
@@ -140,8 +142,7 @@ describe("enterFolderGridView", () => {
     expect(t.dom.playerBar.cls.has("view-hidden")).toBe(true);
     const t2 = setup();
     t2.dom.player.currentSrc = "blob:x";
-    enterFolderGridView({ backDisabled: true }, t2.h);
-    expect(t2.dom.backBtn.cls.has("disabled")).toBe(true);
+    enterFolderGridView({}, t2.h);
     expect(t2.dom.playerBar.cls.has("view-hidden")).toBe(false);
   });
 });

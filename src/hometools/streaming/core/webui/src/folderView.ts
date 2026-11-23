@@ -44,7 +44,7 @@ export interface FolderViewHooks {
   toolActive(): boolean;
   contentsAt(path: string): FolderContents;
   destroyPlaylistDragDrop(): void;
-  enterFolderGridView(opts: { playAllDisabled?: boolean; trackCount?: string; contentHtml?: string }): void;
+  enterFolderGridView(opts: { trackCount?: string; contentHtml?: string }): void;
   showPlaylist(items: CatalogItem[], autoplay: boolean, startIdx?: number): void;
   loadRecentlyPlayed(): void;
   openOfflineLibrary(): void;
@@ -155,7 +155,7 @@ function wireFolderCards(h: FolderViewHooks): void {
         if (t.closest(".folder-play-btn") || t.closest(".lang-select-btn")) return;
         if (multi) {
           /* default-language variant, else first */
-          const def = variants!.find((v) => v.lang === h.defaultLang);
+          const def = variants!.find((v) => (v.lang || h.defaultLang) === h.defaultLang);
           h.navigateInto(def ? def.name : card.dataset.folder || "");
         } else {
           h.navigateInto(card.dataset.folder || "");
@@ -192,7 +192,6 @@ export function showFolderView(h: FolderViewHooks): void {
 
   if (c.folders.length === 0 && c.files.length === 0) {
     h.enterFolderGridView({
-      playAllDisabled: true,
       trackCount: "",
       contentHtml: '<div class="empty-hint">No items found. Run a sync first.</div>',
     });

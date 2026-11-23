@@ -187,17 +187,6 @@ body.tool-show-file-mover .track-queue-btn { display: none; }
   line-height: 0; flex-shrink: 0;
 }
 .lang-badge svg { width: 18px; height: 12px; display: block; }
-/* Fixed-position primary-language flag on video folder cards (top-right corner).
-   Always rendered for mono-lingual folders so the default language is visible. */
-.folder-lang-corner {
-  position: absolute; top: 6px; right: 6px;
-  z-index: 3; pointer-events: none;
-  background: rgba(0,0,0,0.55); border-radius: 3px;
-  padding: 2px; line-height: 0;
-}
-.folder-lang-corner .composite-flag,
-.folder-lang-corner .lang-badge { margin: 0; }
-.folder-grid.list-mode .folder-lang-corner { top: 4px; right: 4px; }
 /* Composite flag: main flag + optional smaller subtitle flag overlay */
 .composite-flag {
   position: relative; display: inline-block; width: 22px; height: 14px;
@@ -222,6 +211,19 @@ body.tool-show-file-mover .track-queue-btn { display: none; }
 .lang-select-btn:hover { border-color: var(--accent); background: rgba(255,255,255,0.05); }
 .lang-select-btn.active-lang { border-color: var(--accent); }
 .folder-count .lang-select-btn + .lang-select-btn { margin-left: 2px; }
+/* Language table row: others | EN | main (right-aligned, columns line up across cards) */
+.lang-table { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.lang-col { display: inline-flex; align-items: center; justify-content: flex-end; min-height: 22px; }
+.lang-col-other { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.lang-col-en, .lang-col-main { flex: 0 0 auto; width: 50px; }
+.lang-flag-cell { display: inline-flex; align-items: center; gap: 3px; padding: 2px 4px; border: 1px solid transparent; font-size: 0.7rem; color: var(--sub); }
+/* Count: room for 2 digits; 3+ digits grow leftwards over the flag */
+.lang-select-count {
+  display: inline-block; width: 2ch; text-align: right; white-space: nowrap;
+  direction: rtl; font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+}
+.lang-placeholder { opacity: 0.25; filter: grayscale(1); pointer-events: none; }
 /* Multi-language folder cards */
 .multi-lang-folder { position: relative; }
 /* Language picker overlay */

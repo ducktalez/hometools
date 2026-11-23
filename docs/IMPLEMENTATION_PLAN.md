@@ -44,19 +44,23 @@ in `git log`.
 
 ### UI-Template-Vereinheitlichung: Header, List-Toolbar, List-Item
 
-**Status:** Phase 1 (Header) fertig — `_applyHeaderState()` ist der einzige
-Schreiber von Header-Controls; die zwei Entry-Points
-(`_enterTrackListView` / `_enterFolderGridView`, `app.ts`)
-delegieren dorthin. Regel: **jedes Control existiert in jedem View**, nur
-Inhalt/enabled-Zustand unterscheidet sich — kein Control darf in einem View
-fehlen. Die alte Regel „globale Suche nur in Ordneransicht" ist damit weg
-(Suche fehlte sichtbar in Playlists). `globalSearch()`,
-`showLoadingState()`, `showCatalogLoadError()` delegieren ebenfalls;
-Error-View nutzt disabled-Klasse statt `style.display='none'`;
-recent-section-Hide zentral. `IC_LIST`/`SVG_LIST` mit Bullets, damit der
-View-Toggle nicht mehr wie ein Hamburger-Menü aussieht.
-Phase 2 (Toolbar) teilweise. Phase 3+ offen.
-Offline/„Downloaded"-View (`openOfflineLibrary()`) ging
+**Status:** Phase 1 (Header) fertig — Location-Modell: `viewLocation.ts::buildLocation(rootLabel, path, title?)`
+liefert Crumbs + `canUp`; `applyHeaderState()` (`viewEntry.ts`) ist der einzige
+Schreiber und rendert Breadcrumb (`breadcrumb.ts`) + `>`-Button. Header =
+3 feste Zonen `.hdr-nav | .breadcrumb | .hdr-actions`, in jedem View identisch
+(Audio und Video, gleicher Core, nur `rootLabel` unterscheidet). Virtuelle Views
+(Playlist, Suche, Downloaded, Duplikate) hängen direkt unter der Root-Crumb.
+Play-All-Button entfernt (war immer versteckt).
+Regel: **jedes Control existiert in jedem View**, nur
+Inhalt/enabled-Zustand unterscheidet sich.
+
+Roadmap (Hierarchie, je Ebene Core + Plug-ins):
+- L0 Shell · L1 Header (fertig) · L2 Toolbar/Filterleiste (nächster Schritt, Core + Capability-Flags)
+- L3 Content-Templates (Core; medienspezifische Plug-ins, z.B. Video-Sprachtabelle, Audio-Playlist-Tools)
+- L4 Player = **GRENZE**: Audio-Playerbar vs. Video-Overlay strukturell verschieden;
+  nur Controls-API/MediaSession/Queue geteilt, UI bleibt getrennt.
+
+Phase 2 (Toolbar) teilweise. Phase 3+ offen.Offline/„Downloaded"-View (`openOfflineLibrary()`) ging
 bisher über `showPlaylist()` + manuellen `headerTitle.textContent`-Patch
 danach (gleicher Drift-Bug wie das alte `playUserPlaylist()`) — jetzt direkt
 über `_enterTrackListView({title:'Downloaded', ...})`, wie Favoriten/Titel/

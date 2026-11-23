@@ -20,6 +20,8 @@ export interface PlayerConfig {
   playlistSyncIntervalMs: number;
   languageGroups: Record<string, string>;
   defaultLanguage: string;
+  /** First crumb of the header address bar ("Audio" / "Video"). */
+  rootLabel: string;
   audiobookDirs: string[];
   bpmMin: number;
   bpmMax: number;

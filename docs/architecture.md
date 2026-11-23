@@ -139,7 +139,7 @@ Details + usage: `webui/README.md`.
   (persisted filter/view state). `window.originalTitle` is the only other
   window global (`globals.d.ts`).
 - **Feature modules:** one file per concern (`queue.ts`, `filterChain.ts`,
-  `folderContents.ts`, `trackRows.ts`, `router.ts`, `offlineDb.ts`, ...);
+  `folderContents.ts`, `viewLocation.ts` (pure location model for header breadcrumb), `trackRows.ts`, `router.ts`, `navHistory.ts` (header back/forward buttons), `offlineDb.ts`, ...);
   pure ones take explicit params. `offlineDb.ts` name/version = contract with
   the SW in `_pwa.py`.
 - **Icons:** `_svg.py` (`SVG_*`) is the single source; `_html.py` puts them in
@@ -154,14 +154,18 @@ Details + usage: `webui/README.md`.
 
 Quick "where does X live" lookup — one line each, grouped by area.
 
-**UI/rendering** (`server_utils/`): header `<header>` (`_html.py`, always
-zurück|Home|Breadcrumb|spacer|Tools|Suche, `renderBreadcrumb()` in
-`breadcrumb.ts` — inline in header, no separate nav row, no unicode icons) ·
-header state: `_applyHeaderState()` (`app.ts`) is the
+**UI/rendering** (`server_utils/`): header `<header>` (`_html.py`, 3 zones
+`.hdr-nav` (hist back/fwd, Home, `>` up) | `.breadcrumb` (address bar) |
+`.hdr-actions` (view-toggle, Tools, Suche); identical in every view, audio+video;
+`rootLabel` from `#ht-config`; no unicode icons) · location model
+`viewLocation.ts::buildLocation` → `breadcrumb.ts::renderBreadcrumb` ·
+header state: `applyHeaderState()` (`viewEntry.ts`) is the
 ONLY writer of header controls; the two view entry points
-`_enterTrackListView()` / `_enterFolderGridView()` delegate to it, so every
+`enterTrackListView()` / `enterFolderGridView()` delegate to it, so every
 view shows the same controls (incl. global search) and differs only in
-content/enabled state · kebab menu `_openCtxMenu()`
+content/enabled state · **view hierarchy / audio-video boundary**: L1 header
+= shared core; L4 player (audio bar vs. video overlay) = intentionally separate,
+see `docs/IMPLEMENTATION_PLAN.md` "UI-Template-Vereinheitlichung" · kebab menu `_openCtxMenu()`
 (`ctxMenu.ts`) · playlists `playlists.py` +
 `playlistWiring.ts` · smart playlists `smart_playlists.py` +
 `smartPlaylist.ts` · queue `queue.ts` · tools panel `localStorage['ht-tools']`

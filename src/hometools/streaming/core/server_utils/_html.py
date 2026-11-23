@@ -13,6 +13,7 @@ from ._svg import (
     SVG_BOARD,
     SVG_CAST,
     SVG_CHECK,
+    SVG_CHEVRON_RIGHT,
     SVG_CHEVRONS_DOWN,
     SVG_CHEVRONS_UP,
     SVG_CLOSE_X,
@@ -34,6 +35,8 @@ from ._svg import (
     SVG_FOLDER_PLAY,
     SVG_FULLSCREEN,
     SVG_GRID,
+    SVG_HIST_BACK,
+    SVG_HIST_FWD,
     SVG_HISTORY,
     SVG_HOME,
     SVG_LYRICS,
@@ -79,6 +82,7 @@ def _render_player_config_json(
     default_language: str,
     bpm_min: int,
     bpm_max: int,
+    root_label: str,
 ) -> str:
     """Build the ``#ht-config`` JSON blob read by ``webui/src/config.ts`` (``PlayerConfig``).
 
@@ -145,6 +149,7 @@ def _render_player_config_json(
         "playlistSyncIntervalMs": playlist_sync_interval_ms,
         "languageGroups": language_groups,
         "defaultLanguage": default_language,
+        "rootLabel": root_label,
         "audiobookDirs": audiobook_dirs,
         "bpmMin": bpm_min,
         "bpmMax": bpm_max,
@@ -219,6 +224,7 @@ def render_media_page(
         default_language=default_language,
         bpm_min=bpm_min,
         bpm_max=bpm_max,
+        root_label="Video" if media_element_tag == "video" else "Audio",
     )
     # Vite/TS migration Phase 4/5 (docs/IMPLEMENTATION_PLAN.md): the built
     # webui bundle (if present — see server_utils/_static.py) provides
@@ -579,16 +585,19 @@ def render_media_page(
 </head>
 <body>
   <header>
-    <button class="back-btn" id="back-btn" title="Back to folders">{SVG_BACK}</button>
-    <button class="logo-home-btn" id="header-logo" title="Zurück zur Startseite">{SVG_HOME}</button>
-    <span class="logo-title" id="header-title"></span>
+    <div class="hdr-nav">
+      <button class="hist-btn" id="hist-back-btn" title="Seite zurück" disabled>{SVG_HIST_BACK}</button>
+      <button class="hist-btn" id="hist-fwd-btn" title="Seite vorwärts" disabled>{SVG_HIST_FWD}</button>
+      <button class="logo-home-btn" id="header-logo" title="Zurück zur Startseite">{SVG_HOME}</button>
+      <button class="back-btn" id="back-btn" title="Eine Ebene nach oben" disabled>{SVG_CHEVRON_RIGHT}</button>
+    </div>
     <nav class="breadcrumb" id="breadcrumb"></nav>
-    <span class="header-spacer"></span>
-    <button class="play-all-btn" id="play-all-btn" title="Play all">{SVG_PLAY} Play All</button>
-    <button class="view-toggle" id="view-toggle" title="Ansicht wechseln">{SVG_GRID}</button>
-    {mode_controls_html}
-    {playlist_pill_html}
-    <input id="global-search-input" class="header-search ht-search-box view-hidden" type="search" autocomplete="off" />
+    <div class="hdr-actions">
+      <button class="view-toggle" id="view-toggle" title="Ansicht wechseln">{SVG_GRID}</button>
+      {mode_controls_html}
+      {playlist_pill_html}
+      <input id="global-search-input" class="header-search ht-search-box view-hidden" type="search" autocomplete="off" />
+    </div>
   </header>
 
 

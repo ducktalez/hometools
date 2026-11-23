@@ -170,6 +170,7 @@ export function refreshPoll(h: CatalogFetchHooks): void {
 /** User-triggered: clear caches, rebuild server index, poll until done. */
 export function refreshCatalog(h: CatalogFetchHooks): void {
   refreshBtn()?.classList.add("spinning");
+  h.toast("Katalog wird neu geladen\u2026");
   h.clearCache();
   h.clearLocalDeleted();
   h.resetRatingRefresh();

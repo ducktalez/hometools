@@ -69,6 +69,7 @@ describe("router restore/update", () => {
     r.update();
     expect(pushState).not.toHaveBeenCalled();
     r.restore();
+    r.update(); // first sync replaces the load entry
     st.currentPath = "movies";
     r.update();
     expect(pushState).toHaveBeenCalledTimes(1);
@@ -97,10 +98,23 @@ describe("router restore/update", () => {
     st.filteredItems = [{ relative_path: "a/1.mp3" }, { relative_path: "a/2.mp3" }];
     st.currentIndex = 0;
     r.update();
+    expect(replaceState).toHaveBeenCalledTimes(1);
+    expect(pushState).not.toHaveBeenCalled();
     st.currentIndex = 1;
     loc.search = "?view=playlist&path=a&track=a%2F1.mp3";
     r.update();
+    expect(replaceState).toHaveBeenCalledTimes(2);
+  });
+  it("first update replaces entry; later view change pushes with _i", () => {
+    const r = createRouter(hooks());
+    r.restore();
+    r.update();
     expect(replaceState).toHaveBeenCalledTimes(1);
+    expect(pushState).not.toHaveBeenCalled();
+    st.currentPath = "movies";
+    r.update();
+    expect(pushState).toHaveBeenCalledTimes(1);
+    expect(pushState.mock.calls[0][0]._i).toBe(1);
   });
 });
 

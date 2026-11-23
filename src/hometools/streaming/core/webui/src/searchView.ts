@@ -115,8 +115,6 @@ export function globalSearch(needle: string, h: SearchViewHooks): void {
   // don't apply to search results.
   h.enterTrackListView({
     title: searchTitle(totalCount),
-    backDisabled: false,
-    playAllDisabled: true,
     hideFilterBar: true,
     skipFilter: true,
     trackCount: searchTrackCountLabel(results.length, folderMatches.length, h.itemNoun),

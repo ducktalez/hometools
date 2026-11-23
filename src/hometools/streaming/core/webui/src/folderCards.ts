@@ -39,45 +39,71 @@ export function folderCardHtml(f: FolderEntry, o: FolderCardOpts): string {
     (f.isFavorite ? " fav-folder" : "") + (isAudiobook ? " audiobook-folder" : "") + (hasVariants ? " multi-lang-folder" : "");
   const variantsAttr = hasVariants ? ' data-variants="' + esc(JSON.stringify(variants)) + '"' : "";
 
-  // Video: single primary-language corner flag; suppress inline badge.
-  let cornerFlagHtml = "";
-  if (o.isVideo && !o.showOrigNames && !hasVariants) {
-    const primaryLang = (f.languages && f.languages[0]) || o.defaultLang;
-    const pf = o.compositeFlagHtml(primaryLang, f.subLang || "");
-    if (pf) cornerFlagHtml = '<span class="folder-lang-corner">' + pf + "</span>";
-    langBadges = "";
-  }
+  const mainLang = o.defaultLang;
+  const placeholder = (lang: string): string => {
+    const pf = o.compositeFlagHtml(lang, "");
+    return pf ? '<span class="lang-flag-cell lang-placeholder" aria-hidden="true">' + pf + '<span class="lang-select-count"></span></span>' : "";
+  };
+  const langTable = (cols: { other: string; en: string; main: string }): string =>
+    '<div class="lang-table">' +
+    '<span class="lang-col lang-col-other">' + cols.other + "</span>" +
+    (mainLang !== "en" ? '<span class="lang-col lang-col-en">' + (cols.en || placeholder("en")) + "</span>" : "") +
+    '<span class="lang-col lang-col-main">' + (cols.main || placeholder(mainLang)) + "</span>" +
+    "</div>";
+  const place = (cols: { other: string; en: string; main: string }, lang: string, html: string): void => {
+    if (lang === mainLang) cols.main += html;
+    else if (lang === "en") cols.en += html;
+    else cols.other += html;
+  };
 
   let countContent: string;
   if (hasVariants && !o.showOrigNames && variants) {
-    const sortedV = variants.slice().sort((a, b) => {
-      if (a.lang === o.defaultLang && b.lang !== o.defaultLang) return -1;
-      if (b.lang === o.defaultLang && a.lang !== o.defaultLang) return 1;
-      return (a.lang || "").localeCompare(b.lang || "");
-    });
-    countContent = "";
-    sortedV.forEach((v) => {
-      const flag = o.compositeFlagHtml(v.lang, v.subLang);
-      if (flag) {
-        countContent +=
+    // Table row: [others...] [EN column] [main-language column, right-aligned]
+    const cols = { other: "", en: "", main: "" };
+    variants
+      .slice()
+      .sort((a, b) => (a.lang || mainLang).localeCompare(b.lang || mainLang))
+      .forEach((v) => {
+        const lang = v.lang || mainLang; // untagged variant = main language
+        const flag = o.compositeFlagHtml(lang, v.subLang);
+        if (!flag) return;
+        place(
+          cols,
+          lang,
           '<button class="lang-select-btn" data-variant-name="' + esc(v.name) + '" title="' +
-          esc(
-            (o.langNames[v.lang] || v.lang || "") +
-              (v.subLang ? " + " + (o.langNames[v.subLang] || v.subLang) + " Sub" : "") +
-              " (" + v.count + ")"
-          ) +
-          '">' + flag + '<span class="lang-select-count">' + v.count + "</span></button>";
-      }
-    });
-    if (!countContent) countContent = f.count + " " + noun;
+            esc(
+              (o.langNames[lang] || lang) +
+                (v.subLang ? " + " + (o.langNames[v.subLang] || v.subLang) + " Sub" : "") +
+                " (" + v.count + ")"
+            ) +
+            '">' + flag + '<span class="lang-select-count">' + v.count + "</span></button>"
+        );
+      });
+    countContent = cols.other || cols.en || cols.main ? langTable(cols) : f.count + " " + noun;
   } else {
     countContent = f.count + " " + noun;
+    // Video, single language: same cell as variants (flag + count) in its table column
+    if (o.isVideo && !o.showOrigNames) {
+      const lang = (f.languages && f.languages[0]) || mainLang;
+      const pf = o.compositeFlagHtml(lang, f.subLang || "");
+      if (pf) {
+        const cols = { other: "", en: "", main: "" };
+        place(
+          cols,
+          lang,
+          '<span class="lang-flag-cell" title="' +
+            esc((o.langNames[lang] || lang) + " (" + f.count + ")") +
+            '">' + pf + '<span class="lang-select-count">' + f.count + "</span></span>"
+        );
+        countContent = langTable(cols);
+      }
+      langBadges = "";
+    }
   }
 
   return (
     '<div class="folder-card' + extraClass + '" data-folder="' + esc(f.name) + '"' + variantsAttr + ">" +
     favBadge +
-    cornerFlagHtml +
     '<img class="folder-thumb" src="' + esc(thumbSrc) + '" alt="" loading="lazy">' +
     '<div class="folder-name">' + esc(displayLabel) + (langBadges && !hasVariants ? " " + langBadges : "") + "</div>" +
     '<div class="folder-count">' + countContent + "</div>" +

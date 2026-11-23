@@ -2,43 +2,36 @@ import { describe, it, expect, vi } from "vitest";
 import { installState } from "./helpers";
 import { renderBreadcrumb } from "../src/breadcrumb";
 import type { BreadcrumbHooks } from "../src/breadcrumb";
+import { buildLocation } from "../src/viewLocation";
 
 function mk() {
-  const cls = new Set<string>();
   let click: (() => void) | null = null;
   const link = { dataset: { path: "a/b" }, addEventListener: (_t: string, f: () => void) => (click = f) };
   const hooks = {
-    breadcrumb: {
-      classList: { add: (c: string) => cls.add(c), remove: (c: string) => cls.delete(c) },
-      innerHTML: "",
-      querySelectorAll: () => [link],
-    },
-    headerTitle: { style: { display: "x" } },
+    breadcrumb: { innerHTML: "", querySelectorAll: () => [link] },
     escHtml: (s: unknown) => String(s),
     showFolderView: vi.fn(),
   };
-  return { hooks, cls, click: () => click!() };
+  return { hooks, click: () => click!() };
 }
 
 describe("renderBreadcrumb", () => {
-  it("hides when no path", () => {
+  it("root only: current crumb, no links", () => {
     installState({ currentPath: "" });
     const m = mk();
-    m.cls.add("visible");
-    renderBreadcrumb(m.hooks as unknown as BreadcrumbHooks);
-    expect(m.cls.has("visible")).toBe(false);
-    expect(m.hooks.headerTitle.style.display).toBe("");
+    renderBreadcrumb(buildLocation("Video", ""), m.hooks as unknown as BreadcrumbHooks);
+    expect(m.hooks.breadcrumb.innerHTML).toContain('class="current"');
+    expect(m.hooks.breadcrumb.innerHTML).toContain("Video");
+    expect(m.hooks.breadcrumb.innerHTML).not.toContain("<a");
   });
-  it("shows path, hides title, link click navigates", () => {
+  it("path: parent crumbs are links, link click navigates", () => {
     const s = installState({ currentPath: "a/b/c" });
     const m = mk();
-    renderBreadcrumb(m.hooks as unknown as BreadcrumbHooks);
-    expect(m.cls.has("visible")).toBe(true);
-    expect(m.hooks.headerTitle.style.display).toBe("none");
+    renderBreadcrumb(buildLocation("Video", "a/b/c"), m.hooks as unknown as BreadcrumbHooks);
     expect(m.hooks.breadcrumb.innerHTML).toContain('data-path="a/b"');
+    expect(m.hooks.breadcrumb.innerHTML).toContain('data-path=""');
     m.click();
     expect(s.currentPath).toBe("a/b");
     expect(m.hooks.showFolderView).toHaveBeenCalled();
   });
 });
-

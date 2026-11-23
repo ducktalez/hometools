@@ -46,12 +46,16 @@ describe("folderCardHtml", () => {
     expect(h).toContain(">#A<");
     expect(h).not.toContain("<de>");
   });
-  it("video corner flag, default lang fallback, no inline badge", () => {
+  it("video single lang: flag in table column, default lang fallback, no inline badge", () => {
     const h = folderCardHtml(f({ languages: [] }), { ...o, isVideo: true });
-    expect(h).toContain('folder-lang-corner">[de]');
+    expect(h).toContain('lang-col-main"><span class="lang-flag-cell" title="Deutsch (1)">[de]<span class="lang-select-count">1</span>');
+    expect(h).not.toContain("1 track");
+    expect(h).not.toContain("folder-lang-corner");
     expect(h).not.toContain("<de>");
+    const e = folderCardHtml(f({ languages: ["en"] }), { ...o, isVideo: true });
+    expect(e).toContain('lang-col-en"><span class="lang-flag-cell" title="English (1)">[en]');
   });
-  it("variants: sorted, default lang first, buttons + data attr", () => {
+  it("variants: table columns (others | en | main last), buttons + data attr", () => {
     const v = [
       { name: "x-en", lang: "en", subLang: "", count: 2 },
       { name: "x-de", lang: "de", subLang: "en", count: 3 },
@@ -59,7 +63,8 @@ describe("folderCardHtml", () => {
     const h = folderCardHtml(f({ variants: v, count: 5 }), o);
     expect(h).toContain("multi-lang-folder");
     expect(h).toContain("data-variants=");
-    expect(h.indexOf('data-variant-name="x-de"')).toBeLessThan(h.indexOf('data-variant-name="x-en"'));
+    expect(h.indexOf('data-variant-name="x-en"')).toBeLessThan(h.indexOf('data-variant-name="x-de"'));
+    expect(h).toContain("lang-col-main");
     expect(h).toContain("Deutsch + English Sub (3)");
     expect(h).not.toContain("folder-lang-corner");
   });

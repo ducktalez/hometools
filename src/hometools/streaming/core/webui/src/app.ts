@@ -35,6 +35,7 @@ import { createPlaylistWiring } from "./playlistWiring";
 import { clearProgressFor as clearProgressForImpl, getProgressPath, loadAndSeekProgress as loadAndSeekProgressImpl, saveProgressDebounced as saveProgressDebouncedImpl, saveProgressNow as saveProgressNowImpl } from "./progress";
 import { initQueueController } from "./queueController";
 import { createRouter } from "./router";
+import { initNavButtons } from "./navHistory";
 import { createSearchFilterWiring } from "./searchFilterWiring";
 import { initSpritePreview, loadSpriteData as loadSpriteDataImpl } from "./spritePreview";
 import { initSwipeGestures } from "./swipe";
@@ -174,7 +175,6 @@ export function startApp(): void {
   var trackView    = _dom.trackView;
   var backBtn      = _dom.backBtn;
   var logoHomeBtn  = _dom.logoHomeBtn;
-  var headerTitle  = _dom.headerTitle;
   
   var videoOverlay   = _dom.videoOverlay;
   var videoMiniBar   = _dom.videoMiniBar;
@@ -194,9 +194,8 @@ export function startApp(): void {
   var floatCloseBtn    = _dom.floatCloseBtn;
   var videoWrap        = _dom.videoWrap;
   
-  var playAllBtn   = _dom.playAllBtn;
   var downloadedPill = _dom.downloadedPill;
-  var originalTitle = headerTitle.textContent;
+  var originalTitle = CFG.rootLabel || '';
   
   window.originalTitle = originalTitle;
   var breadcrumb  = _dom.breadcrumb;
@@ -395,9 +394,9 @@ export function startApp(): void {
     }));
   }
   
-  function renderBreadcrumb(): any {
-    renderBreadcrumbImpl({
-      breadcrumb: breadcrumb, headerTitle: headerTitle, escHtml: escHtml,
+  function renderBreadcrumb(loc: any): any {
+    renderBreadcrumbImpl(loc, {
+      breadcrumb: breadcrumb, escHtml: escHtml,
       showFolderView: function() { showFolderView(); }
     });
   }
@@ -445,7 +444,7 @@ export function startApp(): void {
     },
     audiobookDirs: AUDIOBOOK_DIRS, langNames: _LANG_NAME_MAP, langToFlag: LANG_TO_FLAG,
     folderPlaceholder: FOLDER_PLACEHOLDER, filePlaceholder: FILE_PLACEHOLDER,
-    originalTitle: originalTitle
+    rootLabel: originalTitle
   }, function() {
     return {
       esc: escHtml, toast: showToast, toolActive: _anyToolActive, contentsAt: contentsAt,
@@ -519,7 +518,6 @@ export function startApp(): void {
   });
   function globalSearch(needle?: any): any { _sfw.globalSearch(needle); }
   function exitGlobalSearch(): any { _sfw.exitGlobalSearch(); }
-  function playAllCurrent(): any { _sfw.playAllCurrent(); }
   function updateFilterChips(): any { _sfw.updateFilterChips(); }
   function applyFilter(force?: any): any { _sfw.applyFilter(force); }
   function _renderFilterPopoverBody(): any { _sfw.renderFilterPopoverBody(); }
@@ -702,7 +700,6 @@ export function startApp(): void {
     startCrossfade: _startCrossfade
   });
   backBtn.addEventListener('click', goBack);
-  playAllBtn.addEventListener('click', playAllCurrent);
 
   
   
@@ -711,6 +708,7 @@ export function startApp(): void {
     showFolderView: showFolderView
   });
   showVideoOnLoad(player, isVideoPlayer);
+  initNavButtons(_dom.histBackBtn as HTMLElement | null, _dom.histFwdBtn as HTMLElement | null);
 
   
   function loadFavorites(): any { _lw.loadFavorites(); }

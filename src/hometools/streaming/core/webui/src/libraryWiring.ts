@@ -71,7 +71,7 @@ export interface LibraryDeps {
   playTrack(idx: number): void;
   itemsUnder(path: string): CatalogItem[];
   destroyPlaylistDragDrop(): void;
-  enterTrackListView(opts: { title: string; playAllDisabled: boolean; collapseFilterBar: boolean; resetIndex: boolean }): void;
+  enterTrackListView(opts: { title: string; collapseFilterBar: boolean; resetIndex: boolean }): void;
   saveCatalogCache(items: unknown[]): void;
   isManualPlaylistView(): boolean;
   removeFromUserPlaylist(relativePath: string): void;

@@ -11,12 +11,10 @@
  */
 
 import { getState } from "./stateBridge";
-import { leafName } from "./pathUtils";
+import { buildLocation, type ViewLocation } from "./viewLocation";
 
 export interface ViewDom {
-  headerTitle: HTMLElement;
   backBtn: HTMLElement;
-  playAllBtn: HTMLElement;
   folderGrid: HTMLElement;
   trackView: HTMLElement;
   filterBar: HTMLElement;
@@ -28,9 +26,9 @@ export interface ViewDom {
 
 export interface ViewHooks {
   dom: ViewDom;
-  /** Page title captured at startup (`originalTitle`). */
-  originalTitle: string;
-  renderBreadcrumb(): void;
+  /** Media name shown as first crumb ("Audio" / "Video"). */
+  rootLabel: string;
+  renderBreadcrumb(loc: ViewLocation): void;
   applyViewMode(): void;
   initGlobalSearch(): void;
   hideGlobalSearch(): void;
@@ -41,9 +39,8 @@ export interface ViewHooks {
 }
 
 export interface HeaderOpts {
+  /** Virtual view name (playlist, search, ...) shown under the root crumb. */
   title?: string | null;
-  backDisabled?: boolean;
-  playAllDisabled?: boolean;
   /** Only for states with no catalog at all (loading / load error). */
   disableSearch?: boolean;
 }
@@ -67,7 +64,6 @@ export function catalogStateOpts(kind: "loading" | "error", message: string | un
   const loading = kind === "loading";
   const text = message || (loading ? "Loading library\u2026" : "Library could not be loaded.");
   return {
-    playAllDisabled: true,
     disableSearch: true,
     trackCount: loading ? "Loading\u2026" : "Library unavailable",
     contentHtml: '<div class="empty-hint">' + esc(text) + "</div>",
@@ -78,11 +74,9 @@ export function applyHeaderState(opts: HeaderOpts | null | undefined, h: ViewHoo
   const o = opts || {};
   const st = getState();
   const d = h.dom;
-  const path = st ? st.currentPath : "";
-  d.headerTitle.textContent = o.title != null ? o.title : path ? leafName(path) : h.originalTitle;
-  d.backBtn.classList.toggle("disabled", !!o.backDisabled);
-  d.playAllBtn.classList.toggle("disabled", !!o.playAllDisabled);
-  h.renderBreadcrumb();
+  const loc = buildLocation(h.rootLabel, st ? st.currentPath : "", o.title);
+  d.backBtn.classList.toggle("disabled", !loc.canUp);
+  h.renderBreadcrumb(loc);
   // View-toggle icon depends on the current view -> refresh on every change.
   h.applyViewMode();
   // Global search: present in every view once the catalog is loaded.
@@ -96,7 +90,8 @@ export function enterTrackListView(opts: TrackListOpts | null | undefined, h: Vi
   const o = opts || {};
   const st = getState();
   const d = h.dom;
-  applyHeaderState({ title: o.title, backDisabled: o.backDisabled, playAllDisabled: o.playAllDisabled }, h);
+  applyHeaderState({ title: o.title }, h);
+
   d.folderGrid.classList.add("view-hidden");
   d.trackView.classList.remove("view-hidden");
   d.filterBar.classList.toggle("view-hidden", !!o.hideFilterBar);
@@ -117,17 +112,8 @@ export function enterTrackListView(opts: TrackListOpts | null | undefined, h: Vi
 /** Counterpart for every "grid of folders" view (browse, empty, loading, error). */
 export function enterFolderGridView(opts: FolderGridOpts | null | undefined, h: ViewHooks): void {
   const o = opts || {};
-  const st = getState();
   const d = h.dom;
-  applyHeaderState(
-    {
-      title: o.title,
-      backDisabled: o.backDisabled != null ? !!o.backDisabled : !(st && st.currentPath),
-      playAllDisabled: o.playAllDisabled,
-      disableSearch: o.disableSearch,
-    },
-    h,
-  );
+  applyHeaderState({ title: o.title, disableSearch: o.disableSearch }, h);
   d.folderGrid.classList.remove("view-hidden");
   d.trackView.classList.add("view-hidden");
   d.filterBar.classList.add("view-hidden");

@@ -38,7 +38,7 @@ export interface FolderWiringCfg {
   folderPlaceholder: string;
   filePlaceholder: string;
   /** Page title captured at startup. */
-  originalTitle: string;
+  rootLabel: string;
 }
 
 export type FolderWiringDeps = Pick<
@@ -83,9 +83,7 @@ export function createFolderWiring(cfg: FolderWiringCfg, deps: () => FolderWirin
     const d = deps();
     return {
       dom: {
-        headerTitle: el("headerTitle"),
         backBtn: el("backBtn"),
-        playAllBtn: el("playAllBtn"),
         folderGrid: el("folderGrid"),
         trackView: el("trackView"),
         filterBar: el("filterBar"),
@@ -94,7 +92,7 @@ export function createFolderWiring(cfg: FolderWiringCfg, deps: () => FolderWirin
         searchInput: el("searchInput") as HTMLInputElement,
         player: el("player") as HTMLMediaElement,
       },
-      originalTitle: cfg.originalTitle,
+      rootLabel: cfg.rootLabel,
       renderBreadcrumb: d.renderBreadcrumb,
       applyViewMode: d.applyViewMode,
       initGlobalSearch: () => initGlobalSearch({ globalSearch: d.globalSearch, exitGlobalSearch: d.exitGlobalSearch }),

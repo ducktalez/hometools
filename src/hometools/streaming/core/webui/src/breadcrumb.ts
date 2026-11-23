@@ -1,20 +1,11 @@
 /**
- * Folder-name cleanup + breadcrumb markup
- *
- * Vite/TS migration Phase 5 opportunistic-port slice
- * (docs/IMPLEMENTATION_PLAN.md → "Vite/TypeScript migration" /
- * "UI-Template-Vereinheitlichung"). `cleanFolderName` and the breadcrumb
- * segment/markup builders are pure (string/array in, string out) — no
- * dependency on the shared player state described in `globals.d.ts`.
- *
- * `renderBreadcrumb(hooks)` is the DOM-wiring half (visibility toggling,
- * click handlers); `currentPath` via `htState`, DOM refs/`showFolderView`
- * via hooks.
- *
- * `globals.d.ts` (typed for future consumers) — now that it's a
+ * Folder-name cleanup + header address bar (breadcrumb) rendering.
+ * Crumbs come from `viewLocation.ts::buildLocation`; `renderBreadcrumb` only
+ * paints them and wires link clicks. `cleanFolderName` is pure.
  */
 
 import { getState } from "./stateBridge";
+import type { ViewLocation } from "./viewLocation";
 
 /** Strips the `#` favourite-prefix and any `(lang[, subLang])` tag suffix
  * from a raw folder name, e.g. `"#Show (engl, gersub)"` → `"Show"`. */
@@ -28,69 +19,36 @@ export function cleanFolderName(name: string): string {
   return n.replace(/\s{2,}/g, " ").trim();
 }
 
-export interface BreadcrumbSegment {
-  path: string;
-  label: string;
-  isCurrent: boolean;
-}
+const IC_SEP =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9,6 15,12 9,18"/></svg>';
 
-/** Pure breadcrumb segment list for a `currentPath` (`""` → no segments,
- * i.e. hidden). `"__offline__"` is the special pseudo-path for the
- * Downloaded/offline-library view — a single, non-navigable segment. */
-export function breadcrumbSegments(currentPath: string): BreadcrumbSegment[] {
-  if (!currentPath) return [];
-  if (currentPath === "__offline__") {
-    return [{ path: "__offline__", label: "Downloaded", isCurrent: true }];
-  }
-  const parts = currentPath.split("/");
-  return parts.map((part, i) => ({
-    path: parts.slice(0, i + 1).join("/"),
-    label: cleanFolderName(part),
-    isCurrent: i === parts.length - 1,
-  }));
-}
-
-/** Builds the breadcrumb's inner HTML (separators + links/current label).
- * No leading "Home" entry — the header's Home button already covers that
- * navigation, so repeating it here would be redundant (see
- * docs/architecture.md → header section). */
-export function renderBreadcrumbHtml(currentPath: string, escHtmlFn: (s: unknown) => string): string {
-  return breadcrumbSegments(currentPath)
-    .map((seg) => {
-      const sep = '<span class="sep">\u203A</span>';
-      if (seg.isCurrent) {
-        return sep + '<span class="current">' + escHtmlFn(seg.label) + "</span>";
-      }
-      return sep + '<a data-path="' + escHtmlFn(seg.path) + '">' + escHtmlFn(seg.label) + "</a>";
+/** Address-bar inner HTML: separators between crumbs, links for all but the current one. */
+export function renderBreadcrumbHtml(loc: ViewLocation, escHtmlFn: (s: unknown) => string): string {
+  return loc.crumbs
+    .map((c, i) => {
+      const sep = i > 0 ? '<span class="sep">' + IC_SEP + "</span>" : "";
+      if (c.isCurrent) return sep + '<span class="current">' + escHtmlFn(c.label) + "</span>";
+      return sep + '<a data-path="' + escHtmlFn(c.path) + '">' + escHtmlFn(c.label) + "</a>";
     })
     .join("");
 }
 
 export interface BreadcrumbEl {
-  classList: { add(c: string): void; remove(c: string): void };
   innerHTML: string;
   querySelectorAll(sel: string): ArrayLike<{ dataset: { path?: string }; addEventListener(t: string, f: () => void): void }>;
 }
 
 export interface BreadcrumbHooks {
   breadcrumb: BreadcrumbEl;
-  headerTitle: { style: { display: string } };
   escHtml: (s: unknown) => string;
   showFolderView(): void;
 }
 
-/** Render the header breadcrumb for htState.currentPath; link clicks navigate. */
-export function renderBreadcrumb(h: BreadcrumbHooks): void {
+/** Paint the header address bar; link clicks open that folder (`""` = root). */
+export function renderBreadcrumb(loc: ViewLocation, h: BreadcrumbHooks): void {
   const s = getState();
   if (!s) return;
-  if (!s.currentPath) {
-    h.breadcrumb.classList.remove("visible");
-    h.headerTitle.style.display = "";
-    return;
-  }
-  h.breadcrumb.classList.add("visible");
-  h.headerTitle.style.display = "none";
-  h.breadcrumb.innerHTML = renderBreadcrumbHtml(s.currentPath, h.escHtml);
+  h.breadcrumb.innerHTML = renderBreadcrumbHtml(loc, h.escHtml);
   const links = h.breadcrumb.querySelectorAll("a");
   for (let i = 0; i < links.length; i++) {
     const a = links[i];
@@ -100,4 +58,3 @@ export function renderBreadcrumb(h: BreadcrumbHooks): void {
     });
   }
 }
-

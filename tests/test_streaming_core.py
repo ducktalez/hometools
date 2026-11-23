@@ -259,7 +259,8 @@ def test_render_media_page_contains_expected_elements():
     assert "<audio" in page
     assert 'id="header-logo"' in page  # emoji removed from header (Rule 13: no unicode UI controls)
     assert 'id="folder-grid"' in page
-    assert 'id="play-all-btn"' in page
+    assert 'id="hist-back-btn"' in page
+    assert 'id="play-all-btn"' not in page
     assert "item" in page
 
 

@@ -27,7 +27,6 @@ import { selectTrackRow } from "./rowSelect";
 import { jumpToCurrentTrack, updatePlayerBarActions, type JumpHooks, type PlayerBarActionsHooks } from "./playerNav";
 import { wireTrackListDelegation, type TrackListHooks } from "./trackListDelegation";
 import { saveInlineTableEdit } from "./inlineEdit";
-import { playAllCurrent } from "./playAll";
 import { collectGenres } from "./catalogQuery";
 
 type Fn = (...a: never[]) => unknown;
@@ -275,10 +274,6 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
   return {
     globalSearch: (needle: string) => globalSearch(needle, searchHooks()),
     exitGlobalSearch: () => exitGlobalSearch(searchHooks()),
-    playAllCurrent: () => {
-      const d = deps();
-      playAllCurrent({ filesAt: (p: string) => d.contentsAt(p).files, showPlaylist: d.showPlaylist });
-    },
     updateFilterChips: () => updateFilterChips(filterApplyHooks()),
     applyFilter: (force?: boolean) => applyFilter(force, filterApplyHooks()),
     renderFilterPopoverBody: () => renderFilterPopoverBody(popoverHooks()),

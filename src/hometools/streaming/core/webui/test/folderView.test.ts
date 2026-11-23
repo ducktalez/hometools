@@ -64,7 +64,7 @@ describe("showFolderView", () => {
     const h = hooks();
     showFolderView(h);
     expect(h.enterFolderGridView).toHaveBeenCalledWith(
-      expect.objectContaining({ playAllDisabled: true, trackCount: "" })
+      expect.objectContaining({ trackCount: "" })
     );
     expect(h.showPlaylist).not.toHaveBeenCalled();
   });
