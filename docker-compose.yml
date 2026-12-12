@@ -64,6 +64,8 @@ services:
       - hometools-audit:/data/audit
 
   # ── Channel (TV) — auskommentieren wenn nicht gebraucht ────────────────
+  # Live-HLS-Sender aus Video- + Audio-Bibliothek. Programm: channel.yaml
+  # (Vorlage: channel.example.yaml). ffmpeg kodiert nur bei Zuschauern.
   # channel:
   #   image: hometools:latest
   #   depends_on:
@@ -74,12 +76,15 @@ services:
   #   environment:
   #     HC_PORT: "8012"
   #     HOMETOOLS_CHANNEL_PORT: "8012"
-  #     HOMETOOLS_CHANNEL_SCHEDULE: /config/channel_schedule.yaml
+  #     HOMETOOLS_CHANNEL_CONFIG: /config/channel.yaml
+  #     HOMETOOLS_CHANNEL_ENCODER: ${HOMETOOLS_CHANNEL_ENCODER:-libx264}
   #   ports:
   #     - "${CHANNEL_PORT:-8012}:8012"
+  #   # devices: ["/dev/dri:/dev/dri"]   # nur für HOMETOOLS_CHANNEL_ENCODER=h264_vaapi
   #   volumes:
   #     - ${VIDEO_LIBRARY_PATH}:/media/video:ro
-  #     - ./channel_schedule.yaml:/config/channel_schedule.yaml:ro
+  #     - ${AUDIO_LIBRARY_PATH:-/media/audio}:/media/audio:ro
+  #     - ./channel.yaml:/config/channel.yaml:ro
   #     - hometools-cache:/data/cache
   #     - hometools-audit:/data/audit
 

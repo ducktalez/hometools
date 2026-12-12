@@ -1,0 +1,18 @@
+# Channel (TV) program — copy to channel.yaml and adapt.
+# Paths are relative to the video / audio library. Sources rotate
+# round-robin; each turn plays `block` items from the source.
+#
+#   library: video | audio
+#   path:    folder inside the library ("" = whole library)
+#   mode:    shuffle (random, avoids recent repeats) | sequential (episode order, resumes)
+#   block:   items per turn (default 1)
+#
+# Missing file → whole video library (shuffle) + audio library (shuffle, block 3).
+
+name: Haus-TV
+
+sources:
+  - {library: video, path: "Serien/Die Simpsons", mode: shuffle}
+  - {library: audio, path: "", mode: shuffle, block: 3}
+  - {library: video, path: "Serien/Breaking Bad", mode: sequential}
+  - {library: video, path: "Filme", mode: shuffle}

@@ -26,7 +26,7 @@ und Audit-Log, aber jeder Service hat seine eigene Bibliothek.
 |-----------|-------|-----------------|-------------------|
 | `video`   | 8011  | `serve-video`   | `/media/video:ro` |
 | `audio`   | 8010  | `serve-audio`   | `/media/audio:ro` (Profil `audio`, opt-in) |
-| `channel` | 8012  | `serve-channel` | `/media/video:ro` + `channel_schedule.yaml` |
+| `channel` | 8012  | `serve-channel` | `/media/video:ro` + `/media/audio:ro` + `channel.yaml` |
 
 Der **Video-Service läuft per Default**; **Audio** liegt hinter dem
 Compose-Profil `audio` und wird nur mit `--profile audio` (bzw.

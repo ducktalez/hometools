@@ -128,3 +128,29 @@ def get_static_css_tags() -> str:
             files.append(style_file)
 
     return "\n  ".join(f'<link rel="stylesheet" href="/static/{f}">' for f in files)
+
+
+_CHANNEL_MANIFEST_PATH = STATIC_DIR / ".vite" / "channel-manifest.json"
+_CHANNEL_ENTRY_KEY = "src/channel/main.ts"
+
+
+def get_channel_bundle_tags() -> tuple[str, str]:
+    """Return ``(css_tags, script_tag)`` for the channel (TV) bundle.
+
+    Separate Vite build (``vite.channel.config.ts``, IIFE allows one entry
+    per build). ``("", "")`` if unbuilt — never raises.
+    """
+    try:
+        with _CHANNEL_MANIFEST_PATH.open("r", encoding="utf-8") as fh:
+            manifest = json.load(fh)
+    except (OSError, ValueError):
+        return "", ""
+    entry = manifest.get(_CHANNEL_ENTRY_KEY)
+    if not isinstance(entry, dict) or not entry.get("file"):
+        return "", ""
+    css_files = [f for f in entry.get("css") or [] if f]
+    style_entry = manifest.get("style.css")
+    if isinstance(style_entry, dict) and style_entry.get("file") and style_entry["file"] not in css_files:
+        css_files.append(style_entry["file"])
+    css = "\n  ".join(f'<link rel="stylesheet" href="/static/{f}">' for f in css_files)
+    return css, f'<script src="/static/{entry["file"]}"></script>'

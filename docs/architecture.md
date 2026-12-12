@@ -9,7 +9,7 @@
 ## 1. What is hometools?
 
 CLI tool collection + two local FastAPI **streaming servers** (audio &
-video) sharing one core, plus a dark-theme PWA UI and native clients.
+video) sharing one core, a live "TV channel" server (§5), plus a dark-theme PWA UI and native clients.
 
 ``
 Input:  media library on disk (audio/video files, optional NAS mount)
@@ -39,7 +39,7 @@ src/hometools/
 │   │   └── webui/            # Vite/TypeScript player UI source (built to core/static/)
 │   ├── audio/                # catalog.py, server.py, sync.py (thin wrapper)
 │   ├── video/                 # catalog.py, server.py, sync.py (thin wrapper)
-│   └── channel/               # HLS "TV channel" server (own architecture)
+│   └── channel/               # live HLS "TV channel" server (own architecture, §5)
 └── clients/                   # native apps consuming the JSON API
     └── androidtv/              # Kotlin + Compose for TV + Media3 (active)
 ``
@@ -95,12 +95,39 @@ static assets only (never API responses) → IndexedDB stores offline blobs.
 
 ## 5. Channel server (different architecture)
 
-Continuous HLS "TV channel" driven by `channel_schedule.yaml`. Unlike the
-on-demand servers: videos are **pre-transcoded** to a uniform H.264/AAC
-1280×720@25fps MP4 before ffmpeg ever sees them, and a **single** ffmpeg
-process per block reads them via the concat demuxer
-(`-f concat -i list.txt -f hls`). No live transcoding into the stream, no
-per-video ffmpeg process (both were tried and removed — see git log).
+Third server (`serve-channel`, :8012): TV-like live HLS stream from video +
+audio library. Fire & forget — viewer joins "what runs now", not the start.
+
+``
+channel.yaml → program.py (ChannelConfig: rotating sources, shuffle/sequential, block)
+             → timeline.py (Timeline: wall-clock plan, 6 h horizon, persisted
+                            <cache>/channel/timeline.json; runs virtually w/o viewers)
+             → probe.py   (ProbeCache: ffprobe JSON, <cache>/channel/probe_cache.json)
+             → playout.py (Playout: master clock + ItemSource decoders + 1 encoder)
+             → encoder.py (ffmpeg argv: decoders, cover still, playout encoder)
+             → server.py  (FastAPI + page; webui bundle src/channel/)
+``
+
+- **Playout (like a TV playout server):** per item, `ItemSource` runs ffmpeg
+  *decoders* normalizing to raw `yuv420p` WxH@25 fps (`-s`
+  `HOMETOOLS_CHANNEL_RESOLUTION`, letterboxed) + `s16le` 48 kHz stereo.
+  Python master clock (`Playout._loop`) pushes exactly 1 frame + 40 ms audio
+  per tick into **one persistent encoder** (video via stdin, audio via local
+  TCP) → one continuous H.264/AAC stream, no per-item restarts, no
+  discontinuities. Missing input → filler (last frame + silence), A/V stays
+  in sync. Audio-only items → cover still (or solid frame).
+- **Segments:** encoder `-f segment` (2 s, `individual_header_trailer 0`)
+  into `<cache>/channel/live/<session>/`; CSV list on stdout → Python builds
+  the sliding `live.m3u8` (+ `PROGRAM-DATE-TIME` = `t0 + start`).
+- **Clock:** stream time = wall time since `t0`; encoder runs ~6.5 s ahead,
+  so a player 3 segments behind the edge shows wall "now". Next item
+  prefetched 5 s before end in a background thread.
+- **Viewer-driven:** `/live.m3u8` calls `touch()`; no request for
+  `HOMETOOLS_CHANNEL_IDLE_TIMEOUT` → processes killed, session folder deleted.
+  Timeline keeps running virtually; new session tunes into `locate(now)`.
+- **Endpoints:** `/` (player page, hls.js light, no seek bar), `/live.m3u8`
+  (also VLC/TV), `/seg/{session}/{name}`, `/api/channel/now?t=` (now + next),
+  `/sw.js` (kill switch for stale service workers on that origin), `/health`.
 
 ---
 
@@ -188,6 +215,14 @@ for extra folders) · BPM `audio/metadata.py` +
 `hometools stream-dashboard` · waveform `waveform.py` +
 `GET /api/audio/waveform` · remux/faststart `remux.py` +
 `GET /video/stream`.
+
+**Channel (TV)** (`streaming/channel/`, §5): program config `program.py` +
+`channel.example.yaml` · plan `timeline.py` · probe cache `probe.py` · ffmpeg
+argv `encoder.py` · playout session/playlist `playout.py` · app `server.py` · page
+bundle `webui/src/channel/` (`main.ts`, `epg.ts`) built by
+`vite.channel.config.ts` → `static/.vite/channel-manifest.json` →
+`_static.py::get_channel_bundle_tags` · tests `tests/test_channel.py`,
+`webui/test/channelEpg.test.ts`.
 
 **Ops**: Docker `Dockerfile` (multi-stage incl. `webui-builder`) +
 `docker-compose.yml` (services `audio`/`video`/`channel`) · PWA `_pwa.py`

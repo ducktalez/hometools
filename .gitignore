@@ -1,5 +1,6 @@
 # Secrets
 .env
+channel.yaml
 
 # Python
 __pycache__/

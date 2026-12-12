@@ -32,7 +32,7 @@ WEBUI_DIR = Path(__file__).resolve().parent / "core" / "webui"
 STATIC_DIR = Path(__file__).resolve().parent / "core" / "static"
 
 #: Files/dirs whose mtime decides whether a rebuild is needed.
-_SOURCE_PATHS = ("src", "package.json", "vite.config.ts", "tsconfig.json")
+_SOURCE_PATHS = ("src", "package.json", "vite.config.ts", "vite.channel.config.ts", "tsconfig.json")
 
 
 def _newest_source_mtime(webui_dir: Path) -> float:

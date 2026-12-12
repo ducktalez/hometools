@@ -18,6 +18,16 @@ in `git log`.
 - Untertitelfiles + TMDB-Integration bei Umbenennungen
 - `hometools_overrides.yaml`: weitere Felder bei Bedarf (`tmdb_id`, `imdb_id`)
 
+### Channel (TV)
+- NAS-Test: Echtzeit-Playout (Decode + Encode 720p) auf Synology-CPU? `h264_vaapi` (`/dev/dri`) ungetestet; sonst `HOMETOOLS_CHANNEL_RESOLUTION` senken
+- Deinterlace (`yadif`) für interlaced Quellen fehlt
+- Raw-Frames durch Python ≈ 35 MB/s bei 720p — bei Bedarf Frame-Pipe optimieren
+- Android-TV-Client: `/live.m3u8` + `/api/channel/now` (Media3 HLS)
+- Zeitslots/Sendeplan (z. B. 20:15 Film) + EPG-Ansicht über `upcoming()`
+- Audiospur-Wahl (Sprache) statt erster Audiospur; Untertitel
+- Audio-Stills: Titel/Artist per `drawtext` einblenden
+- PWA/Manifest für Channel-Seite
+
 ### Infrastruktur
 - webui Toolchain-Major-Upgrade (vite 5→6+/7, vitest 2→4+): schließt
   `npm audit`-Advisories (esbuild Dev-Server, @vitest/mocker). Aktuell nicht

@@ -87,40 +87,17 @@ rendered with an empty list and `loadInitialCatalog()` always called
 
 ## Channel streaming (Fernsehsender)
 
-The channel server produces a **continuous HLS livestream** via ffmpeg.
-It is fundamentally different from the on-demand audio/video servers.
+Architecture: `docs/architecture.md` §5. Rules:
 
-### Pre-transcode — no live transcoding into the stream
-
-**Streams must be prepared before being fed into the HLS pipeline.**
-All videos are pre-transcoded to a uniform MP4 format (H.264/AAC,
-1280×720, 25fps) in `.hometools-cache/channel/tmp/` *before* the
-concat-based ffmpeg process reads them.  Temporary files are deleted
-after playback.
-
-**Live transcoding from disk/NAS directly into the stream is
-prohibited.**  It leads to inconsistent timing, buffer underruns,
-and race conditions where hls.js requests segments that don't exist.
-
-### Concat demuxer — single ffmpeg process
-
-The mixer uses ffmpeg's **concat demuxer** (`-f concat`) to read
-a list of pre-transcoded files sequentially in a **single** process.
-This eliminates the gap problem that occurred with per-video processes.
-
-**Never start a separate ffmpeg process per video/filler** — process
-transitions create unavoidable gaps that cause 404 errors.  The old
-multi-process architecture and its workarounds (segment counter sync,
-manifest cleanup, `_sync_segment_counter_from_disk`,
-`_cleanup_stale_manifest`) have been removed.
-
-### Block-based architecture
-
-Each playback unit (a slot or filler period) is a *block*:
-
-1. Pre-transcode all videos for the block → uniform MP4 in `tmp/`.
-2. Write a concat list file (`concat.txt`).
-3. Start **one** ffmpeg process: `-f concat → -f hls`.
-4. Wait for process to finish (or interrupt on stop/slot change).
-5. Delete temporary files.
-
+- **One persistent encoder per session, fed raw frames by Python clock**
+  (`playout.py`). Never per-item encoders, concat demuxer or ffmpeg-written
+  `live.m3u8` (old approaches — gaps, restarts, rejected).
+- **Raw encoder inputs need `-probesize 32 -analyzeduration 0`** — otherwise
+  ffmpeg deadlocks probing pipes. Keep `individual_header_trailer 0` on the
+  segment muxer (else CC errors at segment joins).
+- **Every tick emits exactly 1 frame + 1 audio chunk** (filler if source not
+  ready) — never skip, A/V sync depends on it.
+- **Never block `_loop`:** ffprobe/timeline/decoder start in prefetch thread.
+- **Encode only with viewers** (`touch()` from `/live.m3u8`); timeline keeps
+  running virtually. No ffmpeg at server startup.
+- **Encoder argv changes → `tests/test_channel.py`** incl. ffmpeg integration test.

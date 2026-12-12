@@ -11,14 +11,15 @@ import logging
 import subprocess
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from xml.etree.ElementTree import Element, ElementTree, SubElement, indent
 
 from hometools.config import (
     get_audio_library_dir,
     get_audio_port,
+    get_channel_config_file,
     get_channel_port,
-    get_channel_schedule_file,
     get_stream_host,
     get_video_library_dir,
     get_video_port,
@@ -115,7 +116,7 @@ def _build_serve_subprocess_command(
     port: int,
     library_dir: Path,
     safe_mode: bool = False,
-    schedule_file: Path | None = None,
+    extra_args: Sequence[str] = (),
 ) -> list[str]:
     """Return the subprocess command used by ``serve_all``.
 
@@ -136,8 +137,7 @@ def _build_serve_subprocess_command(
     ]
     if safe_mode:
         cmd.append("--safe-mode")
-    if schedule_file is not None:
-        cmd.extend(["--schedule", str(schedule_file)])
+    cmd.extend(extra_args)
     return cmd
 
 
@@ -149,7 +149,7 @@ def serve_all(
     video_port: int | None = None,
     channel_port: int | None = None,
     safe_mode: bool = False,
-    channel_schedule: Path | None = None,
+    channel_config: Path | None = None,
 ) -> None:
     """Start audio, video and channel streaming servers on separate ports.
 
@@ -163,7 +163,7 @@ def serve_all(
     resolved_channel_port = channel_port or get_channel_port()
     resolved_audio_dir = audio_dir or get_audio_library_dir()
     resolved_video_dir = video_dir or get_video_library_dir()
-    resolved_schedule = channel_schedule or get_channel_schedule_file()
+    resolved_channel_config = channel_config or get_channel_config_file()
 
     audio_cmd = _build_serve_subprocess_command(
         "serve-audio",
@@ -184,7 +184,7 @@ def serve_all(
         host=resolved_host,
         port=resolved_channel_port,
         library_dir=resolved_video_dir,
-        schedule_file=resolved_schedule,
+        extra_args=["--audio-dir", str(resolved_audio_dir), "--config", str(resolved_channel_config)],
     )
 
     logger.info("serve-all launching audio subprocess: %s", audio_cmd)
