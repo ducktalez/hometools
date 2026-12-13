@@ -172,7 +172,7 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
   `<video>`, mouse X jumps to segment, segment ticks; `webui/src/clipPreview.ts`);
   click/drag on segment ticks selects segments (session only) → clip pins and
   loops only those; double-click on ticks selects all / clears all; hovering a tick
-  opens a bubble (clip freezes on segment-middle frame) → "Als Thumbnail" sets
+  opens a bubble (clip freezes on segment-middle frame) → image button (hover hint "Als Thumbnail") sets
   `thumb_at` (`tickAction` option); `Space` pins whole clip; pins compare side by side (max 6,
   oldest evicted, offscreen paused, survive re-render via `syncClipPins`), `Esc` unpins all.
   Player (`player.ts`) default inline: clicked card expands 2x2 (`grid.expand`, `grid-auto-flow: dense`

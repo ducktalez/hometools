@@ -102,6 +102,13 @@ svg { width: 18px; height: 18px; flex: none; }
 .clip-bubble-btn:hover { color: #000; border-color: transparent; }
 .clip-bubble-btn:hover small { color: rgba(0, 0, 0, 0.6); border-color: rgba(0, 0, 0, 0.2); }
 .clip-bubble-btn:active { transform: scale(0.96); }
+.clip-bubble-btn[data-tip]::after {
+  content: attr(data-tip); position: absolute; top: calc(100% + 6px); left: 50%; transform: translate(-50%, -3px);
+  padding: 3px 8px; border-radius: 6px; background: rgba(0, 0, 0, 0.85); color: #fff;
+  font-size: 0.7rem; font-weight: 500; white-space: nowrap; pointer-events: none;
+  opacity: 0; transition: opacity 0.12s, transform 0.12s; transition-delay: 0s;
+}
+.clip-bubble-btn[data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: 0.3s; }
 .clip-bubble.busy .clip-bubble-btn { opacity: 0.65; cursor: progress; }
 .clip-bubble.done:hover::before, .clip-bubble.fail:hover::before { background: rgba(18, 20, 26, 0.9); }
 .clip-bubble.done .clip-bubble-msg svg { color: var(--accent); }

@@ -30,6 +30,8 @@ export interface ClipPreviewOptions {
 export interface TickAction {
   /** Button inner HTML for source time *t* (seconds). */
   html: (t: number) => string;
+  /** Hover hint + aria-label of the button. */
+  label?: string;
   /** Resolves to feedback text; rejection shows "Fehler". */
   run: (key: string, t: number) => Promise<string>;
   doneIcon?: string;
@@ -380,7 +382,13 @@ export function installClipPreview(opts: ClipPreviewOptions): void {
     }
     const b = bubble as Bubble;
     b.el.className = "clip-bubble";
-    b.el.innerHTML = '<button type="button" class="clip-bubble-btn">' + action.html(srcT) + "</button>";
+    const lbl = action.label ? action.label.replace(/&/g, "&amp;").replace(/"/g, "&quot;") : "";
+    b.el.innerHTML =
+      '<button type="button" class="clip-bubble-btn"' +
+      (lbl ? ' aria-label="' + lbl + '" data-tip="' + lbl + '"' : "") +
+      ">" +
+      action.html(srcT) +
+      "</button>";
     inst.ticks.forEach((t, i) => t.classList.toggle("peek", i === seg));
     placeBubble(b);
     inst.frozen = true;

@@ -119,7 +119,8 @@ installClipPreview({
       .then((r) => (r.ok ? r.json() : null))
       .then((d: unknown) => (validClipMeta(d) ? d : null)),
   tickAction: {
-    html: (t) => icons.image + "<span>Als Thumbnail</span><small>" + fmtTime(t) + "</small>",
+    html: (t) => icons.image + "<small>" + fmtTime(t) + "</small>",
+    label: "Als Thumbnail",
     doneIcon: icons.check,
     run: async (key, t) => {
       const id = Number(key);
