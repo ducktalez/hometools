@@ -1,38 +1,68 @@
 /**
  * Organizer player: video + moment timeline, rating, key moments
  * (M = moment, B = best scene, T = thumbnail frame), prev/next, Esc closes.
- * Modes: "pip" (default if Document Picture-in-Picture available: box moved
- * into PiP window, grid stays usable), "inline" (fallback: box in expanded 2x2
- * card via deps.inlineHost), "overlay" (F). Keydown bound to the document
- * that shows the box, only while open (rule 14).
+ * Modes: "float" (default: draggable/resizable in-page window, grid stays
+ * usable, keys only while window active), "pip" (Document Picture-in-Picture
+ * window, button), "inline" (box in expanded 2x2 card via deps.inlineHost,
+ * button), "overlay" (F). Document listeners bound only while needed (rule 14).
  */
 import { api, streamUrl, type Moment, type OrgItem } from "./api";
 import { esc, fmtTime, markerPct, neighbour, starsHtml, type Icons } from "./format";
 
-export type PlayerMode = "pip" | "inline" | "overlay";
+export type PlayerMode = "float" | "pip" | "inline" | "overlay";
 
 interface DocPip {
   requestWindow(opts: { width: number; height: number }): Promise<Window>;
 }
 
 export const PIP_SIZE = { width: 720, height: 560 };
+export const FLOAT_DEFAULT_W = 560;
+export const FLOAT_MIN_W = 340;
+export const FLOAT_MARGIN = 8;
+const FLOAT_KEY = "hometools.organizer.float";
+
+export interface FloatRect {
+  x: number;
+  y: number;
+  w: number;
+}
 
 export function pipApi(w: Window = window): DocPip | null {
   return (w as unknown as { documentPictureInPicture?: DocPip }).documentPictureInPicture || null;
 }
 
-export function defaultMode(hasPip: boolean): PlayerMode {
-  return hasPip ? "pip" : "inline";
-}
-
-/** F / mode button target: inline <-> overlay, pip -> inline. */
+/** F / mode button target: float <-> overlay, pip/inline -> float. */
 export function nextMode(mode: PlayerMode): PlayerMode {
-  return mode === "inline" ? "overlay" : "inline";
+  return mode === "float" ? "overlay" : "float";
 }
 
 export function modeButton(mode: PlayerMode): { icon: "fullscreen" | "shrink"; label: string } {
-  if (mode === "inline") return { icon: "fullscreen", label: "Großansicht (F)" };
-  return { icon: "shrink", label: mode === "pip" ? "In Seite anzeigen (F)" : "In Karte anzeigen (F)" };
+  return mode === "float" ? { icon: "fullscreen", label: "Großansicht (F)" } : { icon: "shrink", label: "Als Fenster (F)" };
+}
+
+/** Clamp float window (width *w*, height *h*) into viewport *vw* x *vh*. */
+export function clampFloat(r: FloatRect, h: number, vw: number, vh: number, m = FLOAT_MARGIN): FloatRect {
+  const w = Math.round(Math.max(Math.min(FLOAT_MIN_W, vw - 2 * m), Math.min(r.w, vw - 2 * m)));
+  const x = Math.round(Math.max(m, Math.min(r.x, vw - w - m)));
+  const y = Math.round(Math.max(m, Math.min(r.y, vh - Math.min(h, vh - 2 * m) - m)));
+  return { x, y, w };
+}
+
+function loadFloat(): FloatRect | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(FLOAT_KEY) || "null") as FloatRect | null;
+    return r && [r.x, r.y, r.w].every((v) => typeof v === "number" && isFinite(v)) ? r : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveFloat(r: FloatRect): void {
+  try {
+    localStorage.setItem(FLOAT_KEY, JSON.stringify(r));
+  } catch {
+    /* storage full/blocked: position not remembered */
+  }
 }
 
 export interface PlayerDeps {
@@ -50,6 +80,8 @@ export interface Player {
   close(): void;
   isOpen(): boolean;
   mode(): PlayerMode;
+  /** Player consumes page keydown (other page shortcuts should stay quiet). */
+  keysActive(): boolean;
   destroy(): void;
 }
 
@@ -66,7 +98,8 @@ export function playerHtml(icons: Icons): string {
     btn("org-pl-next", icons.next, "Nächstes (N)") +
     '<div class="org-pl-title"></div>' +
     '<span class="org-pl-rating"></span>' +
-    btn("org-pl-pip", icons.pip, "Bild-im-Bild") +
+    btn("org-pl-pip", icons.pip, "Bild-im-Bild (eigenes Fenster)") +
+    btn("org-pl-dock", icons.grid, "In Karte anzeigen (2x2)") +
     btn("org-pl-mode", icons.fullscreen, "Großansicht (F)") +
     btn("org-pl-close", icons.close, "Schließen (Esc)") +
     "</div>" +
@@ -79,6 +112,7 @@ export function playerHtml(icons: Icons): string {
     '<span class="org-pl-hint"></span>' +
     "</div>" +
     '<div class="org-pl-moments"></div>' +
+    '<div class="org-pl-resize" aria-hidden="true"></div>' +
     "</div></div>"
   );
 }
@@ -109,6 +143,9 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   const box = q(".org-pl-box");
   const modeBtn = q<HTMLButtonElement>(".org-pl-mode");
   const pipBtn = q<HTMLButtonElement>(".org-pl-pip");
+  const dockBtn = q<HTMLButtonElement>(".org-pl-dock");
+  const head = q(".org-pl-head");
+  const resizer = q(".org-pl-resize");
   const video = q<HTMLVideoElement>(".org-pl-video");
   const titleEl = q(".org-pl-title");
   const ratingEl = q(".org-pl-rating");
@@ -120,16 +157,98 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   let current: OrgItem | null = null;
   let hintTimer: ReturnType<typeof setTimeout> | null = null;
   let isOpen = false;
-  let mode: PlayerMode = "inline";
+  let mode: PlayerMode = "float";
   let hostId: number | null = null;
   let pipWin: Window | null = null;
   let keyDoc: Document | null = null;
+  // float: window "focused" (last pointerdown inside) -> player owns keys
+  let floatActive = false;
+  let floatRect: FloatRect | null = loadFloat();
+  let floatBound = false;
+  let drag: { resize: boolean; px: number; py: number; r: FloatRect } | null = null;
 
   function bindKeys(doc: Document | null): void {
     if (keyDoc === doc) return;
     if (keyDoc) keyDoc.removeEventListener("keydown", onKey);
     keyDoc = doc;
     if (doc) doc.addEventListener("keydown", onKey);
+  }
+
+  function setActive(on: boolean): void {
+    floatActive = on;
+    box.classList.toggle("active", on);
+  }
+
+  function onDocDown(e: PointerEvent): void {
+    setActive(box.contains(e.target as Node));
+  }
+
+  function applyFloat(r: FloatRect): void {
+    box.style.width = r.w + "px";
+    const c = clampFloat(r, box.offsetHeight, window.innerWidth, window.innerHeight);
+    if (c.w !== r.w) box.style.width = c.w + "px";
+    box.style.left = c.x + "px";
+    box.style.top = c.y + "px";
+    floatRect = c;
+  }
+
+  function onWinResize(): void {
+    if (floatRect) applyFloat(floatRect);
+  }
+
+  function bindFloat(on: boolean): void {
+    if (floatBound === on) return;
+    floatBound = on;
+    if (on) {
+      document.addEventListener("pointerdown", onDocDown, true);
+      window.addEventListener("resize", onWinResize);
+    } else {
+      document.removeEventListener("pointerdown", onDocDown, true);
+      window.removeEventListener("resize", onWinResize);
+    }
+  }
+
+  function floatIn(): void {
+    if (box.parentElement !== document.body) document.body.appendChild(box);
+    if (floatRect) return applyFloat(floatRect);
+    // first time: bottom-right corner
+    const w = Math.min(FLOAT_DEFAULT_W, window.innerWidth - 2 * FLOAT_MARGIN);
+    box.style.width = w + "px";
+    const m = 2 * FLOAT_MARGIN;
+    applyFloat({ x: window.innerWidth - w - m, y: window.innerHeight - box.offsetHeight - m, w });
+  }
+
+  function floatOut(): void {
+    drag = null;
+    box.style.removeProperty("width");
+    box.style.removeProperty("left");
+    box.style.removeProperty("top");
+  }
+
+  function onDragStart(e: PointerEvent): void {
+    if (mode !== "float" || !floatRect || e.button !== 0) return;
+    const el = e.currentTarget as HTMLElement;
+    const resize = el === resizer;
+    if (!resize && (e.target as HTMLElement).closest("button, .org-pl-rating")) return;
+    e.preventDefault();
+    drag = { resize, px: e.clientX, py: e.clientY, r: floatRect };
+    el.setPointerCapture(e.pointerId);
+    box.classList.add("dragging");
+  }
+
+  function onDragMove(e: PointerEvent): void {
+    if (!drag) return;
+    const dx = e.clientX - drag.px;
+    const dy = e.clientY - drag.py;
+    const r = drag.r;
+    applyFloat(drag.resize ? { ...r, w: r.w + dx } : { ...r, x: r.x + dx, y: r.y + dy });
+  }
+
+  function onDragEnd(): void {
+    if (!drag) return;
+    drag = null;
+    box.classList.remove("dragging");
+    if (floatRect) saveFloat(floatRect);
   }
 
   function release(): void {
@@ -173,7 +292,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     close();
   }
 
-  /** Put box where *mode* wants it for item *id*; inline falls back to overlay if card can't host. */
+  /** Put box where *mode* wants it for item *id*; inline falls back to float if card can't host. */
   function place(id: number): void {
     if (mode !== "pip") leavePip();
     if (mode === "inline" && hostId !== id) {
@@ -181,7 +300,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
       if (host) {
         host.appendChild(box);
         hostId = id;
-      } else mode = "overlay";
+      } else mode = "float";
     }
     if (mode !== "inline") release();
     if (mode === "overlay" && box.parentElement !== root) root.appendChild(box);
@@ -190,21 +309,28 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     document.body.classList.toggle("org-modal-open", mode === "overlay");
     box.classList.toggle("inline", mode === "inline");
     box.classList.toggle("pip", mode === "pip");
+    box.classList.toggle("float", mode === "float");
+    box.setAttribute("aria-modal", String(mode === "overlay"));
+    if (mode === "float") floatIn();
+    else floatOut();
+    bindFloat(mode === "float");
     bindKeys(mode === "pip" && pipWin ? pipWin.document : document);
     const mb = modeButton(mode);
     modeBtn.innerHTML = icons[mb.icon];
     modeBtn.title = mb.label;
     modeBtn.setAttribute("aria-label", mb.label);
     pipBtn.hidden = mode === "pip" || !pipApi();
+    dockBtn.hidden = mode === "inline";
   }
 
   async function setMode(next: PlayerMode, id: number): Promise<void> {
-    if (next === "pip" && !(await enterPip())) next = "inline";
+    if (next === "pip" && !(await enterPip())) next = "float";
     if (!isOpen) {
       if (pipWin) leavePip();
       return;
     }
     mode = next;
+    setActive(mode === "float");
     place(current ? current.id : id);
     if (mode === "inline") box.scrollIntoView({ block: "nearest" });
   }
@@ -349,6 +475,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     if (b.classList.contains("org-pl-close")) return close();
     if (b.classList.contains("org-pl-mode")) return toggleMode();
     if (b.classList.contains("org-pl-pip")) return void (current && setMode("pip", current.id));
+    if (b.classList.contains("org-pl-dock")) return void (current && setMode("inline", current.id));
     if (b.classList.contains("org-pl-prev")) return step(-1);
     if (b.classList.contains("org-pl-next")) return step(1);
     if (b.classList.contains("org-pl-moment")) return void addMoment(false);
@@ -375,6 +502,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   }
 
   function onKey(e: KeyboardEvent): void {
+    if (mode === "float" && !floatActive) return;
     const target = e.target as HTMLElement;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -407,28 +535,37 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
 
   root.addEventListener("click", onBackdrop);
   box.addEventListener("click", onClick);
+  head.addEventListener("pointerdown", onDragStart);
+  resizer.addEventListener("pointerdown", onDragStart);
+  for (const el of [head, resizer]) {
+    el.addEventListener("pointermove", onDragMove);
+    el.addEventListener("pointerup", onDragEnd);
+    el.addEventListener("pointercancel", onDragEnd);
+  }
   video.addEventListener("timeupdate", onTime);
   video.addEventListener("loadedmetadata", onMeta);
 
   function open(id: number): void {
-    const first = !isOpen;
+    if (!isOpen) mode = "float";
     isOpen = true;
-    if (first) mode = defaultMode(!!pipApi());
+    if (mode === "float") setActive(true);
     load(id);
-    if (first && mode === "pip") void setMode("pip", id);
-    else place(id);
+    place(id);
   }
 
   function close(): void {
     if (!isOpen) return;
     isOpen = false;
     bindKeys(null);
+    bindFloat(false);
+    setActive(false);
     leavePip();
     root.hidden = true;
     document.body.classList.remove("org-modal-open");
     video.pause();
     video.removeAttribute("src");
     video.load();
+    floatOut();
     root.appendChild(box);
     release();
     current = null;
@@ -439,11 +576,19 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     close,
     isOpen: () => isOpen,
     mode: () => mode,
+    keysActive: () => isOpen && mode !== "pip" && (mode !== "float" || floatActive),
     destroy() {
       close();
       if (hintTimer) clearTimeout(hintTimer);
       root.removeEventListener("click", onBackdrop);
       box.removeEventListener("click", onClick);
+      head.removeEventListener("pointerdown", onDragStart);
+      resizer.removeEventListener("pointerdown", onDragStart);
+      for (const el of [head, resizer]) {
+        el.removeEventListener("pointermove", onDragMove);
+        el.removeEventListener("pointerup", onDragEnd);
+        el.removeEventListener("pointercancel", onDragEnd);
+      }
       video.removeEventListener("timeupdate", onTime);
       video.removeEventListener("loadedmetadata", onMeta);
       root.remove();

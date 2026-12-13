@@ -187,6 +187,26 @@ svg { width: 18px; height: 18px; flex: none; }
 .org-pl-box.pip { width: 100%; height: 100vh; max-height: none; border-radius: 0; padding: 0.5rem; }
 .org-pl-box.pip .org-pl-video { flex: 1 1 auto; min-height: 0; max-height: none; object-fit: contain; }
 .org-pl-box.pip .org-pl-moments { max-height: 4.5rem; overflow: auto; flex: none; }
+/* In-page float window: draggable via head, width via corner grip, height follows 16:9 video */
+.org-pl-box.float {
+  position: fixed; z-index: 45; max-height: calc(100vh - 16px); padding: 0.5rem; overflow: auto;
+  box-shadow: 0 0 0 1px var(--line), 0 18px 48px rgba(0, 0, 0, 0.6);
+  transition: box-shadow 0.15s ease;
+}
+.org-pl-box.float.active { box-shadow: 0 0 0 1px var(--accent), 0 18px 48px rgba(0, 0, 0, 0.6); }
+.org-pl-box.float .org-pl-head { cursor: grab; touch-action: none; user-select: none; }
+.org-pl-box.float.dragging, .org-pl-box.float.dragging .org-pl-head { cursor: grabbing; }
+.org-pl-box.float.dragging .org-pl-video { pointer-events: none; }
+.org-pl-box.float .org-pl-video { aspect-ratio: 16 / 9; max-height: 60vh; flex: none; }
+.org-pl-box.float .org-pl-moments { max-height: 4.5rem; overflow: auto; }
+.org-pl-resize { display: none; }
+.org-pl-box.float .org-pl-resize {
+  display: block; position: absolute; right: 0; bottom: 0; z-index: 1;
+  width: 18px; height: 18px; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, var(--sub) 50%, var(--sub) 58%, transparent 58%, transparent 70%, var(--sub) 70%, var(--sub) 78%, transparent 78%);
+  opacity: 0.6;
+}
+.org-pl-box.float .org-pl-resize:hover { opacity: 1; }
 .org-pl-timeline {
   position: relative; height: 14px; border-radius: 3px; background: var(--surface2); cursor: pointer; overflow: hidden;
 }

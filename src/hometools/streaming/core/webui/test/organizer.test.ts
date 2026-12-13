@@ -3,7 +3,7 @@ import { cardHtml, esc, fmtTime, folderOptions, markerPct, neighbour, parseFolde
 import { defaultFilters, parseFilters, serializeFilters, toItemQuery } from "../src/organizer/filters";
 import { itemsUrl, thumbUrl, type OrgItem } from "../src/organizer/api";
 import { rootsListHtml } from "../src/organizer/roots";
-import { defaultMode, modeButton, nextMode, pipApi, playerHtml } from "../src/organizer/player";
+import { clampFloat, FLOAT_MIN_W, modeButton, nextMode, pipApi, playerHtml } from "../src/organizer/player";
 
 const icons = { star: "<s1/>", starEmpty: "<s0/>", image: "<img-ic/>", folder: "<f/>", trash: "<t/>" } as Record<string, string>;
 
@@ -123,17 +123,24 @@ describe("roots + player html", () => {
   it("playerHtml starts hidden with action buttons", () => {
     const html = playerHtml({ ...icons, prev: "", next: "", close: "", bookmark: "" });
     expect(html).toContain('class="org-player" hidden');
-    for (const cls of ["org-pl-moment", "org-pl-best", "org-pl-thumb", "org-pl-pip", "org-pl-mode", "org-pl-close"]) expect(html).toContain(cls);
+    for (const cls of ["org-pl-moment", "org-pl-best", "org-pl-thumb", "org-pl-pip", "org-pl-dock", "org-pl-resize", "org-pl-mode", "org-pl-close"]) expect(html).toContain(cls);
   });
 
-  it("player modes: pip default when supported, F toggles inline/overlay, pip -> inline", () => {
-    expect(defaultMode(true)).toBe("pip");
-    expect(defaultMode(false)).toBe("inline");
-    expect(nextMode("inline")).toBe("overlay");
-    expect(nextMode("overlay")).toBe("inline");
-    expect(nextMode("pip")).toBe("inline");
-    expect(modeButton("inline").icon).toBe("fullscreen");
-    expect(modeButton("pip")).toEqual({ icon: "shrink", label: "In Seite anzeigen (F)" });
+  it("player modes: F toggles float/overlay, pip/inline -> float", () => {
+    expect(nextMode("float")).toBe("overlay");
+    expect(nextMode("overlay")).toBe("float");
+    expect(nextMode("pip")).toBe("float");
+    expect(nextMode("inline")).toBe("float");
+    expect(modeButton("float").icon).toBe("fullscreen");
+    expect(modeButton("pip")).toEqual({ icon: "shrink", label: "Als Fenster (F)" });
     expect(pipApi({} as Window)).toBeNull();
+  });
+
+  it("clampFloat keeps float window inside viewport", () => {
+    expect(clampFloat({ x: 100, y: 50, w: 500 }, 300, 1200, 800)).toEqual({ x: 100, y: 50, w: 500 });
+    expect(clampFloat({ x: 1000, y: 700, w: 500 }, 300, 1200, 800)).toEqual({ x: 692, y: 492, w: 500 });
+    expect(clampFloat({ x: -50, y: -9, w: 100 }, 300, 1200, 800)).toEqual({ x: 8, y: 8, w: FLOAT_MIN_W });
+    expect(clampFloat({ x: 0, y: 0, w: 2000 }, 300, 400, 800).w).toBe(384);
+    expect(clampFloat({ x: 0, y: 500, w: 500 }, 2000, 1200, 800).y).toBe(8);
   });
 });

@@ -113,7 +113,7 @@ installClipPreview({
   selector: "[data-org-preview]",
   keyOf: (el) => el.dataset.orgPreview || "",
   scrub: true,
-  keysEnabled: () => (!player.isOpen() || player.mode() === "pip") && !document.querySelector("dialog[open]"),
+  keysEnabled: () => !player.keysActive() && !document.querySelector("dialog[open]"),
   load: (key): Promise<ClipMeta | null> =>
     fetch(cfg.api + "/items/" + key + "/preview")
       .then((r) => (r.ok ? r.json() : null))

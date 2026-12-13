@@ -24,6 +24,7 @@ from hometools.streaming.core.server_utils import (
     SVG_CLOSE_X,
     SVG_FOLDER,
     SVG_FULLSCREEN,
+    SVG_GRID,
     SVG_IMAGE,
     SVG_MUTED,
     SVG_NEXT,
@@ -84,6 +85,7 @@ ICONS = {
     "fullscreen": SVG_FULLSCREEN,
     "shrink": SVG_SHRINK,
     "pip": SVG_PIP,
+    "grid": SVG_GRID,
 }
 
 
