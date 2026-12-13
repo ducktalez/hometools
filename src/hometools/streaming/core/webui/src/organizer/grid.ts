@@ -89,7 +89,7 @@ export function createGrid(container: HTMLElement, icons: Icons, handlers: GridH
   function onClick(e: Event): void {
     const t = e.target as HTMLElement;
     const card = t.closest<HTMLElement>(".org-card");
-    if (!card || t.closest(".clip-segs")) return; // segment selection handled by clipPreview
+    if (!card || t.closest(".clip-segs, .clip-bubble")) return; // segment selection/bubble handled by clipPreview
     const id = Number(card.dataset.id);
     const star = t.closest<HTMLElement>(".org-star");
     if (star) {

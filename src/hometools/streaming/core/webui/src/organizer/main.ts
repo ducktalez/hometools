@@ -2,7 +2,7 @@
 import "./organizer.css";
 import { installClipPreview, invalidateClip, syncClipPins, validClipMeta, type ClipMeta } from "../clipPreview";
 import { api, type OrgItem, type Status } from "./api";
-import { esc, folderOptions, parseFolderValue, type Icons } from "./format";
+import { esc, fmtTime, folderOptions, parseFolderValue, type Icons } from "./format";
 import { SORT_LABELS, SORTS, newSeed, parseFilters, serializeFilters, toItemQuery, type FilterState } from "./filters";
 import { createGrid } from "./grid";
 import { createPlayer } from "./player";
@@ -116,6 +116,18 @@ installClipPreview({
     fetch(cfg.api + "/items/" + key + "/preview")
       .then((r) => (r.ok ? r.json() : null))
       .then((d: unknown) => (validClipMeta(d) ? d : null)),
+  tickAction: {
+    html: (t) => icons.image + "<span>Als Thumbnail</span><small>" + fmtTime(t) + "</small>",
+    doneIcon: icons.check,
+    run: async (key, t) => {
+      const id = Number(key);
+      await api.setThumbnail(id, t);
+      const it = byId.get(id);
+      if (!it) return "Thumbnail gesetzt";
+      replaceItem({ ...it, thumb_at: t });
+      return it.moments.some((m) => m.is_best) ? "Beste Szene hat Vorrang" : "Thumbnail gesetzt";
+    },
+  },
 });
 
 function syncControls(): void {

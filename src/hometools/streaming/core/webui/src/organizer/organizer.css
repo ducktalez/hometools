@@ -60,6 +60,42 @@ svg { width: 18px; height: 18px; flex: none; }
 .clip-preview.has-sel .clip-segs span { background: rgba(255, 255, 255, 0.15); }
 .clip-preview .clip-segs span.sel { background: rgba(255, 255, 255, 0.9); }
 .clip-preview .clip-segs span.on { background: var(--accent); }
+.clip-preview .clip-segs span.peek { height: 8px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), 0 0 8px rgba(255, 255, 255, 0.6); }
+/* tick bubble: frame -> thumbnail (clipPreview tickAction) */
+.clip-bubble {
+  position: absolute; top: 14px; z-index: 3; padding-top: 7px; transform: translateX(-50%);
+  animation: clip-bubble-in 0.14s ease-out;
+}
+.clip-bubble::before {
+  content: ""; position: absolute; top: 3px; left: calc(50% + var(--caret, 0px)); width: 9px; height: 9px; margin-left: -4.5px;
+  background: rgba(18, 20, 26, 0.9); border: 1px solid rgba(255, 255, 255, 0.16); border-right: 0; border-bottom: 0;
+  border-radius: 2px 0 0 0; transform: rotate(45deg); transition: background 0.12s;
+}
+.clip-bubble-btn, .clip-bubble-msg {
+  position: relative; display: flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 5px 10px 5px 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(18, 20, 26, 0.9); backdrop-filter: blur(8px) saturate(140%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); color: var(--text);
+  font: inherit; font-size: 0.75rem; font-weight: 500; line-height: 1.2;
+}
+.clip-bubble-btn { cursor: pointer; transition: background 0.12s, color 0.12s, transform 0.08s; }
+.clip-bubble-btn svg, .clip-bubble-msg svg { width: 14px; height: 14px; }
+.clip-bubble-btn small {
+  padding-left: 6px; border-left: 1px solid rgba(255, 255, 255, 0.18);
+  color: var(--sub); font-size: 0.7rem; font-variant-numeric: tabular-nums;
+}
+.clip-bubble:hover::before, .clip-bubble-btn:hover { background: var(--accent); }
+.clip-bubble-btn:hover { color: #000; border-color: transparent; }
+.clip-bubble-btn:hover small { color: rgba(0, 0, 0, 0.6); border-color: rgba(0, 0, 0, 0.2); }
+.clip-bubble-btn:active { transform: scale(0.96); }
+.clip-bubble.busy .clip-bubble-btn { opacity: 0.65; cursor: progress; }
+.clip-bubble.done:hover::before, .clip-bubble.fail:hover::before { background: rgba(18, 20, 26, 0.9); }
+.clip-bubble.done .clip-bubble-msg svg { color: var(--accent); }
+.clip-bubble.fail .clip-bubble-msg { color: #ff6b6b; }
+@keyframes clip-bubble-in {
+  from { opacity: 0; transform: translate(-50%, -4px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
 .org-dur {
   position: absolute; right: 6px; bottom: 8px; z-index: 2; padding: 1px 5px; border-radius: 4px;
   background: rgba(0, 0, 0, 0.8); font-size: 0.75rem; font-variant-numeric: tabular-nums;

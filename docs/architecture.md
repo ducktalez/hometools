@@ -171,7 +171,9 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
 - **UI:** flat grid (chunked render), hover clip preview (looping muted
   `<video>`, mouse X jumps to segment, segment ticks; `webui/src/clipPreview.ts`);
   click/drag on segment ticks selects segments (session only) → clip pins and
-  loops only those; double-click on ticks selects all / clears all; `Space` pins whole clip; pins compare side by side (max 6,
+  loops only those; double-click on ticks selects all / clears all; hovering a tick
+  opens a bubble (clip freezes on segment-middle frame) → "Als Thumbnail" sets
+  `thumb_at` (`tickAction` option); `Space` pins whole clip; pins compare side by side (max 6,
   oldest evicted, offscreen paused, survive re-render via `syncClipPins`), `Esc` unpins all, overlay player with moment timeline
   + keys (`M` moment, `B` best, `T` thumbnail, `N`/`P`, Esc), roots dialog,
   filter state in URL.

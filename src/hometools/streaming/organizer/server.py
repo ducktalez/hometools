@@ -20,6 +20,7 @@ from hometools.config import get_organizer_dirs, get_organizer_state_dir
 from hometools.streaming.core.preview_clip import read_preview_meta
 from hometools.streaming.core.server_utils import (
     SVG_BOOKMARK,
+    SVG_CHECK,
     SVG_CLOSE_X,
     SVG_FOLDER,
     SVG_FULLSCREEN,
@@ -70,6 +71,7 @@ ICONS = {
     "starEmpty": SVG_STAR_EMPTY,
     "bookmark": SVG_BOOKMARK,
     "image": SVG_IMAGE,
+    "check": SVG_CHECK,
     "plus": SVG_PLUS,
     "folder": SVG_FOLDER,
     "refresh": SVG_REFRESH,

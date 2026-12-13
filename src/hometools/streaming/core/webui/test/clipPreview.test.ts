@@ -11,6 +11,8 @@ import {
   paintRange,
   nextSelected,
   toggleAll,
+  segmentFrame,
+  bubbleLeft,
 } from "../src/clipPreview";
 
 afterEach(() => {
@@ -80,6 +82,24 @@ describe("nextSelected", () => {
     expect(nextSelected(new Set([2, 3]), 3, 10)).toBe(3);
     expect(nextSelected(new Set([2, 3]), 4, 10)).toBe(2);
     expect(nextSelected(new Set([7]), 0, 10)).toBe(7);
+  });
+});
+
+describe("segmentFrame", () => {
+  it("returns clip and source time of the segment middle", () => {
+    const [clipT, srcT] = segmentFrame({ seg_len: 1.6, starts: [10, 50] }, 1);
+    expect(clipT).toBeCloseTo(2.4);
+    expect(srcT).toBeCloseTo(50.8);
+    expect(segmentFrame({ seg_len: 2, starts: [10] }, 3)).toEqual([7, 1]);
+  });
+});
+
+describe("bubbleLeft", () => {
+  it("centers under the tick and clamps inside the box", () => {
+    expect(bubbleLeft(0, 300, 10, 5, 100, 300)).toBe(165);
+    expect(bubbleLeft(0, 300, 10, 0, 100, 300)).toBe(54);
+    expect(bubbleLeft(0, 300, 10, 9, 100, 300)).toBe(246);
+    expect(bubbleLeft(0, 80, 10, 9, 100, 80)).toBe(40);
   });
 });
 
