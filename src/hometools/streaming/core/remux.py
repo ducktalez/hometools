@@ -204,19 +204,21 @@ def can_copy_codecs(file_path: Path) -> bool:
 FASTSTART_SUFFIX = ".faststart.mp4"
 
 
-def get_faststart_cache_path(cache_dir: Path, relative_path: str) -> Path:
+def get_faststart_cache_path(cache_dir: Path, relative_path: str, *, media_type: str = "video") -> Path:
     """Return the shadow-cache path for a faststart-converted MP4.
 
     >>> get_faststart_cache_path(Path("/cache"), "Series/ep01.mp4")
     PosixPath('/cache/video/Series/ep01.mp4.faststart.mp4')
     """
-    return cache_dir / "video" / (relative_path + FASTSTART_SUFFIX)
+    return cache_dir / media_type / (relative_path + FASTSTART_SUFFIX)
 
 
 def ensure_faststart_cache(
     file_path: Path,
     cache_dir: Path,
     relative_path: str,
+    *,
+    media_type: str = "video",
 ) -> Path | None:
     """Ensure a faststart-converted copy of *file_path* exists in the shadow cache.
 
@@ -229,7 +231,7 @@ def ensure_faststart_cache(
     Returns the cached :class:`~pathlib.Path` on success, ``None`` on failure
     (ffmpeg missing, disk error, …).  Never raises.
     """
-    out_path = get_faststart_cache_path(cache_dir, relative_path)
+    out_path = get_faststart_cache_path(cache_dir, relative_path, media_type=media_type)
     tmp_path: Path | None = None
 
     try:
@@ -309,13 +311,13 @@ def ensure_faststart_cache(
 REMUX_SUFFIX = ".remux.mp4"
 
 
-def get_remux_cache_path(cache_dir: Path, relative_path: str) -> Path:
+def get_remux_cache_path(cache_dir: Path, relative_path: str, *, media_type: str = "video") -> Path:
     """Return the shadow-cache path for a remuxed/transcoded MP4 copy.
 
     >>> get_remux_cache_path(Path("/cache"), "Series/ep01.avi")
     PosixPath('/cache/video/Series/ep01.avi.remux.mp4')
     """
-    return cache_dir / "video" / (relative_path + REMUX_SUFFIX)
+    return cache_dir / media_type / (relative_path + REMUX_SUFFIX)
 
 
 def ensure_remux_cache(
@@ -324,6 +326,7 @@ def ensure_remux_cache(
     relative_path: str,
     *,
     copy: bool | None = None,
+    media_type: str = "video",
 ) -> Path | None:
     """Ensure a browser-playable MP4 copy of a non-native file exists in the cache.
 
@@ -342,7 +345,7 @@ def ensure_remux_cache(
     cache.  Returns the cached :class:`~pathlib.Path` on success, ``None`` on
     failure.  Never raises.
     """
-    out_path = get_remux_cache_path(cache_dir, relative_path)
+    out_path = get_remux_cache_path(cache_dir, relative_path, media_type=media_type)
     tmp_path: Path | None = None
 
     try:
@@ -429,6 +432,7 @@ def start_background_remux(
     relative_path: str,
     *,
     copy: bool | None = None,
+    media_type: str = "video",
 ) -> bool:
     """Build the remux cache for a single file in a daemon thread.
 
@@ -439,17 +443,18 @@ def start_background_remux(
     if not shutil.which("ffmpeg"):
         return False
 
+    job_key = str(get_remux_cache_path(cache_dir, relative_path, media_type=media_type))
     with _remux_jobs_lock:
-        if relative_path in _remux_jobs_active:
+        if job_key in _remux_jobs_active:
             return True
-        _remux_jobs_active.add(relative_path)
+        _remux_jobs_active.add(job_key)
 
     def _run() -> None:
         try:
-            ensure_remux_cache(file_path, cache_dir, relative_path, copy=copy)
+            ensure_remux_cache(file_path, cache_dir, relative_path, copy=copy, media_type=media_type)
         finally:
             with _remux_jobs_lock:
-                _remux_jobs_active.discard(relative_path)
+                _remux_jobs_active.discard(job_key)
 
     threading.Thread(target=_run, daemon=True, name="remux-cache").start()
     return True

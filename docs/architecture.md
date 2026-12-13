@@ -9,7 +9,8 @@
 ## 1. What is hometools?
 
 CLI tool collection + two local FastAPI **streaming servers** (audio &
-video) sharing one core, a live "TV channel" server (§5), plus a dark-theme PWA UI and native clients.
+video) sharing one core, a live "TV channel" server (§5), a media organizer
+(§5a), plus a dark-theme PWA UI and native clients.
 
 ``
 Input:  media library on disk (audio/video files, optional NAS mount)
@@ -39,7 +40,8 @@ src/hometools/
 │   │   └── webui/            # Vite/TypeScript player UI source (built to core/static/)
 │   ├── audio/                # catalog.py, server.py, sync.py (thin wrapper)
 │   ├── video/                 # catalog.py, server.py, sync.py (thin wrapper)
-│   └── channel/               # live HLS "TV channel" server (own architecture, §5)
+│   ├── channel/               # live HLS "TV channel" server (own architecture, §5)
+│   └── organizer/             # video collection organizer (own SQLite state, §5a)
 └── clients/                   # native apps consuming the JSON API
     └── androidtv/              # Kotlin + Compose for TV + Media3 (active)
 ``
@@ -128,6 +130,48 @@ channel.yaml → program.py (ChannelConfig: rotating sources, shuffle/sequential
 - **Endpoints:** `/` (player page, hls.js light, no seek bar), `/live.m3u8`
   (also VLC/TV), `/seg/{session}/{name}`, `/api/channel/now?t=` (now + next),
   `/sw.js` (kill switch for stale service workers on that origin), `/health`.
+
+---
+
+## 5a. Media organizer (different architecture)
+
+Fourth server (`serve-organizer`, :8013): YouTube-style overview of arbitrary
+video folders (not the video library). Folders = one pool; folders only filter.
+
+``
+roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
+        <cache>/organizer/organizer.db: roots, items, moments)
+      → scanner.py (background walk; fingerprint.py = size + head/tail hash
+                     → moved/renamed files relink, keep rating/moments)
+      → jobs.py   (GenerationQueue: 1 worker, priority visible > background,
+                    thumb via core thumbnailer, hover clip via core
+                    preview_clip; RatingSync worker)
+      → file_rating.py (best-effort rating into file tags, mtime preserved)
+      → server.py (FastAPI + page; webui bundle src/organizer/)
+``
+
+- **State:** DB = source of truth (rating 0–5, moments, one `is_best`).
+  Generated media under `<cache>/organizer/media/<root_id>/<rel>.*`
+  (`thumb-lg.jpg`, `preview.mp4/.json`, faststart/remux MP4). Source folders
+  are never written to, except the opt-in rating tag write.
+- **Thumbnail frame:** best moment > manual `thumb_at` > 20 % of duration.
+- **Prioritizing:** grid reports visible cards (`POST /api/organizer/prioritize`);
+  missing thumb/preview request → 404 + prioritized.
+- **Hover preview clip:** `core/preview_clip.py` = one ffmpeg call, N inputs
+  (`-noaccurate_seek -ss/-t`), 10 × 1.6 s segments over 5–95 % of the file,
+  320 px, muted H.264, keyframe per segment; meta `{seg_len, starts, count}`.
+- **Endpoints:** `/`, `/sw.js` (kill switch), `/health`,
+  `/api/organizer/{items,items/{id},items/{id}/rating|thumbnail|preview|moments,
+  moments/{mid},roots,folders,scan,status,prioritize}`,
+  `/organizer/thumb/{id}`, `/organizer/preview/{id}`, `/organizer/stream/{id}`
+  (`core/video_serve.py::build_video_response`, shared with video server).
+- **UI:** flat grid (chunked render), hover clip preview (looping muted
+  `<video>`, mouse X jumps to segment, segment ticks; `webui/src/clipPreview.ts`);
+  click/drag on segment ticks selects segments (session only) → clip pins and
+  loops only those; `Space` pins whole clip; pins compare side by side (max 6,
+  oldest evicted, offscreen paused, survive re-render via `syncClipPins`), `Esc` unpins all, overlay player with moment timeline
+  + keys (`M` moment, `B` best, `T` thumbnail, `N`/`P`, Esc), roots dialog,
+  filter state in URL.
 
 ---
 
@@ -224,8 +268,20 @@ bundle `webui/src/channel/` (`main.ts`, `epg.ts`) built by
 `_static.py::get_channel_bundle_tags` · tests `tests/test_channel.py`,
 `webui/test/channelEpg.test.ts`.
 
+**Organizer** (`streaming/organizer/`, §5a): DB `store.py` · scan
+`scanner.py` + `fingerprint.py` · generation/rating workers `jobs.py` · tag
+write `file_rating.py` · app `server.py` · config `config.py::get_organizer_*`
+· shared stream response `core/video_serve.py` · hover clips
+`core/preview_clip.py` + `webui/src/clipPreview.ts` (generic: selector/keyOf/load) · page bundle
+`webui/src/organizer/` (`main.ts`, `grid.ts`, `player.ts`, `roots.ts`,
+`filters.ts`, `format.ts`, `api.ts`) built by `vite.organizer.config.ts` →
+`static/.vite/organizer-manifest.json` → `_static.py::get_organizer_bundle_tags`
+· `serve-all` starts it when dirs configured or DB exists · tests
+`tests/test_organizer.py`, `webui/test/organizer.test.ts`,
+`webui/test/clipPreview.test.ts`.
+
 **Ops**: Docker `Dockerfile` (multi-stage incl. `webui-builder`) +
-`docker-compose.yml` (services `audio`/`video`/`channel`) · PWA `_pwa.py`
+`docker-compose.yml` (services `audio`/`video`/`channel`, `organizer` commented) · PWA `_pwa.py`
 (manifest/SW/icons) + IndexedDB offline downloads · local webui build
 `streaming/webui_build.py` + `hometools build-webui` (mtime-based staleness
 check; wired as PyCharm before-launch task) · webui JS unit tests

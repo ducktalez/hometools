@@ -28,6 +28,20 @@ in `git log`.
 - Audio-Stills: Titel/Artist per `drawtext` einblenden
 - PWA/Manifest für Channel-Seite
 
+### Organizer
+- Tags/Personen/Orte pro Video + Filter
+- Soft-Filter (z. B. „unbewertet zuerst", Ähnlichkeit) und gespeicherte Ansichten
+- Clips/Szenen-Export (Start/Ende pro Moment, ffmpeg-Schnitt ins Schattenverzeichnis)
+- Fotos als zweiter Medientyp
+- Löschen/Verschieben aus dem UI (mit Bestätigung)
+- Root entfernen: verwaiste generierte Medien unter `<cache>/organizer/media/<root_id>/` aufräumen
+- Root entfernen löscht Bewertungen/Momente — ggf. Soft-Delete/Export
+- MKV-Bewertung braucht `mkvpropedit` (aktuell übersprungen); große MP4s: Tag-Write evtl. teuer
+- Android-TV-Client (read/playback)
+- Auth/Pfad-Whitelist für `POST /api/organizer/roots` bei LAN-Betrieb
+- Verwaiste `sprites.jpg/.json` (vor Umstellung auf Vorschau-Clips) im Organizer-Cache aufräumen; DB-Spalten `sprite_*` ungenutzt
+- Vorschau-Clips (`core/preview_clip.py` + `clipPreview.ts`) auch im Video-Server statt Sprites?
+
 ### Infrastruktur
 - webui Toolchain-Major-Upgrade (vite 5→6+/7, vitest 2→4+): schließt
   `npm audit`-Advisories (esbuild Dev-Server, @vitest/mocker). Aktuell nicht

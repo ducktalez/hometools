@@ -77,14 +77,14 @@ def get_thumbnail_lg_path(cache_dir: Path, media_type: str, relative_path: str) 
     return cache_dir / media_type / (relative_path + THUMB_LG_SUFFIX)
 
 
-def get_sprite_path(cache_dir: Path, relative_path: str) -> Path:
+def get_sprite_path(cache_dir: Path, relative_path: str, *, media_type: str = "video") -> Path:
     """Return the sprite sheet image path inside the shadow cache (video only)."""
-    return cache_dir / "video" / (relative_path + SPRITE_SUFFIX)
+    return cache_dir / media_type / (relative_path + SPRITE_SUFFIX)
 
 
-def get_sprite_meta_path(cache_dir: Path, relative_path: str) -> Path:
+def get_sprite_meta_path(cache_dir: Path, relative_path: str, *, media_type: str = "video") -> Path:
     """Return the sprite sheet metadata JSON path inside the shadow cache."""
-    return cache_dir / "video" / (relative_path + SPRITE_META_SUFFIX)
+    return cache_dir / media_type / (relative_path + SPRITE_META_SUFFIX)
 
 
 # ---------------------------------------------------------------------------
@@ -211,7 +211,7 @@ def _compute_seek_seconds(media_path: Path) -> int:
     return _SEEK_FALLBACK_SEC
 
 
-def extract_video_thumbnail(media_path: Path, thumb_path: Path, seek_sec: int | None = None, *, max_px: int = THUMB_MAX_PX) -> bool:
+def extract_video_thumbnail(media_path: Path, thumb_path: Path, seek_sec: float | None = None, *, max_px: int = THUMB_MAX_PX) -> bool:
     """Extract a video frame via ffmpeg and save as a JPEG thumbnail.
 
     When *seek_sec* is ``None`` (default) the seek position is computed
@@ -259,33 +259,199 @@ def extract_video_thumbnail(media_path: Path, thumb_path: Path, seek_sec: int | 
 # ---------------------------------------------------------------------------
 
 
+def _grab_frame(media_path: Path, t: float, frame_w: int, dest: Path) -> bool:
+    """Write one JPEG frame at *t* seconds (fast keyframe seek) to *dest*."""
+    try:
+        result = subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-noaccurate_seek",
+                "-ss",
+                f"{max(0.0, t):.3f}",
+                "-i",
+                str(media_path),
+                "-frames:v",
+                "1",
+                "-an",
+                "-sn",
+                "-vf",
+                f"scale={frame_w}:-2",
+                "-q:v",
+                "4",
+                str(dest),
+            ],
+            capture_output=True,
+            timeout=30,
+        )
+        return result.returncode == 0 and dest.exists() and dest.stat().st_size > 0
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return False
+    except Exception:
+        logger.debug("Frame grab failed for %s @ %.1f", media_path, t, exc_info=True)
+    return False
+
+
+def _jpeg_size(path: Path) -> tuple[int, int] | None:
+    """Return ``(width, height)`` from JPEG SOF marker, or ``None``."""
+    try:
+        data = path.read_bytes()
+        i = 2
+        while i + 9 < len(data):
+            if data[i] != 0xFF:
+                i += 1
+                continue
+            marker = data[i + 1]
+            if marker in (0xC0, 0xC1, 0xC2):
+                h = int.from_bytes(data[i + 5 : i + 7], "big")
+                w = int.from_bytes(data[i + 7 : i + 9], "big")
+                return w, h
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                i += 2
+                continue
+            i += 2 + int.from_bytes(data[i + 2 : i + 4], "big")
+    except Exception:
+        logger.debug("JPEG size parse failed for %s", path, exc_info=True)
+    return None
+
+
+def _build_sprite_by_seeking(
+    media_path: Path,
+    sprite_path: Path,
+    *,
+    duration: float,
+    count: int,
+    cols: int,
+    rows: int,
+    frame_w: int,
+) -> int | None:
+    """Seek-based sprite: one keyframe seek per frame, tiled by ffmpeg.
+
+    Much faster than ``fps=`` filter on long files (no full decode), no
+    Pillow needed. Returns frame height or ``None`` on failure.
+    """
+    import shutil
+    import tempfile
+
+    if _ffmpeg_path() is None:
+        return None
+    interval = duration / count
+    with tempfile.TemporaryDirectory(prefix="ht-sprite-") as tmp:
+        tmp_dir = Path(tmp)
+        frames = [tmp_dir / f"f{i:03d}.jpg" for i in range(count)]
+        ok = [_grab_frame(media_path, (i + 0.5) * interval, frame_w, frames[i]) for i in range(count)]
+        if not any(ok):
+            return None
+        # Fill gaps with nearest earlier (else later) good frame.
+        good = [i for i, v in enumerate(ok) if v]
+        for i, v in enumerate(ok):
+            if not v:
+                src = max((g for g in good if g < i), default=None)
+                if src is None:
+                    src = min(g for g in good if g > i)
+                shutil.copyfile(frames[src], frames[i])
+        size = _jpeg_size(frames[good[0]])
+        out = tmp_dir / "sheet.jpg"
+        result = subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-framerate",
+                "1",
+                "-i",
+                str(tmp_dir / "f%03d.jpg"),
+                "-vf",
+                f"scale={frame_w}:{size[1] if size else -2},tile={cols}x{rows}",
+                "-frames:v",
+                "1",
+                "-q:v",
+                "4",
+                str(out),
+            ],
+            capture_output=True,
+            timeout=120,
+        )
+        if result.returncode != 0 or not out.exists():
+            logger.debug("Sprite tile failed for %s: %s", media_path, result.stderr[:200])
+            return None
+        sheet = _jpeg_size(out)
+        sprite_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(out), str(sprite_path))
+    if size:
+        return size[1]
+    return sheet[1] // rows if sheet else None
+
+
+def _ffmpeg_path() -> str | None:
+    """Return ffmpeg path or ``None`` (patchable for tests)."""
+    import shutil
+
+    return shutil.which("ffmpeg")
+
+
 def generate_sprite_sheet(
     media_path: Path,
     cache_dir: Path,
     relative_path: str,
+    *,
+    media_type: str = "video",
+    frame_w: int = SPRITE_FRAME_W,
+    max_frames: int = SPRITE_MAX_FRAMES,
+    seek_based: bool = False,
+    duration: float | None = None,
 ) -> bool:
     """Generate a sprite sheet (grid of frames) for video scrubber preview.
 
     Produces a single JPEG image with evenly-spaced video frames arranged
     in a grid, plus a companion JSON metadata file.  Never raises.
 
+    *seek_based* — one keyframe seek per frame (fast for long/hi-res sheets,
+    needs Pillow) instead of decoding the whole file via ``fps=`` filter.
+
     Returns ``True`` if the sprite sheet was created, ``False`` otherwise.
     """
     import math
 
-    sprite_path = get_sprite_path(cache_dir, relative_path)
-    meta_path = get_sprite_meta_path(cache_dir, relative_path)
+    sprite_path = get_sprite_path(cache_dir, relative_path, media_type=media_type)
+    meta_path = get_sprite_meta_path(cache_dir, relative_path, media_type=media_type)
 
-    duration = _get_video_duration(media_path)
+    if duration is None:
+        duration = _get_video_duration(media_path)
     if duration is None or duration < 2:
         logger.debug("Sprite sheet skipped (too short or no duration): %s", relative_path)
         return False
 
     # Compute frame count and interval
-    count = min(SPRITE_MAX_FRAMES, max(8, int(duration / 5)))
+    count = min(max_frames, max(8, int(duration / 5)))
     interval = duration / count
     cols = min(count, 10)
     rows = math.ceil(count / cols)
+
+    if seek_based:
+        try:
+            seek_h = _build_sprite_by_seeking(
+                media_path, sprite_path, duration=duration, count=count, cols=cols, rows=rows, frame_w=frame_w
+            )
+        except Exception:
+            logger.debug("Seek-based sprite failed for %s", relative_path, exc_info=True)
+            seek_h = None
+        if seek_h is None:
+            return False
+        return _write_sprite_meta(
+            meta_path,
+            relative_path,
+            cols=cols,
+            rows=rows,
+            frame_w=frame_w,
+            frame_h=seek_h,
+            interval=interval,
+            count=count,
+            duration=duration,
+        )
 
     sprite_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -297,7 +463,7 @@ def generate_sprite_sheet(
                 "-i",
                 str(media_path),
                 "-vf",
-                f"fps=1/{interval:.4f},scale={SPRITE_FRAME_W}:-1,tile={cols}x{rows}",
+                f"fps=1/{interval:.4f},scale={frame_w}:-1,tile={cols}x{rows}",
                 "-frames:v",
                 "1",
                 "-q:v",
@@ -330,17 +496,35 @@ def generate_sprite_sheet(
     except Exception:
         pass  # use fallback
 
-    # Write metadata JSON
+    return _write_sprite_meta(
+        meta_path, relative_path, cols=cols, rows=rows, frame_w=frame_w, frame_h=frame_h, interval=interval, count=count, duration=duration
+    )
+
+
+def _write_sprite_meta(
+    meta_path: Path,
+    relative_path: str,
+    *,
+    cols: int,
+    rows: int,
+    frame_w: int,
+    frame_h: int,
+    interval: float,
+    count: int,
+    duration: float,
+) -> bool:
+    """Write sprite metadata JSON.  Never raises."""
     try:
         meta = {
             "cols": cols,
             "rows": rows,
-            "frame_w": SPRITE_FRAME_W,
+            "frame_w": frame_w,
             "frame_h": frame_h,
             "interval": round(interval, 3),
             "count": count,
             "duration": round(duration, 3),
         }
+        meta_path.parent.mkdir(parents=True, exist_ok=True)
         meta_path.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
     except Exception:
         logger.debug("Failed to write sprite meta for %s", relative_path, exc_info=True)

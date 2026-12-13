@@ -1,0 +1,133 @@
+/** Organizer API client + shared types (server: streaming/organizer/server.py). */
+
+export interface Moment {
+  id: number;
+  item_id: number;
+  t: number;
+  label: string;
+  is_best: boolean;
+}
+
+export interface OrgItem {
+  id: number;
+  root_id: number;
+  rel_path: string;
+  title: string;
+  folder: string;
+  size: number;
+  mtime: number;
+  duration: number | null;
+  width: number | null;
+  height: number | null;
+  rating: number;
+  thumb_at: number | null;
+  thumb_rev: number;
+  preview_rev: number;
+  added_at: number;
+  moments: Moment[];
+  rating_in_file: boolean;
+}
+
+export interface Root {
+  id: number;
+  path: string;
+  source: string;
+  count: number;
+  available: boolean;
+}
+
+export interface FolderEntry {
+  root_id: number;
+  folder: string;
+  count: number;
+}
+
+export interface Status {
+  scanning: boolean;
+  scan: { phase: string; done: number; total: number };
+  last_scan: number | null;
+  queue: { pending: number; current: [number, string] | null; done: number };
+  counts: { total: number; thumbs: number; previews: number };
+}
+
+export interface ItemQuery {
+  q?: string;
+  root?: number | null;
+  folder?: string;
+  min_rating?: number;
+  has_moments?: boolean;
+  sort?: string;
+  seed?: number;
+}
+
+const BASE = "/api/organizer";
+
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    let detail = res.statusText;
+    try {
+      const body = (await res.json()) as { detail?: unknown };
+      if (typeof body.detail === "string") detail = body.detail;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(detail || "HTTP " + res.status);
+  }
+  return (await res.json()) as T;
+}
+
+function send<T>(method: string, url: string, body?: unknown): Promise<T> {
+  return fetch(url, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).then((r) => json<T>(r));
+}
+
+export function itemsUrl(query: ItemQuery): string {
+  const p = new URLSearchParams();
+  if (query.q) p.set("q", query.q);
+  if (query.root !== undefined && query.root !== null) p.set("root", String(query.root));
+  if (query.folder) p.set("folder", query.folder);
+  if (query.min_rating) p.set("min_rating", String(query.min_rating));
+  if (query.has_moments) p.set("has_moments", "true");
+  if (query.sort) p.set("sort", query.sort);
+  if (query.seed) p.set("seed", String(query.seed));
+  const qs = p.toString();
+  return BASE + "/items" + (qs ? "?" + qs : "");
+}
+
+export const api = {
+  items: (query: ItemQuery) =>
+    fetch(itemsUrl(query))
+      .then((r) => json<{ items: OrgItem[] }>(r))
+      .then((d) => d.items),
+  setRating: (id: number, rating: number) => send<{ item: OrgItem }>("PUT", BASE + "/items/" + id + "/rating", { rating }),
+  setThumbnail: (id: number, t: number | null) => send<{ ok: boolean }>("PUT", BASE + "/items/" + id + "/thumbnail", { t }),
+  addMoment: (id: number, t: number, isBest: boolean) =>
+    send<{ moment: Moment; moments: Moment[] }>("POST", BASE + "/items/" + id + "/moments", { t, is_best: isBest }),
+  patchMoment: (mid: number, patch: Partial<Pick<Moment, "t" | "label" | "is_best">>) =>
+    send<{ moment: Moment; moments: Moment[] }>("PATCH", BASE + "/moments/" + mid, patch),
+  deleteMoment: (mid: number) => send<{ moments: Moment[] }>("DELETE", BASE + "/moments/" + mid),
+  roots: () =>
+    fetch(BASE + "/roots")
+      .then((r) => json<{ items: Root[] }>(r))
+      .then((d) => d.items),
+  addRoot: (path: string) => send<{ root: Root }>("POST", BASE + "/roots", { path }),
+  removeRoot: (id: number) => send<{ ok: boolean }>("DELETE", BASE + "/roots/" + id),
+  folders: () =>
+    fetch(BASE + "/folders")
+      .then((r) => json<{ items: FolderEntry[] }>(r))
+      .then((d) => d.items),
+  status: () => fetch(BASE + "/status").then((r) => json<Status>(r)),
+  scan: () => send<{ ok: boolean }>("POST", BASE + "/scan"),
+  prioritize: (ids: number[]) => send<{ ok: boolean }>("POST", BASE + "/prioritize", { ids }),
+};
+
+export function thumbUrl(item: OrgItem): string | null {
+  return item.thumb_rev ? "/organizer/thumb/" + item.id + "?v=" + item.thumb_rev : null;
+}
+
+export function streamUrl(item: OrgItem): string {
+  return "/organizer/stream/" + item.id;
+}

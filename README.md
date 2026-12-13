@@ -161,7 +161,7 @@ Vollständiger Implementierungsplan mit Backlog: **[docs/IMPLEMENTATION_PLAN.md]
 
 ## Server starten
 
-Es gibt drei Server: **Audio** (`:8010`), **Video** (`:8011`) und **Channel/TV** (`:8012`).
+Es gibt vier Server: **Audio** (`:8010`), **Video** (`:8011`), **Channel/TV** (`:8012`) und **Organizer** (`:8013`).
 
 ### 1. Einmalig: Setup
 
@@ -185,7 +185,8 @@ hometools build-webui           # Web-UI-Bundle bauen (braucht Node.js/npm)
 hometools serve-audio             # nur Audio   → http://127.0.0.1:8010
 hometools serve-video             # nur Video   → http://127.0.0.1:8011
 hometools serve-channel           # nur Channel → http://127.0.0.1:8012
-hometools serve-all               # alle drei gleichzeitig
+hometools serve-organizer --dir D:/Videos/Urlaub   # Organizer → http://127.0.0.1:8013
+hometools serve-all               # alle gleichzeitig (Organizer nur wenn Ordner konfiguriert)
 ```
 
 > **Channel/TV:** Live-Sender aus Video- + Audio-Bibliothek (ffmpeg nötig).
@@ -194,13 +195,22 @@ hometools serve-all               # alle drei gleichzeitig
 > VLC/Smart-TV: `http://HOST:8012/live.m3u8`. Extra-Optionen:
 > `--audio-dir`, `--config`.
 
+> **Organizer:** Übersicht über beliebige Video-Ordner (Grid mit Thumbnails,
+> Hover-Vorschau als kurze Video-Clips mit Maus-Scrubbing;
+> Klick/Ziehen auf die Abschnitts-Striche spielt nur diese Abschnitte dauerhaft ab, Leertaste
+> den ganzen Clip (bis zu 6 gleichzeitig zum Vergleichen), `Esc` löst alle; Sterne-Bewertung, Key-Momente).
+> Ordner per `--dir` (mehrfach), `HOMETOOLS_ORGANIZER_DIRS` oder im UI
+> (Ordner-Button). Thumbnails/Vorschau-Clips/DB liegen im Schattenverzeichnis
+> (`<cache>/organizer/`). Tasten im Player: `M` Moment, `B` beste Szene,
+> `T` Thumbnail, `N`/`P` nächstes/voriges, `Esc` schließen.
+
 Jeder `serve-*`-Befehl akzeptiert Overrides, die Vorrang vor der `.env` haben:
 
 | Option | Bedeutung | Default (aus `.env`) |
 |---|---|---|
 | `--library-dir PATH` | Medienverzeichnis | `HOMETOOLS_{AUDIO,VIDEO}_LIBRARY_DIR` |
 | `--host HOST` | Bind-Adresse | `HOMETOOLS_STREAM_HOST` (`127.0.0.1`) |
-| `--port PORT` | Port | `HOMETOOLS_{AUDIO,VIDEO,CHANNEL}_PORT` |
+| `--port PORT` | Port | `HOMETOOLS_{AUDIO,VIDEO,CHANNEL,ORGANIZER}_PORT` |
 | `--safe-mode` | Caches/PWA aus, minimaler Fallback | `HOMETOOLS_STREAM_SAFE_MODE` (`false`) |
 
 ```powershell
@@ -231,10 +241,11 @@ hometools setup-pycharm           # danach PyCharm neu starten
 
 | Konfiguration | Beschreibung |
 |---|---|
-| **Serve All** | Audio + Video + Channel Server starten (Compound, je eigener Stop-Button) |
+| **Serve All** | Audio + Video + Channel + Organizer starten (Compound, je eigener Stop-Button) |
 | **Serve Audio** | Nur Audio-Server |
 | **Serve Video** | Nur Video-Server |
 | **Serve Channel** | Nur Channel (TV)-Server |
+| **Serve Organizer** | Nur Organizer-Server (Ordner im UI oder `HOMETOOLS_ORGANIZER_DIRS`) |
 | **Build WebUI** | Vite-Bundle bauen — läuft automatisch vor jedem `Serve *` |
 | **Run Tests** | Vollständige Test-Suite (`pytest -q`) |
 | **Feature Parity Tests** | Audio↔Video Drift-Erkennung |

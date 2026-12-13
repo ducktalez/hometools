@@ -132,20 +132,17 @@ def get_static_css_tags() -> str:
 
 _CHANNEL_MANIFEST_PATH = STATIC_DIR / ".vite" / "channel-manifest.json"
 _CHANNEL_ENTRY_KEY = "src/channel/main.ts"
+_ORGANIZER_MANIFEST_PATH = STATIC_DIR / ".vite" / "organizer-manifest.json"
+_ORGANIZER_ENTRY_KEY = "src/organizer/main.ts"
 
 
-def get_channel_bundle_tags() -> tuple[str, str]:
-    """Return ``(css_tags, script_tag)`` for the channel (TV) bundle.
-
-    Separate Vite build (``vite.channel.config.ts``, IIFE allows one entry
-    per build). ``("", "")`` if unbuilt — never raises.
-    """
+def _bundle_tags(manifest_path: Path, entry_key: str) -> tuple[str, str]:
     try:
-        with _CHANNEL_MANIFEST_PATH.open("r", encoding="utf-8") as fh:
+        with manifest_path.open("r", encoding="utf-8") as fh:
             manifest = json.load(fh)
     except (OSError, ValueError):
         return "", ""
-    entry = manifest.get(_CHANNEL_ENTRY_KEY)
+    entry = manifest.get(entry_key)
     if not isinstance(entry, dict) or not entry.get("file"):
         return "", ""
     css_files = [f for f in entry.get("css") or [] if f]
@@ -154,3 +151,17 @@ def get_channel_bundle_tags() -> tuple[str, str]:
         css_files.append(style_entry["file"])
     css = "\n  ".join(f'<link rel="stylesheet" href="/static/{f}">' for f in css_files)
     return css, f'<script src="/static/{entry["file"]}"></script>'
+
+
+def get_channel_bundle_tags() -> tuple[str, str]:
+    """Return ``(css_tags, script_tag)`` for the channel (TV) bundle.
+
+    Separate Vite build (``vite.channel.config.ts``, IIFE allows one entry
+    per build). ``("", "")`` if unbuilt — never raises.
+    """
+    return _bundle_tags(_CHANNEL_MANIFEST_PATH, _CHANNEL_ENTRY_KEY)
+
+
+def get_organizer_bundle_tags() -> tuple[str, str]:
+    """Return ``(css_tags, script_tag)`` for the organizer bundle (``vite.organizer.config.ts``)."""
+    return _bundle_tags(_ORGANIZER_MANIFEST_PATH, _ORGANIZER_ENTRY_KEY)

@@ -88,6 +88,25 @@ services:
   #     - hometools-cache:/data/cache
   #     - hometools-audit:/data/audit
 
+  # ── Organizer — auskommentieren wenn nicht gebraucht ────────────────────
+  # Video-Sammlungs-Übersicht (Grid, Hover-Vorschau, Bewertung, Momente).
+  # Ordner rw mounten, falls Bewertungen in Datei-Tags geschrieben werden sollen.
+  # organizer:
+  #   image: hometools:latest
+  #   depends_on:
+  #     - video   # shared image is built by the video service
+  #   container_name: hometools-organizer
+  #   restart: unless-stopped
+  #   command: ["serve-organizer", "--host", "0.0.0.0", "--port", "8013", "--dir", "/media/organizer"]
+  #   environment:
+  #     HC_PORT: "8013"
+  #     HOMETOOLS_ORGANIZER_PORT: "8013"
+  #   ports:
+  #     - "${ORGANIZER_PORT:-8013}:8013"
+  #   volumes:
+  #     - ${ORGANIZER_PATH}:/media/organizer
+  #     - hometools-cache:/data/cache
+
   # ── Alternative: alles in EINEM Container (statt audio + video + channel) ──
   # all-in-one:
   #   image: hometools:latest

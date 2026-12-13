@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json as _json
 import logging
-import mimetypes
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -120,7 +119,7 @@ def create_app(
 ) -> Any:
     """Create the FastAPI application for local video streaming."""
     from fastapi import FastAPI, HTTPException
-    from fastapi.responses import FileResponse, HTMLResponse
+    from fastapi.responses import HTMLResponse
 
     resolved_library_dir = (library_dir or get_video_library_dir()).expanduser()
     resolved_cache_dir = cache_dir or get_cache_dir()
@@ -374,19 +373,7 @@ def create_app(
 
     @app.get("/video/stream")
     def video_stream(path: str):
-        from fastapi.responses import StreamingResponse
-
-        from hometools.streaming.core.remux import (
-            can_copy_codecs,
-            ensure_faststart_cache,
-            ensure_remux_cache,
-            get_faststart_cache_path,
-            get_remux_cache_path,
-            has_faststart,
-            needs_remux,
-            remux_stream,
-            start_background_remux,
-        )
+        from hometools.streaming.core.video_serve import build_video_response
 
         try:
             file_path = _resolve(resolved_library_dir, path)
@@ -397,92 +384,7 @@ def create_app(
             logger.warning("GET /video/stream — invalid path: %s (%s)", path, exc)
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-        # --- MP4 without faststart → serve cached faststart copy (iOS-safe) ---
-        # iOS Safari requires proper HTTP Range request support to even start
-        # playback. FastAPI's FileResponse handles this natively; StreamingResponse
-        # does not.  For MP4 files whose moov atom sits at the end we create a
-        # faststart copy in the shadow cache (ffmpeg -c copy, no re-encoding)
-        # and serve that via FileResponse.  Extra cost is paid once; subsequent
-        # requests are cache hits served instantly.
-        if not needs_remux(file_path) and not has_faststart(file_path):
-            logger.info(
-                "GET /video/stream — %s lacks fast-start, using shadow-cache faststart copy",
-                file_path.name,
-            )
-            relative_path = _rel_of(path)
-            # Check if cache already exists (fast path, no ffmpeg spawn)
-            cached = get_faststart_cache_path(resolved_cache_dir, relative_path)
-            if not cached.exists() or cached.stat().st_mtime < file_path.stat().st_mtime:
-                # Build synchronously — ffmpeg -c copy is fast (seconds, not minutes)
-                cached = ensure_faststart_cache(file_path, resolved_cache_dir, relative_path)
-            if cached is not None and cached.exists():
-                logger.debug("GET /video/stream — serving faststart cache: %s", cached.name)
-                return FileResponse(cached, media_type="video/mp4", filename=file_path.name)
-            # Faststart cache failed → fall through to legacy remux (no Range support, but better than 500)
-            logger.warning(
-                "GET /video/stream — faststart cache failed for %s, falling back to StreamingResponse",
-                file_path.name,
-            )
-            return StreamingResponse(
-                remux_stream(file_path),
-                media_type="video/mp4",
-                headers={
-                    "Content-Disposition": f'inline; filename="{file_path.stem}.mp4"',
-                    "Cache-Control": "no-store",
-                },
-            )
-
-        # --- Non-native container (MKV, AVI, …) or codec incompatibility ---
-        if needs_remux(file_path):
-            relative_path = _rel_of(path)
-
-            # Preferred path: serve a cached, fast-start MP4 copy via FileResponse.
-            # FileResponse supports HTTP Range/206 requests — REQUIRED by iOS
-            # Safari and most mobile browsers.  The legacy StreamingResponse
-            # remux pipe below cannot serve Range, which is why .avi episodes
-            # failed to load on phones while native MP4s worked.
-            cached = get_remux_cache_path(resolved_cache_dir, relative_path)
-            try:
-                cache_fresh = cached.exists() and cached.stat().st_mtime >= file_path.stat().st_mtime
-            except OSError:
-                cache_fresh = False
-            if cache_fresh:
-                logger.debug("GET /video/stream — serving cached remux: %s", cached.name)
-                return FileResponse(cached, media_type="video/mp4", filename=file_path.stem + ".mp4")
-
-            # No cache yet.  If the codecs are already browser-compatible we can
-            # build it synchronously with `-c copy` (a few seconds) and serve
-            # the Range-capable file straight away.
-            copyable = can_copy_codecs(file_path)
-            if copyable:
-                logger.info("GET /video/stream — building copy-remux cache for %s", file_path.name)
-                out = ensure_remux_cache(file_path, resolved_cache_dir, relative_path, copy=True)
-                if out is not None and out.exists():
-                    return FileResponse(out, media_type="video/mp4", filename=file_path.stem + ".mp4")
-
-            # Full transcode needed (e.g. XviD .avi): too slow to block the
-            # request.  Kick off a background transcode so the next attempt is
-            # served from the Range-capable cache, and fall back to the live
-            # remux pipe for this request (works on desktop; mobile should
-            # retry once the cache is ready).
-            start_background_remux(file_path, resolved_cache_dir, relative_path, copy=False if not copyable else None)
-            logger.info(
-                "GET /video/stream — remuxing %s live (cache warming in background)",
-                file_path.name,
-            )
-            return StreamingResponse(
-                remux_stream(file_path),
-                media_type="video/mp4",
-                headers={
-                    "Content-Disposition": f'inline; filename="{file_path.stem}.mp4"',
-                    "Cache-Control": "no-store",
-                },
-            )
-
-        # --- Native MP4/WebM with faststart → serve directly (Range-aware) ---
-        media_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
-        logger.debug("GET /video/stream — serving %s (%s)", file_path.name, media_type)
-        return FileResponse(file_path, media_type=media_type, filename=file_path.name)
+        return build_video_response(file_path, resolved_cache_dir, _rel_of(path))
 
     @app.get("/api/video/sprites")
     def video_sprites(path: str) -> dict[str, object]:

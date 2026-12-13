@@ -500,6 +500,38 @@ def get_channel_idle_timeout() -> int:
     return max(10, _get_int_from_env("HOMETOOLS_CHANNEL_IDLE_TIMEOUT", 60))
 
 
+# ---------------------------------------------------------------------------
+# Media organizer server
+# ---------------------------------------------------------------------------
+
+
+def get_organizer_port() -> int:
+    """Return the port for the media organizer server.
+
+    Default: one above the channel port (8013).
+    Set ``HOMETOOLS_ORGANIZER_PORT`` to override.
+    """
+    return _get_int_from_env("HOMETOOLS_ORGANIZER_PORT", get_channel_port() + 1)
+
+
+def get_organizer_dirs() -> list[Path]:
+    """Return organizer folders from ``HOMETOOLS_ORGANIZER_DIRS``.
+
+    ``os.pathsep``-separated list (``;`` on Windows, ``:`` on Linux).
+    Empty/unset = no folders (UI can add some).
+    """
+    raw = os.environ.get("HOMETOOLS_ORGANIZER_DIRS", "")
+    return [Path(p.strip()).expanduser() for p in raw.split(os.pathsep) if p.strip()]
+
+
+def get_organizer_state_dir() -> Path:
+    """Return organizer state dir (SQLite DB + generated media).
+
+    Default: ``<cache>/organizer/``.
+    """
+    return get_cache_dir() / "organizer"
+
+
 def get_recent_video_limit() -> int:
     """Return max number of recently played video items shown on the start screen.
 

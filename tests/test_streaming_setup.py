@@ -27,7 +27,7 @@ def test_streaming_config_table_contains_urls(monkeypatch):
 def test_generate_pycharm_configs_creates_files(tmp_path):
     created = generate_pycharm_configs(tmp_path)
 
-    assert len(created) == 10
+    assert len(created) == 11
     for p in created:
         assert p.exists()
 
@@ -37,6 +37,7 @@ def test_generate_pycharm_configs_creates_files(tmp_path):
     assert "serve_audio.xml" in names
     assert "serve_video.xml" in names
     assert "serve_channel.xml" in names
+    assert "serve_organizer.xml" in names
     assert "build_webui.xml" in names
     # Dev helpers — the README's config table promises these too, so the
     # generator must produce the full set (.idea/ is git-ignored, a fresh
@@ -52,12 +53,13 @@ def test_generate_pycharm_configs_creates_files(tmp_path):
     assert "PythonConfigurationType" in audio_content
     assert "hometools" in audio_content
 
-    # Serve All is a Compound config referencing all three servers
+    # Serve All is a Compound config referencing all servers
     compound_content = (tmp_path / ".idea" / "runConfigurations" / "serve_all.xml").read_text(encoding="utf-8")
     assert "CompoundRunConfigurationType" in compound_content
     assert "Serve Audio" in compound_content
     assert "Serve Video" in compound_content
     assert "Serve Channel" in compound_content
+    assert "Serve Organizer" in compound_content
 
 
 def test_serve_configs_build_webui_before_launch(tmp_path):
@@ -66,7 +68,7 @@ def test_serve_configs_build_webui_before_launch(tmp_path):
     from the player UI (see streaming/webui_build.py)."""
     generate_pycharm_configs(tmp_path)
     cfg_dir = tmp_path / ".idea" / "runConfigurations"
-    for filename in ("serve_audio.xml", "serve_video.xml", "serve_channel.xml"):
+    for filename in ("serve_audio.xml", "serve_video.xml", "serve_channel.xml", "serve_organizer.xml"):
         content = (cfg_dir / filename).read_text(encoding="utf-8")
         assert 'run_configuration_name="Build WebUI"' in content, filename
 

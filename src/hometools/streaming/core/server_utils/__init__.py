@@ -29,13 +29,14 @@ from ._library import (  # noqa: F401
 )
 from ._paths import resolve_media_path, safe_resolve  # noqa: F401
 from ._pwa import (  # noqa: F401
+    SW_KILL_SWITCH,
     render_pwa_head_tags,
     render_pwa_icon_png,
     render_pwa_icon_svg,
     render_pwa_manifest,
     render_pwa_service_worker,
 )
-from ._static import get_channel_bundle_tags, get_static_script_tag, mount_static_assets  # noqa: F401
+from ._static import get_channel_bundle_tags, get_organizer_bundle_tags, get_static_script_tag, mount_static_assets  # noqa: F401
 from ._svg import *  # noqa: F403
 
 logger = logging.getLogger(__name__)

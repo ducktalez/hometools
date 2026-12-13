@@ -35,6 +35,7 @@ from hometools.streaming.core.server_utils import (
     SVG_MUTED,
     SVG_PLAY,
     SVG_VOLUME,
+    SW_KILL_SWITCH,
     get_channel_bundle_tags,
     mount_static_assets,
 )
@@ -44,20 +45,6 @@ logger = logging.getLogger(__name__)
 _PLAYLIST_WAIT = 25.0
 _PLANNER_INTERVAL = 60.0
 _HLS_MIME = "application/vnd.apple.mpegurl"
-
-# Stale service workers (other hometools servers on same origin) intercept
-# requests; this one replaces them, unregisters itself and reloads clients.
-SW_KILL_SWITCH = """self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    await self.registration.unregister();
-    const keys = await caches.keys();
-    await Promise.all(keys.map((k) => caches.delete(k)));
-    const clients = await self.clients.matchAll({ type: 'window' });
-    clients.forEach((c) => c.navigate(c.url));
-  })());
-});
-"""
 
 
 def render_channel_page(name: str) -> str:

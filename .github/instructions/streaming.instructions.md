@@ -101,3 +101,19 @@ Architecture: `docs/architecture.md` §5. Rules:
 - **Encode only with viewers** (`touch()` from `/live.m3u8`); timeline keeps
   running virtually. No ffmpeg at server startup.
 - **Encoder argv changes → `tests/test_channel.py`** incl. ffmpeg integration test.
+
+## Organizer
+
+Architecture: `docs/architecture.md` §5a. Rules:
+
+- **Own state, separate from video server:** SQLite `store.py` is source of
+  truth; generated media only under `get_organizer_state_dir()/media`. Never
+  write into source folders except `file_rating.py` (best-effort, mtime kept).
+- **All generation via `GenerationQueue`** (`jobs.py`), never inline in a
+  request. Missing thumb/preview → 404 + `prioritize`, client retries.
+- **Scanner never blocks startup** (background thread); relink moved files via
+  fingerprint before treating them as new (keeps rating/moments).
+- **Reuse core:** thumbnails `thumbnailer.py`, hover clips `preview_clip.py`
+  + `clipPreview.ts`, streaming `video_serve.py` — extend those, don't fork.
+- **Store/API changes → `tests/test_organizer.py`**; UI helpers →
+  `webui/test/organizer.test.ts`.

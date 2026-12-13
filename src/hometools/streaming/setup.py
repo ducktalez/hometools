@@ -20,6 +20,9 @@ from hometools.config import (
     get_audio_port,
     get_channel_config_file,
     get_channel_port,
+    get_organizer_dirs,
+    get_organizer_port,
+    get_organizer_state_dir,
     get_stream_host,
     get_video_library_dir,
     get_video_port,
@@ -191,9 +194,27 @@ def serve_all(
     logger.info("serve-all launching video subprocess: %s", video_cmd)
     logger.info("serve-all launching channel subprocess: %s", channel_cmd)
 
+    # Organizer only when configured (env dirs or folders added via its UI).
+    organizer_cmd: list[str] | None = None
+    if get_organizer_dirs() or (get_organizer_state_dir() / "organizer.db").exists():
+        resolved_organizer_port = get_organizer_port()
+        organizer_cmd = [
+            sys.executable,
+            "-m",
+            "hometools",
+            "serve-organizer",
+            "--host",
+            resolved_host,
+            "--port",
+            str(resolved_organizer_port),
+        ]
+        logger.info("serve-all launching organizer subprocess: %s", organizer_cmd)
+
     _console_print(f"🎵  Audio server   → http://{resolved_host}:{resolved_audio_port}/")
     _console_print(f"🎬  Video server   → http://{resolved_host}:{resolved_video_port}/")
     _console_print(f"📺  Channel server → http://{resolved_host}:{resolved_channel_port}/")
+    if organizer_cmd is not None:
+        _console_print(f"🗂  Organizer      → http://{resolved_host}:{resolved_organizer_port}/")
     _console_print("Press Ctrl+C to stop all servers.\n")
 
     audio_proc = subprocess.Popen(audio_cmd)
@@ -211,6 +232,8 @@ def serve_all(
         (video_proc, "video"),
         (channel_proc, "channel"),
     ]
+    if organizer_cmd is not None:
+        procs.append((subprocess.Popen(organizer_cmd), "organizer"))
 
     try:
         while True:
@@ -414,7 +437,7 @@ def generate_pycharm_configs(project_root: Path) -> list[Path]:
     is git-ignored — these files are never committed).
 
     ``Serve All`` is a **Compound** configuration so that PyCharm runs
-    audio, video and channel as separate processes — each with its own
+    audio, video, channel and organizer as separate processes — each with its own
     Stop button.
 
     Every ``Serve *`` configuration runs ``Build WebUI`` first: without a
@@ -451,6 +474,7 @@ def generate_pycharm_configs(project_root: Path) -> list[Path]:
         ("Serve Audio", "serve-audio", "serve_audio.xml"),
         ("Serve Video", "serve-video", "serve_video.xml"),
         ("Serve Channel", "serve-channel", "serve_channel.xml"),
+        ("Serve Organizer", "serve-organizer", "serve_organizer.xml"),
     ):
         _write(
             _make_python_config(
@@ -488,7 +512,7 @@ def generate_pycharm_configs(project_root: Path) -> list[Path]:
         "feature_parity_tests.xml",
     )
 
-    # Compound configuration: starts all three servers as separate processes
+    # Compound configuration: starts all servers as separate processes
     _write(
         _make_compound_config(
             "Serve All",
@@ -496,6 +520,7 @@ def generate_pycharm_configs(project_root: Path) -> list[Path]:
                 ("Serve Audio", "PythonConfigurationType"),
                 ("Serve Video", "PythonConfigurationType"),
                 ("Serve Channel", "PythonConfigurationType"),
+                ("Serve Organizer", "PythonConfigurationType"),
             ],
         ),
         "serve_all.xml",

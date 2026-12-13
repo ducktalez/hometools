@@ -75,6 +75,15 @@ def build_parser() -> argparse.ArgumentParser:
     serve_channel.add_argument("--config", type=Path, default=None, help="Channel program YAML (channel.yaml).")
     serve_channel.set_defaults(func=run_serve_channel)
 
+    # Media organizer
+    serve_org = subparsers.add_parser("serve-organizer", help="Start the media organizer (video overview) server.")
+    serve_org.add_argument(
+        "--dir", dest="dirs", type=Path, action="append", default=None, help="Media folder (repeatable). Default: HOMETOOLS_ORGANIZER_DIRS."
+    )
+    serve_org.add_argument("--host", default=None, help="Bind host.")
+    serve_org.add_argument("--port", type=int, default=None, help="Bind port.")
+    serve_org.set_defaults(func=run_serve_organizer)
+
     stream_cfg = subparsers.add_parser("streaming-config", help="Show current streaming configuration.")
     stream_cfg.set_defaults(func=run_streaming_config)
 
@@ -360,7 +369,7 @@ def _print_server_banner(current: str, host: str, port: int) -> None:
     When host is ``0.0.0.0`` (all interfaces), the first available network IP
     is shown as the primary address with ``127.0.0.1`` in parentheses.
     """
-    icons = {"audio": "🎵", "video": "🎬", "channel": "📺"}
+    icons = {"audio": "🎵", "video": "🎬", "channel": "📺", "organizer": "🗂"}
     icon = icons.get(current, "🌐")
 
     if host == "0.0.0.0":
@@ -494,6 +503,26 @@ def run_serve_channel(args: argparse.Namespace) -> int:
     _console_print(f"      Audio:  {audio_dir}\n")
 
     app = create_app(config_file=config_file, video_dir=video_dir, audio_dir=audio_dir)
+    uvicorn.run(app, host=host, port=port)
+    return 0
+
+
+def run_serve_organizer(args: argparse.Namespace) -> int:
+    """Start the media organizer server."""
+    import uvicorn
+
+    from hometools.config import get_organizer_dirs, get_organizer_port
+    from hometools.streaming.organizer.server import create_app
+
+    setup_logging(log_file="auto", log_name="organizer")
+    host = args.host or get_stream_host()
+    port = args.port or get_organizer_port()
+    dirs = args.dirs if args.dirs else get_organizer_dirs()
+    for d in dirs:
+        if not d.is_dir():
+            _console_print(f"\n⚠  Organizer-Ordner nicht gefunden: {d}")
+    _print_server_banner("organizer", host, port)
+    app = create_app(dirs=dirs)
     uvicorn.run(app, host=host, port=port)
     return 0
 
