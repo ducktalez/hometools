@@ -27,7 +27,17 @@ export interface Grid {
 const FLIP_MS = 240;
 
 function fingerprint(it: OrgItem): string {
-  return it.thumb_rev + "|" + it.preview_rev + "|" + it.rating + "|" + it.duration + "|" + it.moments.map((m) => m.t + (m.is_best ? "*" : "")).join(",");
+  return (
+    it.thumb_rev +
+    "|" +
+    it.preview_rev +
+    "|" +
+    it.rating +
+    "|" +
+    it.duration +
+    "|" +
+    it.moments.map((m) => m.t + (m.is_thumb ? "#" : "") + (m.marks || []).join("/") + "~" + m.note).join(",")
+  );
 }
 
 export function createGrid(container: HTMLElement, icons: Icons, handlers: GridHandlers): Grid {

@@ -4,9 +4,32 @@ export interface Moment {
   id: number;
   item_id: number;
   t: number;
-  label: string;
-  is_best: boolean;
+  /** Free comment. */
+  note: string;
+  /** Free marks ("Explosion", "Schuss"), repeatable across moments. */
+  marks: string[];
+  /** Special marks, each max once per item. */
+  is_thumb: boolean;
 }
+
+export interface MarkCount {
+  name: string;
+  /** Occurrences. */
+  count: number;
+  /** Distinct videos. */
+  items: number;
+}
+
+export interface NewMoment {
+  t: number;
+  marks?: string[];
+  note?: string;
+  is_thumb?: boolean;
+  /** Attach to moment within 2 s (server default true). */
+  merge?: boolean;
+}
+
+export type MomentPatch = Partial<Pick<Moment, "t" | "note" | "marks" | "is_thumb">>;
 
 export interface OrgItem {
   id: number;
@@ -56,6 +79,7 @@ export interface ItemQuery {
   folder?: string;
   min_rating?: number;
   has_moments?: boolean;
+  mark?: string;
   sort?: string;
   seed?: number;
 }
@@ -91,6 +115,7 @@ export function itemsUrl(query: ItemQuery): string {
   if (query.folder) p.set("folder", query.folder);
   if (query.min_rating) p.set("min_rating", String(query.min_rating));
   if (query.has_moments) p.set("has_moments", "true");
+  if (query.mark) p.set("mark", query.mark);
   if (query.sort) p.set("sort", query.sort);
   if (query.seed) p.set("seed", String(query.seed));
   const qs = p.toString();
@@ -103,11 +128,15 @@ export const api = {
       .then((r) => json<{ items: OrgItem[] }>(r))
       .then((d) => d.items),
   setRating: (id: number, rating: number) => send<{ item: OrgItem }>("PUT", BASE + "/items/" + id + "/rating", { rating }),
-  setThumbnail: (id: number, t: number | null) => send<{ ok: boolean }>("PUT", BASE + "/items/" + id + "/thumbnail", { t }),
-  addMoment: (id: number, t: number, isBest: boolean) =>
-    send<{ moment: Moment; moments: Moment[] }>("POST", BASE + "/items/" + id + "/moments", { t, is_best: isBest }),
-  patchMoment: (mid: number, patch: Partial<Pick<Moment, "t" | "label" | "is_best">>) =>
-    send<{ moment: Moment; moments: Moment[] }>("PATCH", BASE + "/moments/" + mid, patch),
+  setThumbnail: (id: number, t: number | null) =>
+    send<{ ok: boolean; moments: Moment[] }>("PUT", BASE + "/items/" + id + "/thumbnail", { t }),
+  addMoment: (id: number, body: NewMoment) =>
+    send<{ moment: Moment; merged: boolean; moments: Moment[] }>("POST", BASE + "/items/" + id + "/moments", body),
+  patchMoment: (mid: number, patch: MomentPatch) => send<{ moment: Moment; moments: Moment[] }>("PATCH", BASE + "/moments/" + mid, patch),
+  marks: () =>
+    fetch(BASE + "/marks")
+      .then((r) => json<{ items: MarkCount[] }>(r))
+      .then((d) => d.items),
   deleteMoment: (mid: number) => send<{ moments: Moment[] }>("DELETE", BASE + "/moments/" + mid),
   roots: () =>
     fetch(BASE + "/roots")

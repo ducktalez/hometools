@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +22,7 @@ from hometools.streaming.core.server_utils import (
     SVG_BOOKMARK,
     SVG_CHECK,
     SVG_CLOSE_X,
+    SVG_EDIT,
     SVG_FOLDER,
     SVG_FULLSCREEN,
     SVG_GRID,
@@ -47,7 +48,7 @@ from hometools.streaming.core.server_utils import (
 from hometools.streaming.organizer.file_rating import RatingSync, supports_file_rating
 from hometools.streaming.organizer.jobs import PRI_BACKGROUND, GenerationQueue, cleanup_media_dir, preview_path, thumb_path
 from hometools.streaming.organizer.scanner import Scanner
-from hometools.streaming.organizer.store import SORTS, OrganizerStore
+from hometools.streaming.organizer.store import MERGE_WINDOW, SORTS, OrganizerStore
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +87,7 @@ ICONS = {
     "shrink": SVG_SHRINK,
     "pip": SVG_PIP,
     "grid": SVG_GRID,
+    "edit": SVG_EDIT,
 }
 
 
@@ -95,18 +97,21 @@ class RatingBody(BaseModel):
 
 class MomentBody(BaseModel):
     t: float = Field(ge=0)
-    label: str = ""
-    is_best: bool = False
+    note: str = ""
+    marks: list[str] = Field(default_factory=list)
+    is_thumb: bool = False
+    merge: bool = True
 
 
 class MomentPatch(BaseModel):
     t: float | None = Field(default=None, ge=0)
-    label: str | None = None
-    is_best: bool | None = None
+    note: str | None = None
+    marks: list[str] | None = None
+    is_thumb: bool | None = None
 
 
 class ThumbBody(BaseModel):
-    t: float | None = Field(default=None, ge=0)
+    t: float = Field(ge=0)
 
 
 class RootBody(BaseModel):
@@ -226,12 +231,15 @@ def create_app(
         folder: str | None = None,
         min_rating: int = Query(default=0, ge=0, le=5),
         has_moments: bool = False,
+        mark: str | None = None,
         sort: str = "date",
         seed: int = 0,
     ) -> dict[str, Any]:
         if sort not in SORTS:
             raise HTTPException(status_code=400, detail=f"sort must be one of {', '.join(SORTS)}")
-        items = store.list_items(q=q, root_id=root, folder=folder, min_rating=min_rating, has_moments=has_moments, sort=sort, seed=seed)
+        items = store.list_items(
+            q=q, root_id=root, folder=folder, min_rating=min_rating, has_moments=has_moments, mark=mark, sort=sort, seed=seed
+        )
         return {"items": [public_item(i) for i in items]}
 
     @app.get("/api/organizer/items/{item_id}")
@@ -248,9 +256,9 @@ def create_app(
     @app.put("/api/organizer/items/{item_id}/thumbnail")
     def set_thumbnail(item_id: int, body: ThumbBody) -> dict[str, Any]:
         _item_or_404(item_id)
-        store.update_item(item_id, thumb_at=body.t)
-        queue.regenerate_thumb(item_id)
-        return {"ok": True}
+        with _thumb_watch(item_id):
+            store.set_thumb(item_id, body.t)
+        return {"ok": True, "moments": store.moments_for(item_id)}
 
     @app.get("/api/organizer/items/{item_id}/preview")
     def preview_meta(item_id: int) -> dict[str, Any]:
@@ -263,33 +271,55 @@ def create_app(
 
     # -- moments --------------------------------------------------------------
 
+    @contextmanager
+    def _thumb_watch(item_id: int):
+        """Regenerate thumbnail when the thumb moment frame changed."""
+        before = store.thumb_moment_t(item_id)
+        yield
+        if store.thumb_moment_t(item_id) != before:
+            queue.regenerate_thumb(item_id)
+
+    @app.get("/api/organizer/marks")
+    def marks() -> dict[str, Any]:
+        return {"items": store.mark_vocabulary()}
+
     @app.post("/api/organizer/items/{item_id}/moments")
     def add_moment(item_id: int, body: MomentBody) -> dict[str, Any]:
         _item_or_404(item_id)
-        moment = store.add_moment(item_id, body.t, body.label, body.is_best)
+        with _thumb_watch(item_id):
+            moment = store.add_moment(
+                item_id,
+                body.t,
+                body.note,
+                marks=body.marks,
+                is_thumb=body.is_thumb,
+                merge_window=MERGE_WINDOW if body.merge else 0.0,
+            )
         if moment is None:
             raise HTTPException(status_code=400, detail="could not add moment")
-        if moment["is_best"]:
-            queue.regenerate_thumb(item_id)
-        return {"ok": True, "moment": moment, "moments": store.moments_for(item_id)}
+        merged = bool(moment.pop("merged", False))
+        return {"ok": True, "moment": moment, "merged": merged, "moments": store.moments_for(item_id)}
 
     @app.patch("/api/organizer/moments/{moment_id}")
     def patch_moment(moment_id: int, body: MomentPatch) -> dict[str, Any]:
         before = store.get_moment(moment_id)
-        moment = store.update_moment(moment_id, label=body.label, is_best=body.is_best, t=body.t)
+        if before is None:
+            raise HTTPException(status_code=404, detail="moment not found")
+        with _thumb_watch(before["item_id"]):
+            moment = store.update_moment(moment_id, note=body.note, marks=body.marks, is_thumb=body.is_thumb, t=body.t)
         if moment is None:
             raise HTTPException(status_code=404, detail="moment not found")
-        if moment["is_best"] or (before is not None and before["is_best"]):
-            queue.regenerate_thumb(moment["item_id"])
         return {"ok": True, "moment": moment, "moments": store.moments_for(moment["item_id"])}
 
     @app.delete("/api/organizer/moments/{moment_id}")
     def delete_moment(moment_id: int) -> dict[str, Any]:
-        removed = store.delete_moment(moment_id)
+        before = store.get_moment(moment_id)
+        if before is None:
+            raise HTTPException(status_code=404, detail="moment not found")
+        with _thumb_watch(before["item_id"]):
+            removed = store.delete_moment(moment_id)
         if removed is None:
             raise HTTPException(status_code=404, detail="moment not found")
-        if removed["is_best"]:
-            queue.regenerate_thumb(removed["item_id"])
         return {"ok": True, "moments": store.moments_for(removed["item_id"])}
 
     # -- media ----------------------------------------------------------------

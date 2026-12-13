@@ -150,14 +150,24 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
       → server.py (FastAPI + page; webui bundle src/organizer/)
 ``
 
-- **State:** DB = source of truth (rating 0–5, moments, one `is_best`).
+- **State:** DB = source of truth (rating 0–5, moments). Moment = `t` + free
+  marks (`moment_marks`, repeatable per video, case-insensitive dedupe per moment)
+  + optional note (DB col `label`, API `note`) + flag `is_thumb`: exactly one
+  per video while it has moments (first moment auto-thumb; deleting thumb →
+  earliest takes over; only movable, not unsettable; losing flag + empty →
+  moment dropped). New moment within `MERGE_WINDOW` (2 s) merges into nearest.
+  Migration v4: `thumb_at` → thumb moment; v5: old "best scene" → thumb
+  (`is_best` col unused). `items.thumb_at` in API derived from thumb moment.
   Generated media under `<cache>/organizer/media/<root_id>/<rel>.*`
   (`thumb-lg.jpg`, `preview.mp4/.json`) — small artefacts only, never full
   video copies (stream = original direct / live remux pipe, `cache=False`).
   Startup sweep `jobs.py::cleanup_media_dir` drops `.tmp` partials + legacy
   faststart/remux copies. Source folders
   are never written to, except the opt-in rating tag write.
-- **Thumbnail frame:** best moment > manual `thumb_at` > 20 % of duration.
+- **Thumbnail frame:** thumb moment > 20 % of duration
+  (`server.py::_thumb_watch` regenerates only if effective frame changed).
+- **Marks:** `GET /api/organizer/marks` = vocabulary `[{name, count, items}]`
+  (autocomplete + grid filter); items `?mark=` filter; `q` also matches marks + notes.
 - **Prioritizing:** grid reports visible cards (`POST /api/organizer/prioritize`);
   missing thumb/preview request → 404 + prioritized.
 - **Hover preview clip:** `core/preview_clip.py` = one ffmpeg call, N inputs
@@ -165,7 +175,7 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
   480 px, muted H.264, keyframe per segment; meta `{seg_len, starts, count}`.
 - **Endpoints:** `/`, `/sw.js` (kill switch), `/health`,
   `/api/organizer/{items,items/{id},items/{id}/rating|thumbnail|preview|moments,
-  moments/{mid},roots,folders,scan,status,prioritize}`,
+  moments/{mid},marks,roots,folders,scan,status,prioritize}`,
   `/organizer/thumb/{id}`, `/organizer/preview/{id}`, `/organizer/stream/{id}`
   (`core/video_serve.py::build_video_response(cache=False)`, shared with video server).
 - **UI:** flat grid (chunked render), hover clip preview (looping muted
@@ -173,16 +183,27 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
   click/drag on segment ticks selects segments (session only) → clip pins and
   loops only those; double-click on ticks selects all / clears all; hovering a tick
   opens a bubble (clip freezes on segment-middle frame) → image button (hover hint "Als Thumbnail") sets
-  `thumb_at` (`tickAction` option); `Space` pins whole clip; pins compare side by side (max 6,
+  thumb moment (`tickAction` option); `Space` pins whole clip; pins compare side by side (max 6,
   oldest evicted, offscreen paused, survive re-render via `syncClipPins`), `Esc` unpins all.
   Player (`player.ts`) modes: default "float" = in-page window (`position: fixed` on body, drag via
   head, width via corner grip, rect clamped + stored in localStorage `hometools.organizer.float`;
   player keys only while window active = last pointerdown inside, else grid/clip keys); "pip" button =
   Document Picture-in-Picture window (Chromium desktop, secure context; styles copied, keydown on PiP
   document, closing window closes player); "inline" button = clicked card expands 2x2 (`grid.expand`,
-  `grid-auto-flow: dense` reflow, FLIP animation), box moved into card; `F` toggles float/overlay. Moment timeline
-  + keys (`M` moment, `B` best, `T` thumbnail, `N`/`P`, Esc), roots dialog,
-  filter state in URL.
+  `grid-auto-flow: dense` reflow, FLIP animation), box moved into card; `F` toggles float/overlay.
+  No native `controls` (one scrubber): own control bar (play, time, mute/volume
+  in localStorage `hometools.organizer.volume`, native fullscreen of box / dblclick),
+  timeline drag-seek + hover time. Moment lane above timeline = SoundCloud-style
+  bubbles (marks/note/special icons) with stems to their mark, rows packed by
+  `format.ts::layoutBubbles` (max 3, overflow hidden → mark tooltip); `data-mid`
+  links mark ↔ bubble ↔ chip (shared `.hl` hover), playing moment `.active`
+  (`activeMoment`, 3 s). Chip list directly below timeline, SVG wires
+  (`.org-pl-wires`) mark → chip in mark colours; chips only time/marks/note + edit
+  (delete lives in editor). Moment editor inside box (works in PiP): mark pills +
+  input with datalist autocomplete (Enter adds, empty Enter/Esc closes,
+  Backspace removes last), note, thumb toggle (set only), delete. Player starts at
+  thumb moment. Keys `M` moment (merge ≤ 2 s) + editor, `T` thumbnail, `N`/`P`, Esc. Roots dialog,
+  filter state in URL (incl. `mark` dropdown with video counts).
 
 ---
 

@@ -7,6 +7,8 @@ export interface FilterState {
   folder: string;
   min: number;
   moments: boolean;
+  /** Moment mark filter ("" = any). */
+  mark: string;
   sort: string;
   seed: number;
 }
@@ -22,7 +24,7 @@ export const SORT_LABELS: Record<string, string> = {
 };
 
 export function defaultFilters(): FilterState {
-  return { q: "", root: null, folder: "", min: 0, moments: false, sort: "date", seed: 0 };
+  return { q: "", root: null, folder: "", min: 0, moments: false, mark: "", sort: "date", seed: 0 };
 }
 
 export function parseFilters(search: string): FilterState {
@@ -35,6 +37,7 @@ export function parseFilters(search: string): FilterState {
   const min = parseInt(p.get("min") || "0", 10);
   st.min = isFinite(min) ? Math.max(0, Math.min(5, min)) : 0;
   st.moments = p.get("moments") === "1";
+  st.mark = (p.get("mark") || "").trim();
   const sort = p.get("sort") || "date";
   st.sort = SORTS.indexOf(sort) >= 0 ? sort : "date";
   const seed = parseInt(p.get("seed") || "0", 10);
@@ -51,6 +54,7 @@ export function serializeFilters(st: FilterState): string {
   }
   if (st.min) p.set("min", String(st.min));
   if (st.moments) p.set("moments", "1");
+  if (st.mark) p.set("mark", st.mark);
   if (st.sort !== "date") p.set("sort", st.sort);
   if (st.sort === "random" && st.seed) p.set("seed", String(st.seed));
   const qs = p.toString();
@@ -64,6 +68,7 @@ export function toItemQuery(st: FilterState): ItemQuery {
     folder: st.folder || undefined,
     min_rating: st.min || undefined,
     has_moments: st.moments || undefined,
+    mark: st.mark || undefined,
     sort: st.sort,
     seed: st.sort === "random" ? st.seed : undefined,
   };

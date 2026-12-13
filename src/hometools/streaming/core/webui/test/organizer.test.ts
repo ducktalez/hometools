@@ -1,7 +1,23 @@
 import { describe, it, expect } from "vitest";
-import { cardHtml, esc, fmtTime, folderOptions, markerPct, neighbour, parseFolderValue, starsHtml } from "../src/organizer/format";
+import {
+  activeMoment,
+  cardHtml,
+  esc,
+  fmtTime,
+  folderOptions,
+  layoutBubbles,
+  markerPct,
+  markersHtml,
+  mergeMarks,
+  mergeTarget,
+  momentTitle,
+  neighbour,
+  parseFolderValue,
+  parseMarks,
+  starsHtml,
+} from "../src/organizer/format";
 import { defaultFilters, parseFilters, serializeFilters, toItemQuery } from "../src/organizer/filters";
-import { itemsUrl, thumbUrl, type OrgItem } from "../src/organizer/api";
+import { itemsUrl, thumbUrl, type Moment, type OrgItem } from "../src/organizer/api";
 import { rootsListHtml } from "../src/organizer/roots";
 import { clampFloat, FLOAT_MIN_W, modeButton, nextMode, pipApi, playerHtml } from "../src/organizer/player";
 
@@ -30,6 +46,57 @@ function item(over: Partial<OrgItem> = {}): OrgItem {
   };
 }
 
+function mom(over: Partial<Moment> = {}): Moment {
+  return { id: 1, item_id: 7, t: 0, note: "", marks: [], is_thumb: false, ...over };
+}
+
+describe("moment marks", () => {
+  it("parseMarks trims, collapses and dedupes case-insensitively", () => {
+    expect(parseMarks(" Explosion,  schuss ;explosion\n big   bang ,")).toEqual(["Explosion", "schuss", "big bang"]);
+    expect(parseMarks("")).toEqual([]);
+    expect(mergeMarks(["Schuss"], ["schuss", "Auto"])).toEqual(["Schuss", "Auto"]);
+  });
+  it("mergeTarget picks nearest moment within window", () => {
+    const ms = [mom({ id: 1, t: 10 }), mom({ id: 2, t: 13 }), mom({ id: 3, t: 30 })];
+    expect(mergeTarget(ms, 11.2)?.id).toBe(1);
+    expect(mergeTarget(ms, 12.6)?.id).toBe(2);
+    expect(mergeTarget(ms, 20)).toBeNull();
+  });
+  it("activeMoment = latest started within window", () => {
+    const ms = [mom({ id: 1, t: 10 }), mom({ id: 2, t: 12 })];
+    expect(activeMoment(ms, 9)).toBeNull();
+    expect(activeMoment(ms, 11)).toBe(1);
+    expect(activeMoment(ms, 13)).toBe(2);
+    expect(activeMoment(ms, 16)).toBeNull();
+  });
+  it("momentTitle lists specials, marks and note", () => {
+    expect(momentTitle(mom({ t: 75, is_thumb: true, marks: ["Explosion"], note: "laut" }))).toBe("1:15 Thumbnail, Explosion - laut");
+    expect(momentTitle(mom({ t: 5 }))).toBe("0:05");
+  });
+  it("markersHtml: thumb class + escaped tooltip", () => {
+    const html = markersHtml([mom({ t: 10, is_thumb: true, marks: ["<x>"] })], 100);
+    expect(html).toContain('class="org-mark thumb"');
+    expect(html).toContain("&lt;x&gt;");
+  });
+  it("layoutBubbles stacks overlapping, clamps right edge, hides overflow", () => {
+    const slots = layoutBubbles(
+      [
+        { x: 0, w: 50 },
+        { x: 20, w: 50 },
+        { x: 100, w: 50 },
+        { x: 30, w: 50 },
+        { x: 40, w: 50 },
+        { x: 190, w: 50 },
+      ],
+      200,
+      3
+    );
+    expect(slots.map((s) => s.row)).toEqual([0, 1, 0, 2, -1, 1]);
+    expect(slots[5].left).toBe(150);
+    expect(slots[2].left).toBe(100);
+  });
+});
+
 describe("format", () => {
   it("fmtTime", () => {
     expect(fmtTime(75)).toBe("1:15");
@@ -51,11 +118,11 @@ describe("format", () => {
     expect(html).toContain('data-rating="2"');
   });
   it("cardHtml: placeholder without thumb, escaped title, markers", () => {
-    const html = cardHtml(item({ moments: [{ id: 1, item_id: 7, t: 50, label: "", is_best: true }] }), icons);
+    const html = cardHtml(item({ moments: [mom({ t: 50, is_thumb: true })] }), icons);
     expect(html).toContain("<img-ic/>");
     expect(html).not.toContain("<b>clip");
     expect(html).toContain("&lt;b&gt;clip");
-    expect(html).toContain('class="org-mark best" style="left:50.00%"');
+    expect(html).toContain('class="org-mark thumb" style="left:50.00%"');
     expect(html).toContain('data-org-preview="7"');
     expect(html).toContain(">1:40<");
   });
@@ -94,7 +161,7 @@ describe("format", () => {
 
 describe("filters", () => {
   it("round-trips through the URL", () => {
-    const st = { ...defaultFilters(), q: "beach", root: 2, folder: "a/b", min: 4, moments: true, sort: "random", seed: 42 };
+    const st = { ...defaultFilters(), q: "beach", root: 2, folder: "a/b", min: 4, moments: true, mark: "Explosion", sort: "random", seed: 42 };
     const qs = serializeFilters(st);
     expect(parseFilters(qs)).toEqual(st);
   });
@@ -109,6 +176,7 @@ describe("filters", () => {
     const q = toItemQuery({ ...defaultFilters(), q: " sea ", root: 1, folder: "f", min: 2, moments: true });
     expect(itemsUrl(q)).toBe("/api/organizer/items?q=sea&root=1&folder=f&min_rating=2&has_moments=true&sort=date");
     expect(itemsUrl(toItemQuery(defaultFilters()))).toBe("/api/organizer/items?sort=date");
+    expect(itemsUrl(toItemQuery({ ...defaultFilters(), mark: "Schuss" }))).toContain("mark=Schuss");
   });
 });
 
@@ -123,7 +191,17 @@ describe("roots + player html", () => {
   it("playerHtml starts hidden with action buttons", () => {
     const html = playerHtml({ ...icons, prev: "", next: "", close: "", bookmark: "" });
     expect(html).toContain('class="org-player" hidden');
-    for (const cls of ["org-pl-moment", "org-pl-best", "org-pl-thumb", "org-pl-pip", "org-pl-dock", "org-pl-resize", "org-pl-mode", "org-pl-close"]) expect(html).toContain(cls);
+    for (const cls of ["org-pl-moment", "org-pl-thumb", "org-pl-pip", "org-pl-dock", "org-pl-resize", "org-pl-mode", "org-pl-close"]) expect(html).toContain(cls);
+    expect(html).not.toContain("best");
+  });
+  it("playerHtml: no native controls, own control bar, lane + editor", () => {
+    const html = playerHtml({ ...icons, prev: "", next: "", close: "", bookmark: "" });
+    expect(html).not.toMatch(/<video[^>]*controls/);
+    for (const cls of ["org-pl-ctrl", "org-pl-play", "org-pl-time", "org-pl-mute", "org-pl-vol", "org-pl-fs", "org-pl-lane", "org-pl-wires", "org-pl-editor", "org-ed-input", "org-ed-note"])
+      expect(html).toContain(cls);
+    expect(html).toContain('list="org-marks-dl"');
+    expect(html).not.toContain("org-chip-del");
+    expect(html.indexOf("org-pl-moments")).toBeLessThan(html.indexOf("org-pl-ctrl"));
   });
 
   it("player modes: F toggles float/overlay, pip/inline -> float", () => {

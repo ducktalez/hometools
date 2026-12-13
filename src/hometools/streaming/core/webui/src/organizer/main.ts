@@ -31,6 +31,7 @@ app.innerHTML =
   [1, 2, 3, 4, 5].map((n) => '<option value="' + n + '">ab ' + n + " Stern" + (n > 1 ? "e" : "") + "</option>").join("") +
   "</select>" +
   '<label class="org-check"><input type="checkbox" class="org-moments"> mit Momenten</label>' +
+  '<select class="org-markf" aria-label="Marke"><option value="">Alle Marken</option></select>' +
   '<select class="org-sort" aria-label="Sortierung">' +
   SORTS.map((s) => '<option value="' + s + '">' + SORT_LABELS[s] + "</option>").join("") +
   "</select>" +
@@ -49,6 +50,7 @@ const searchEl = $<HTMLInputElement>(".org-search");
 const folderEl = $<HTMLSelectElement>(".org-folder");
 const minEl = $<HTMLSelectElement>(".org-min");
 const momentsEl = $<HTMLInputElement>(".org-moments");
+const markEl = $<HTMLSelectElement>(".org-markf");
 const sortEl = $<HTMLSelectElement>(".org-sort");
 const shuffleBtn = $<HTMLButtonElement>(".org-shuffle");
 const rootsBtn = $<HTMLButtonElement>(".org-roots-btn");
@@ -100,6 +102,7 @@ const player = createPlayer(document.body, icons, {
     replaceItem(item);
     grid.patchItems([item]);
   },
+  onMarksChanged: () => void loadMarks(),
   inlineHost: (id) => grid.expand(id),
   inlineRelease: () => grid.collapse(),
 });
@@ -124,11 +127,13 @@ installClipPreview({
     doneIcon: icons.check,
     run: async (key, t) => {
       const id = Number(key);
-      await api.setThumbnail(id, t);
+      const r = await api.setThumbnail(id, t);
       const it = byId.get(id);
       if (!it) return "Thumbnail gesetzt";
-      replaceItem({ ...it, thumb_at: t });
-      return it.moments.some((m) => m.is_best) ? "Beste Szene hat Vorrang" : "Thumbnail gesetzt";
+      const next = { ...it, thumb_at: t, moments: r.moments };
+      replaceItem(next);
+      grid.patchItems([next]);
+      return "Thumbnail gesetzt";
     },
   },
 });
@@ -137,6 +142,8 @@ function syncControls(): void {
   searchEl.value = state.q;
   minEl.value = String(state.min);
   momentsEl.checked = state.moments;
+  if (state.mark && !Array.from(markEl.options).some((o) => o.value === state.mark)) markEl.add(new Option(state.mark, state.mark));
+  markEl.value = state.mark;
   sortEl.value = state.sort;
   shuffleBtn.hidden = state.sort !== "random";
   folderEl.value = state.root === null ? "" : state.root + ":" + state.folder;
@@ -182,6 +189,19 @@ async function loadFolders(): Promise<void> {
     renderCount();
   } catch {
     /* status poll retries */
+  }
+}
+
+async function loadMarks(): Promise<void> {
+  try {
+    const vocab = await api.marks();
+    markEl.innerHTML =
+      '<option value="">Alle Marken</option>' +
+      vocab.map((v) => '<option value="' + esc(v.name) + '">' + esc(v.name) + " (" + v.items + ")</option>").join("");
+    markEl.hidden = !vocab.length && !state.mark;
+    syncControls();
+  } catch {
+    /* keep old list */
   }
 }
 
@@ -265,6 +285,10 @@ momentsEl.addEventListener("change", () => {
   state = { ...state, moments: momentsEl.checked };
   applyState();
 });
+markEl.addEventListener("change", () => {
+  state = { ...state, mark: markEl.value };
+  applyState();
+});
 sortEl.addEventListener("change", () => {
   state = { ...state, sort: sortEl.value, seed: sortEl.value === "random" ? newSeed() : 0 };
   applyState();
@@ -288,4 +312,5 @@ void loadFolders().then(() => {
   if (!rootCount) roots.open();
 });
 void loadItems();
+void loadMarks();
 void poll();

@@ -4,7 +4,7 @@ One worker thread = one ffmpeg at a time. Priority heap: visible cards
 (``prioritize``) and explicit regenerations jump ahead of the background
 fill. Duplicate requests collapse to the best priority.
 
-Thumbnail frame: best moment > manually chosen ``thumb_at`` > 20 % frame.
+Thumbnail frame: thumbnail moment (``is_thumb``) > 20 % frame.
 Revisions (``thumb_rev``/``preview_rev``) are ms timestamps — used as
 cache-busting ``?v=`` in URLs; ``0`` = not generated.
 """
@@ -186,9 +186,7 @@ class GenerationQueue:
             return True
         if not force and item["thumb_fail"] >= MAX_FAIL:
             return False
-        seek = self.store.best_moment_t(item["id"])
-        if seek is None:
-            seek = item.get("thumb_at")
+        seek = self.store.thumb_moment_t(item["id"])
         ok = extract_video_thumbnail(source, dest, seek_sec=seek, max_px=THUMB_PX)
         if ok:
             self.store.update_item(item["id"], thumb_rev=_rev(), thumb_fail=0)

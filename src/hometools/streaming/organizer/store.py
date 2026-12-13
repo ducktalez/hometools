@@ -1,9 +1,12 @@
 """SQLite store for the media organizer.
 
 Tables: ``roots`` (watched folders), ``items`` (one row per video file),
-``moments`` (key moments per item). Schema versioned via
-``PRAGMA user_version`` + ordered ``MIGRATIONS``; append new entries, never
-edit old ones.
+``moments`` (key moments per item: ``t``, note in ``label``, ``is_thumb`` —
+exactly one per item while it has moments; ``is_best`` unused since v5),
+``moment_marks`` (free
+marks per moment, e.g. "Explosion"; repeatable across moments). Schema
+versioned via ``PRAGMA user_version`` + ordered ``MIGRATIONS``; append new
+entries, never edit old ones.
 
 One connection, guarded by an ``RLock`` (``check_same_thread=False``); WAL.
 Public methods never raise — they log and return defaults.
@@ -77,7 +80,57 @@ MIGRATIONS: list[str] = [
     """
     UPDATE items SET preview_rev = 0, preview_fail = 0;
     """,
+    # v4: moment marks (free, repeatable per video) + thumbnail as special
+    # moment flag. items.thumb_at -> moment with is_thumb (attach to moment
+    # within 2 s), column kept but unused. moments.label = free note.
+    """
+    ALTER TABLE moments ADD COLUMN is_thumb INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE moment_marks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        moment_id INTEGER NOT NULL REFERENCES moments(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        pos INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX idx_marks_moment ON moment_marks(moment_id);
+    CREATE INDEX idx_marks_name ON moment_marks(name COLLATE NOCASE);
+    UPDATE moments SET is_thumb = 1 WHERE id IN (
+        SELECT m.id FROM moments m JOIN items i ON i.id = m.item_id
+        WHERE i.thumb_at IS NOT NULL AND ABS(m.t - i.thumb_at) <= 2
+          AND NOT EXISTS (SELECT 1 FROM moments m2 WHERE m2.item_id = m.item_id AND (
+              ABS(m2.t - i.thumb_at) < ABS(m.t - i.thumb_at)
+              OR (ABS(m2.t - i.thumb_at) = ABS(m.t - i.thumb_at) AND m2.id < m.id)))
+    );
+    INSERT INTO moments (item_id, t, label, is_best, is_thumb, created_at)
+        SELECT i.id, i.thumb_at, '', 0, 1, CAST(strftime('%s', 'now') AS REAL) FROM items i
+        WHERE i.thumb_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM moments m WHERE m.item_id = i.id AND m.is_thumb = 1);
+    UPDATE items SET thumb_rev = 0, thumb_fail = 0
+        WHERE thumb_at IS NOT NULL AND EXISTS (SELECT 1 FROM moments m WHERE m.item_id = items.id AND m.is_best = 1);
+    UPDATE items SET thumb_at = NULL;
+    """,
+    # v5: best scene == thumbnail. Best -> thumb where no thumb; else earliest
+    # moment; exactly one thumb per item with moments. is_best unused.
+    """
+    UPDATE items SET thumb_rev = 0, thumb_fail = 0 WHERE
+        NOT EXISTS (SELECT 1 FROM moments m WHERE m.item_id = items.id AND m.is_thumb = 1)
+        AND NOT EXISTS (SELECT 1 FROM moments m WHERE m.item_id = items.id AND m.is_best = 1)
+        AND EXISTS (SELECT 1 FROM moments m WHERE m.item_id = items.id);
+    UPDATE moments SET is_thumb = 1 WHERE is_best = 1
+        AND NOT EXISTS (SELECT 1 FROM moments m2 WHERE m2.item_id = moments.item_id AND m2.is_thumb = 1);
+    UPDATE moments SET is_thumb = 1 WHERE id IN (
+        SELECT m.id FROM moments m
+        WHERE NOT EXISTS (SELECT 1 FROM moments x WHERE x.item_id = m.item_id AND x.is_thumb = 1)
+          AND NOT EXISTS (SELECT 1 FROM moments e WHERE e.item_id = m.item_id
+              AND (e.t < m.t OR (e.t = m.t AND e.id < m.id)))
+    );
+    UPDATE moments SET is_best = 0;
+    """,
 ]
+
+MERGE_WINDOW = 2.0
+MARK_MAX_LEN = 60
+MARKS_MAX = 20
+NOTE_MAX_LEN = 500
+_MOMENT_COLS = "id, item_id, t, label, is_thumb"
 
 SORTS = ("date", "rating", "duration", "name", "random")
 MAX_FAIL = 2
@@ -259,6 +312,7 @@ class OrganizerStore:
             item = self._decorate(dict(row))
             if with_moments:
                 item["moments"] = self._moments_for(item_id)
+                item["thumb_at"] = _thumb_t(item["moments"])
         return item
 
     @staticmethod
@@ -276,6 +330,7 @@ class OrganizerStore:
         folder: str | None = None,
         min_rating: int = 0,
         has_moments: bool = False,
+        mark: str | None = None,
         sort: str = "date",
         seed: int = 0,
     ) -> list[dict[str, Any]]:
@@ -293,10 +348,21 @@ class OrganizerStore:
             params.append(min_rating)
         if has_moments:
             where.append("EXISTS (SELECT 1 FROM moments m WHERE m.item_id = i.id)")
+        if mark and mark.strip():
+            where.append(
+                "EXISTS (SELECT 1 FROM moments m JOIN moment_marks mm ON mm.moment_id = m.id "
+                "WHERE m.item_id = i.id AND mm.name = ? COLLATE NOCASE)"
+            )
+            params.append(_norm_mark(mark))
         if q:
             for term in q.lower().split():
-                where.append("LOWER(i.rel_path) LIKE ? ESCAPE '\\'")
-                params.append("%" + _like_escape(term) + "%")
+                pat = "%" + _like_escape(term) + "%"
+                where.append(
+                    "(LOWER(i.rel_path) LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM moments m "
+                    "LEFT JOIN moment_marks mm ON mm.moment_id = m.id WHERE m.item_id = i.id "
+                    "AND (LOWER(m.label) LIKE ? ESCAPE '\\' OR LOWER(mm.name) LIKE ? ESCAPE '\\')))"
+                )
+                params.extend([pat, pat, pat])
         order = {
             "date": "i.mtime DESC",
             "rating": "i.rating DESC, i.mtime DESC",
@@ -306,14 +372,14 @@ class OrganizerStore:
         sql = f"SELECT i.* FROM items i WHERE {' AND '.join(where)} ORDER BY {order}"
         with self._lock:
             rows = [self._decorate(dict(r)) for r in self._conn.execute(sql, params).fetchall()]
+            live = "EXISTS (SELECT 1 FROM items i WHERE i.id = m.item_id AND i.missing_since IS NULL)"
+            marks = self._marks_map(f"SELECT mm.moment_id, mm.name FROM moment_marks mm JOIN moments m ON m.id = mm.moment_id WHERE {live}")
             moments: dict[int, list[dict[str, Any]]] = {}
-            for m in self._conn.execute(
-                "SELECT id, item_id, t, label, is_best FROM moments m WHERE EXISTS "
-                "(SELECT 1 FROM items i WHERE i.id = m.item_id AND i.missing_since IS NULL) ORDER BY t"
-            ).fetchall():
-                moments.setdefault(m["item_id"], []).append(_moment_dict(m))
+            for m in self._conn.execute(f"SELECT {_MOMENT_COLS} FROM moments m WHERE {live} ORDER BY t").fetchall():
+                moments.setdefault(m["item_id"], []).append(_moment_dict(m, marks.get(m["id"], [])))
         for item in rows:
             item["moments"] = moments.get(item["id"], [])
+            item["thumb_at"] = _thumb_t(item["moments"])
         if sort == "name":
             rows.sort(key=lambda it: (it["title"].lower(), it["rel_path"].lower()))
         elif sort == "random":
@@ -376,9 +442,60 @@ class OrganizerStore:
 
     # -- moments --------------------------------------------------------------
 
+    def _marks_map(self, sql: str, params: tuple[Any, ...] = ()) -> dict[int, list[str]]:
+        out: dict[int, list[str]] = {}
+        for r in self._conn.execute(sql + " ORDER BY mm.moment_id, mm.pos, mm.id", params).fetchall():
+            out.setdefault(int(r["moment_id"]), []).append(r["name"])
+        return out
+
+    def _moment(self, moment_id: int) -> dict[str, Any] | None:
+        row = self._conn.execute(f"SELECT {_MOMENT_COLS} FROM moments WHERE id = ?", (moment_id,)).fetchone()
+        if row is None:
+            return None
+        marks = self._marks_map("SELECT mm.moment_id, mm.name FROM moment_marks mm WHERE mm.moment_id = ?", (moment_id,))
+        return _moment_dict(row, marks.get(moment_id, []))
+
     def _moments_for(self, item_id: int) -> list[dict[str, Any]]:
-        rows = self._conn.execute("SELECT id, item_id, t, label, is_best FROM moments WHERE item_id = ? ORDER BY t", (item_id,)).fetchall()
-        return [_moment_dict(r) for r in rows]
+        marks = self._marks_map(
+            "SELECT mm.moment_id, mm.name FROM moment_marks mm JOIN moments m ON m.id = mm.moment_id WHERE m.item_id = ?",
+            (item_id,),
+        )
+        rows = self._conn.execute(f"SELECT {_MOMENT_COLS} FROM moments WHERE item_id = ? ORDER BY t", (item_id,)).fetchall()
+        return [_moment_dict(r, marks.get(r["id"], [])) for r in rows]
+
+    def _set_marks(self, moment_id: int, names: list[str]) -> None:
+        self._conn.execute("DELETE FROM moment_marks WHERE moment_id = ?", (moment_id,))
+        self._conn.executemany(
+            "INSERT INTO moment_marks (moment_id, name, pos) VALUES (?, ?, ?)",
+            [(moment_id, n, i) for i, n in enumerate(names)],
+        )
+
+    def _drop_if_empty(self, moment_id: int) -> None:
+        self._conn.execute(
+            "DELETE FROM moments WHERE id = ? AND label = '' AND is_thumb = 0 "
+            "AND NOT EXISTS (SELECT 1 FROM moment_marks WHERE moment_id = ?)",
+            (moment_id, moment_id),
+        )
+
+    def _claim_thumb(self, item_id: int, moment_id: int) -> None:
+        """*moment_id* sole thumbnail moment; previous holder dropped if left empty."""
+        self._conn.execute("UPDATE moments SET is_thumb = 1 WHERE id = ?", (moment_id,))
+        prev = [
+            int(r["id"])
+            for r in self._conn.execute("SELECT id FROM moments WHERE item_id = ? AND is_thumb = 1 AND id != ?", (item_id, moment_id))
+        ]
+        self._conn.execute("UPDATE moments SET is_thumb = 0 WHERE item_id = ? AND id != ?", (item_id, moment_id))
+        for pid in prev:
+            self._drop_if_empty(pid)
+
+    def _ensure_thumb(self, item_id: int) -> None:
+        """Invariant: item with moments has exactly one thumb (earliest moment if none)."""
+        if self._conn.execute("SELECT 1 FROM moments WHERE item_id = ? AND is_thumb = 1", (item_id,)).fetchone():
+            return
+        self._conn.execute(
+            "UPDATE moments SET is_thumb = 1 WHERE id = (SELECT id FROM moments WHERE item_id = ? ORDER BY t, id LIMIT 1)",
+            (item_id,),
+        )
 
     @_safe(list)
     def moments_for(self, item_id: int) -> list[dict[str, Any]]:
@@ -388,69 +505,158 @@ class OrganizerStore:
     @_safe(None)
     def get_moment(self, moment_id: int) -> dict[str, Any] | None:
         with self._lock:
-            row = self._conn.execute("SELECT id, item_id, t, label, is_best FROM moments WHERE id = ?", (moment_id,)).fetchone()
-        return _moment_dict(row) if row else None
+            return self._moment(moment_id)
 
     @_safe(None)
-    def add_moment(self, item_id: int, t: float, label: str = "", is_best: bool = False) -> dict[str, Any] | None:
+    def add_moment(
+        self,
+        item_id: int,
+        t: float,
+        note: str = "",
+        *,
+        marks: Iterable[str] | None = None,
+        is_thumb: bool = False,
+        merge_window: float = 0.0,
+    ) -> dict[str, Any] | None:
+        """Add moment; within *merge_window* s of an existing one, marks/note/thumb attach there.
+
+        First moment of an item becomes thumbnail automatically.
+        Returned dict carries ``merged`` (True = existing moment extended).
+        """
+        t = max(0.0, float(t))
+        names = normalize_marks(marks or [])
+        note = (note or "").strip()
         with self._lock, self._conn:
             if self._conn.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone() is None:
                 return None
-            if is_best:
-                self._conn.execute("UPDATE moments SET is_best = 0 WHERE item_id = ?", (item_id,))
-            cur = self._conn.execute(
-                "INSERT INTO moments (item_id, t, label, is_best, created_at) VALUES (?, ?, ?, ?, ?)",
-                (item_id, max(0.0, float(t)), label[:200], 1 if is_best else 0, time.time()),
-            )
-            row = self._conn.execute("SELECT id, item_id, t, label, is_best FROM moments WHERE id = ?", (cur.lastrowid,)).fetchone()
-        return _moment_dict(row)
+            target = None
+            if merge_window > 0:
+                target = self._conn.execute(
+                    "SELECT id, label FROM moments WHERE item_id = ? AND ABS(t - ?) <= ? ORDER BY ABS(t - ?) LIMIT 1",
+                    (item_id, t, merge_window, t),
+                ).fetchone()
+            if target is None:
+                cur = self._conn.execute(
+                    "INSERT INTO moments (item_id, t, label, is_thumb, created_at) VALUES (?, ?, ?, 0, ?)",
+                    (item_id, t, note[:NOTE_MAX_LEN], time.time()),
+                )
+                mid = int(cur.lastrowid)
+                self._set_marks(mid, names)
+            else:
+                mid = int(target["id"])
+                existing = self._marks_map("SELECT mm.moment_id, mm.name FROM moment_marks mm WHERE mm.moment_id = ?", (mid,)).get(mid, [])
+                self._set_marks(mid, normalize_marks(existing + names))
+                if note:
+                    old = target["label"] or ""
+                    self._conn.execute(
+                        "UPDATE moments SET label = ? WHERE id = ?", ((old + "; " + note if old else note)[:NOTE_MAX_LEN], mid)
+                    )
+            if is_thumb:
+                self._claim_thumb(item_id, mid)
+            self._ensure_thumb(item_id)
+            moment = self._moment(mid)
+        if moment is not None:
+            moment["merged"] = target is not None
+        return moment
 
     @_safe(None)
     def update_moment(
-        self, moment_id: int, *, label: str | None = None, is_best: bool | None = None, t: float | None = None
+        self,
+        moment_id: int,
+        *,
+        note: str | None = None,
+        marks: Iterable[str] | None = None,
+        is_thumb: bool | None = None,
+        t: float | None = None,
     ) -> dict[str, Any] | None:
+        """Patch moment. ``is_thumb=False`` ignored (thumb only moves by claiming another)."""
         with self._lock, self._conn:
             row = self._conn.execute("SELECT * FROM moments WHERE id = ?", (moment_id,)).fetchone()
             if row is None:
                 return None
-            if is_best:
-                self._conn.execute("UPDATE moments SET is_best = 0 WHERE item_id = ?", (row["item_id"],))
+            item_id = int(row["item_id"])
             self._conn.execute(
-                "UPDATE moments SET label = ?, is_best = ?, t = ? WHERE id = ?",
+                "UPDATE moments SET label = ?, t = ? WHERE id = ?",
                 (
-                    row["label"] if label is None else label[:200],
-                    row["is_best"] if is_best is None else (1 if is_best else 0),
+                    row["label"] if note is None else note.strip()[:NOTE_MAX_LEN],
                     row["t"] if t is None else max(0.0, float(t)),
                     moment_id,
                 ),
             )
-            row = self._conn.execute("SELECT id, item_id, t, label, is_best FROM moments WHERE id = ?", (moment_id,)).fetchone()
-        return _moment_dict(row)
+            if marks is not None:
+                self._set_marks(moment_id, normalize_marks(marks))
+            if is_thumb:
+                self._claim_thumb(item_id, moment_id)
+            self._ensure_thumb(item_id)
+            return self._moment(moment_id)
 
     @_safe(None)
     def delete_moment(self, moment_id: int) -> dict[str, Any] | None:
-        """Delete and return the removed moment (for thumb invalidation)."""
+        """Delete and return the removed moment; thumb moves to earliest remaining."""
         with self._lock, self._conn:
-            row = self._conn.execute("SELECT id, item_id, t, label, is_best FROM moments WHERE id = ?", (moment_id,)).fetchone()
-            if row is None:
+            moment = self._moment(moment_id)
+            if moment is None:
                 return None
             self._conn.execute("DELETE FROM moments WHERE id = ?", (moment_id,))
-        return _moment_dict(row)
+            self._ensure_thumb(moment["item_id"])
+        return moment
 
     @_safe(None)
-    def best_moment_t(self, item_id: int) -> float | None:
+    def set_thumb(self, item_id: int, t: float) -> dict[str, Any] | None:
+        """Move thumbnail to *t* (merged into moment within 2 s)."""
+        return self.add_moment(item_id, t, is_thumb=True, merge_window=MERGE_WINDOW)
+
+    @_safe(None)
+    def thumb_moment_t(self, item_id: int) -> float | None:
         with self._lock:
-            row = self._conn.execute("SELECT t FROM moments WHERE item_id = ? AND is_best = 1", (item_id,)).fetchone()
+            row = self._conn.execute("SELECT t FROM moments WHERE item_id = ? AND is_thumb = 1", (item_id,)).fetchone()
         return float(row["t"]) if row else None
 
+    @_safe(list)
+    def mark_vocabulary(self) -> list[dict[str, Any]]:
+        """All marks (case-insensitive) with occurrence + video counts, most used first."""
+        with self._lock:
+            rows = self._conn.execute(
+                """SELECT MIN(mm.name) AS name, COUNT(*) AS count, COUNT(DISTINCT m.item_id) AS items
+                   FROM moment_marks mm JOIN moments m ON m.id = mm.moment_id JOIN items i ON i.id = m.item_id
+                   WHERE i.missing_since IS NULL
+                   GROUP BY mm.name COLLATE NOCASE ORDER BY count DESC, name COLLATE NOCASE"""
+            ).fetchall()
+        return [{"name": r["name"], "count": int(r["count"]), "items": int(r["items"])} for r in rows]
 
-def _moment_dict(row: sqlite3.Row) -> dict[str, Any]:
+
+def _norm_mark(name: str) -> str:
+    return " ".join(str(name).split())[:MARK_MAX_LEN]
+
+
+def normalize_marks(names: Iterable[str]) -> list[str]:
+    """Trim/collapse whitespace, drop empty, dedupe case-insensitively (first spelling wins), cap count."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in names:
+        name = _norm_mark(raw)
+        key = name.casefold()
+        if not name or key in seen:
+            continue
+        seen.add(key)
+        out.append(name)
+        if len(out) >= MARKS_MAX:
+            break
+    return out
+
+
+def _thumb_t(moments: list[dict[str, Any]]) -> float | None:
+    return next((m["t"] for m in moments if m["is_thumb"]), None)
+
+
+def _moment_dict(row: sqlite3.Row, marks: list[str] | None = None) -> dict[str, Any]:
     return {
         "id": int(row["id"]),
         "item_id": int(row["item_id"]),
         "t": float(row["t"]),
-        "label": row["label"] or "",
-        "is_best": bool(row["is_best"]),
+        "note": row["label"] or "",
+        "marks": list(marks or []),
+        "is_thumb": bool(row["is_thumb"]),
     }
 
 

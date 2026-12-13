@@ -87,16 +87,19 @@ def test_store_filters_sorts_and_moments(store, tmp_path):
     r1 = [i["id"] for i in store.list_items(sort="random", seed=7)]
     assert r1 == [i["id"] for i in store.list_items(sort="random", seed=7)]
 
-    m1 = store.add_moment(a, 5.0, "intro", is_best=True)
-    m2 = store.add_moment(a, 8.0, is_best=True)
+    m1 = store.add_moment(a, 5.0, "intro")
+    assert m1["is_thumb"] is True  # first moment = thumbnail
+    m2 = store.add_moment(a, 8.0, is_thumb=True)
     moments = store.moments_for(a)
-    assert [m["is_best"] for m in moments] == [False, True]  # best exclusive
-    assert store.best_moment_t(a) == 8.0
+    assert [m["is_thumb"] for m in moments] == [False, True]  # exclusive
+    assert moments[0]["note"] == "intro" and moments[0]["marks"] == []
     assert [i["id"] for i in store.list_items(has_moments=True)] == [a]
-    assert store.update_moment(m1["id"], is_best=True)["is_best"] is True
-    assert store.best_moment_t(a) == 5.0
-    assert store.delete_moment(m2["id"])["id"] == m2["id"]
-    assert store.get_moment(m2["id"]) is None
+    assert store.update_moment(m2["id"], is_thumb=False)["is_thumb"] is True  # unset ignored
+    assert store.update_moment(m1["id"], is_thumb=True)["is_thumb"] is True
+    assert store.thumb_moment_t(a) == 5.0
+    assert store.get_moment(m2["id"]) is None  # lost thumb, empty -> dropped
+    assert store.delete_moment(m1["id"])["id"] == m1["id"]
+    assert store.get_moment(m1["id"]) is None
     assert store.add_moment(9999, 1.0) is None
 
     folders = {f["folder"]: f["count"] for f in store.folders()}
@@ -107,6 +110,126 @@ def test_store_safe_on_closed_connection(store):
     store.close()
     assert store.list_items() == []
     assert store.get_item(1) is None
+
+
+def test_store_moment_marks_merge_and_search(store, tmp_path):
+    rid = store.add_root(tmp_path)["id"]
+    a = store.insert_item(rid, "film.mp4", size=1, mtime=1, fingerprint="a")
+    b = store.insert_item(rid, "other.mp4", size=1, mtime=2, fingerprint="b")
+
+    m1 = store.add_moment(a, 10.0, marks=[" Explosion ", "schuss", "EXPLOSION", ""], merge_window=2.0)
+    assert m1["marks"] == ["Explosion", "schuss"] and m1["merged"] is False
+    m2 = store.add_moment(a, 11.5, "laut", marks=["Schuss", "Auto"], merge_window=2.0)
+    assert m2["id"] == m1["id"] and m2["merged"] is True
+    assert m2["marks"] == ["Explosion", "schuss", "Auto"] and m2["note"] == "laut"
+    m3 = store.add_moment(a, 40.0, marks=["schuss"], merge_window=2.0)
+    assert m3["id"] != m1["id"]  # repeatable across moments
+    store.add_moment(b, 3.0, marks=["Auto"])
+
+    vocab = {v["name"].lower(): (v["count"], v["items"]) for v in store.mark_vocabulary()}
+    assert vocab == {"schuss": (2, 1), "auto": (2, 2), "explosion": (1, 1)}
+    assert [i["id"] for i in store.list_items(mark="SCHUSS")] == [a]
+    assert sorted(i["id"] for i in store.list_items(mark="auto")) == [a, b]
+    assert [i["id"] for i in store.list_items(q="explo")] == [a]  # q hits marks
+    assert [i["id"] for i in store.list_items(q="laut")] == [a]  # q hits note
+    assert [i["id"] for i in store.list_items(q="film explo")] == [a]
+
+    up = store.update_moment(m1["id"], marks=["Neu"], note="")
+    assert up["marks"] == ["Neu"] and up["note"] == ""
+    assert store.update_moment(m1["id"], t=12.0)["marks"] == ["Neu"]  # marks untouched
+
+
+def test_store_thumb_flag_exclusive_and_cleanup(store, tmp_path):
+    rid = store.add_root(tmp_path)["id"]
+    a = store.insert_item(rid, "v.mp4", size=1, mtime=1, fingerprint="a")
+    assert store.get_item(a)["thumb_at"] is None
+    store.add_moment(a, 20.0, marks=["Szene"])
+    assert store.get_item(a)["thumb_at"] == 20.0  # auto
+    t1 = store.set_thumb(a, 21.0)  # merges into existing moment
+    assert t1["merged"] is True and t1["is_thumb"] is True and t1["t"] == 20.0
+    t2 = store.set_thumb(a, 50.0)  # new empty thumb moment
+    assert t2["merged"] is False
+    assert [m["is_thumb"] for m in store.moments_for(a)] == [False, True]
+    store.set_thumb(a, 80.0)  # empty previous thumb moment dropped
+    assert [m["t"] for m in store.moments_for(a)] == [20.0, 80.0]
+    assert store.thumb_moment_t(a) == 80.0
+    m90 = store.add_moment(a, 90.0, marks=["Ende"])
+    assert m90["is_thumb"] is False
+    store.delete_moment(store.moments_for(a)[1]["id"])  # thumb deleted -> earliest takes over
+    assert [(m["t"], m["is_thumb"]) for m in store.moments_for(a)] == [(20.0, True), (90.0, False)]
+    store.delete_moment(store.moments_for(a)[0]["id"])
+    assert store.get_item(a)["thumb_at"] == 90.0
+    store.delete_moment(m90["id"])
+    assert store.get_item(a)["thumb_at"] is None
+
+
+def test_store_migration_v4_thumb_at(tmp_path):
+    import sqlite3
+
+    from hometools.streaming.organizer import store as store_mod
+
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    for idx, script in enumerate(store_mod.MIGRATIONS[:3]):
+        conn.executescript("BEGIN;" + script + f"; PRAGMA user_version={idx + 1}; COMMIT;")
+    conn.execute("INSERT INTO roots (id, path, added_at) VALUES (1, 'x', 0)")
+    for iid, thumb_at in ((1, 10.0), (2, 30.0), (3, None)):
+        conn.execute(
+            "INSERT INTO items (id, root_id, rel_path, added_at, thumb_at, thumb_rev) VALUES (?, 1, ?, 0, ?, 5)",
+            (iid, f"{iid}.mp4", thumb_at),
+        )
+    conn.execute("INSERT INTO moments (item_id, t, label, is_best, created_at) VALUES (1, 11.0, 'x', 1, 0)")
+    conn.execute("INSERT INTO moments (item_id, t, label, is_best, created_at) VALUES (2, 90.0, '', 1, 0)")
+    conn.commit()
+    conn.close()
+
+    s = OrganizerStore(db)
+    try:
+        assert s.schema_version == len(store_mod.MIGRATIONS)
+        one = s.moments_for(1)
+        assert len(one) == 1 and one[0]["is_thumb"]  # attached within 2 s
+        two = s.moments_for(2)
+        assert [(m["t"], m["is_thumb"]) for m in two] == [(30.0, True), (90.0, False)]
+        assert s.get_item(2)["thumb_rev"] == 0  # frame changed: thumb > best
+        assert s.get_item(1)["thumb_rev"] == 0
+        assert s.get_item(3)["thumb_rev"] == 5 and s.moments_for(3) == []
+    finally:
+        s.close()
+
+
+def test_store_migration_v5_best_to_thumb(tmp_path):
+    import sqlite3
+
+    from hometools.streaming.organizer import store as store_mod
+
+    db = tmp_path / "v4.db"
+    conn = sqlite3.connect(db)
+    for idx, script in enumerate(store_mod.MIGRATIONS[:4]):
+        conn.executescript("BEGIN;" + script + f"; PRAGMA user_version={idx + 1}; COMMIT;")
+    conn.execute("INSERT INTO roots (id, path, added_at) VALUES (1, 'x', 0)")
+    for iid in (1, 2, 3, 4):
+        conn.execute("INSERT INTO items (id, root_id, rel_path, added_at, thumb_rev) VALUES (?, 1, ?, 0, 5)", (iid, f"{iid}.mp4"))
+    rows = [
+        (1, 40.0, 1, 0),  # best only -> thumb
+        (1, 10.0, 0, 0),
+        (2, 50.0, 0, 0),  # nothing -> earliest
+        (2, 20.0, 0, 0),
+        (3, 15.0, 1, 0),  # thumb wins over best
+        (3, 60.0, 0, 1),
+    ]
+    conn.executemany("INSERT INTO moments (item_id, t, label, is_best, is_thumb, created_at) VALUES (?, ?, 'n', ?, ?, 0)", rows)
+    conn.commit()
+    conn.close()
+
+    s = OrganizerStore(db)
+    try:
+        assert s.thumb_moment_t(1) == 40.0 and s.get_item(1)["thumb_rev"] == 5
+        assert s.thumb_moment_t(2) == 20.0 and s.get_item(2)["thumb_rev"] == 0  # frame changed
+        assert s.thumb_moment_t(3) == 60.0 and s.get_item(3)["thumb_rev"] == 5
+        assert s.get_item(4)["thumb_rev"] == 5 and s.moments_for(4) == []
+        assert all(sum(m["is_thumb"] for m in s.moments_for(i)) == 1 for i in (1, 2, 3))
+    finally:
+        s.close()
 
 
 # -- scanner -------------------------------------------------------------------------
@@ -181,14 +304,14 @@ def test_queue_dedupes_and_keeps_force(store, tmp_path):
     assert q.pending == 0
 
 
-def test_queue_process_uses_best_moment(store, tmp_path, monkeypatch):
+def test_queue_process_uses_thumb_moment(store, tmp_path, monkeypatch):
     from hometools.streaming.organizer import jobs
 
     lib = tmp_path / "lib"
     _write(lib / "v.mp4")
     rid = store.add_root(lib)["id"]
     iid = store.insert_item(rid, "v.mp4", size=1, mtime=1, fingerprint="f")
-    store.add_moment(iid, 42.0, is_best=True)
+    store.add_moment(iid, 42.0)  # first moment = thumbnail
     seen = {}
 
     def fake_extract(src, dest, seek_sec=None, max_px=0):
@@ -203,6 +326,10 @@ def test_queue_process_uses_best_moment(store, tmp_path, monkeypatch):
     rev = store.get_item(iid)["thumb_rev"]
     assert rev > 0
     assert q.process(iid, "thumb") is True and store.get_item(iid)["thumb_rev"] == rev  # skip existing
+
+    store.set_thumb(iid, 7.0)
+    assert q.process(iid, "thumb", force=True) is True
+    assert seen["seek"] == 7.0
 
     monkeypatch.setattr(jobs, "extract_video_thumbnail", lambda *a, **k: False)
     assert q.process(iid, "thumb", force=True) is False
@@ -375,16 +502,30 @@ def test_server_items_rating_moments(client, monkeypatch):
 
     regen: list[int] = []
     monkeypatch.setattr(client.app_state.queue, "regenerate_thumb", regen.append)
-    r = client.post(f"/api/organizer/items/{iid}/moments", json={"t": 12.5, "is_best": True}).json()
+    r = client.post(f"/api/organizer/items/{iid}/moments", json={"t": 12.5, "marks": ["Explosion"]}).json()
     mid = r["moment"]["id"]
-    assert regen == [iid]
-    assert client.patch(f"/api/organizer/moments/{mid}", json={"label": "top"}).json()["moment"]["label"] == "top"
+    assert regen == [iid] and r["merged"] is False and r["moment"]["marks"] == ["Explosion"]
+    assert client.patch(f"/api/organizer/moments/{mid}", json={"note": "top"}).json()["moment"]["note"] == "top"
+    assert regen == [iid]  # frame unchanged
+    r = client.post(f"/api/organizer/items/{iid}/moments", json={"t": 13.0, "marks": ["Schuss"]}).json()
+    assert r["merged"] is True and r["moment"]["marks"] == ["Explosion", "Schuss"] and len(r["moments"]) == 1
+    r = client.post(f"/api/organizer/items/{iid}/moments", json={"t": 13.0, "merge": False}).json()
+    assert r["merged"] is False and len(r["moments"]) == 2
+    assert [m["is_thumb"] for m in r["moments"]] == [True, False]
+    vocab = client.get("/api/organizer/marks").json()["items"]
+    assert {v["name"] for v in vocab} == {"Explosion", "Schuss"}
+    assert [i["id"] for i in client.get("/api/organizer/items", params={"mark": "schuss"}).json()["items"]] == [iid]
+    client.delete(f"/api/organizer/moments/{r['moment']['id']}")
     assert client.delete(f"/api/organizer/moments/{mid}").json()["moments"] == []
-    assert regen == [iid, iid, iid]
+    assert regen == [iid, iid]
     assert client.delete(f"/api/organizer/moments/{mid}").status_code == 404
+    assert client.patch(f"/api/organizer/moments/{mid}", json={"note": "x"}).status_code == 404
 
-    assert client.put(f"/api/organizer/items/{iid}/thumbnail", json={"t": 3}).json()["ok"] is True
+    r = client.put(f"/api/organizer/items/{iid}/thumbnail", json={"t": 3}).json()
+    assert r["ok"] is True and r["moments"][0]["is_thumb"] is True
+    assert regen == [iid, iid, iid]
     assert client.get(f"/api/organizer/items/{iid}").json()["item"]["thumb_at"] == 3
+    assert client.put(f"/api/organizer/items/{iid}/thumbnail", json={"t": None}).status_code == 422
     assert client.get("/api/organizer/items/99999").status_code == 404
 
 

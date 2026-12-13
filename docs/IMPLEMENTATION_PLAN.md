@@ -29,7 +29,8 @@ in `git log`.
 - PWA/Manifest für Channel-Seite
 
 ### Organizer
-- Tags/Personen/Orte pro Video + Filter
+- Video-weite Tags/Personen/Orte (ohne Zeitbezug) + Filter — zeitgebundene deckt Moment-Marken ab
+- Marken-Vokabular verwalten (umbenennen/zusammenführen über alle Videos)
 - Soft-Filter (z. B. „unbewertet zuerst", Ähnlichkeit) und gespeicherte Ansichten
 - Clips/Szenen-Export (Start/Ende pro Moment, ffmpeg-Schnitt ins Schattenverzeichnis)
 - Fotos als zweiter Medientyp
