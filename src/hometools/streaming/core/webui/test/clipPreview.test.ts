@@ -10,6 +10,7 @@ import {
   togglePinOrder,
   paintRange,
   nextSelected,
+  toggleAll,
 } from "../src/clipPreview";
 
 afterEach(() => {
@@ -82,6 +83,14 @@ describe("nextSelected", () => {
   });
 });
 
+describe("toggleAll", () => {
+  it("selects all unless all are selected", () => {
+    expect([...toggleAll(new Set(), 3)]).toEqual([0, 1, 2]);
+    expect([...toggleAll(new Set([1]), 3)]).toEqual([0, 1, 2]);
+    expect(toggleAll(new Set([0, 1, 2]), 3).size).toBe(0);
+  });
+});
+
 describe("installClipPreview lifecycle", () => {
   const opts = { selector: "[data-x]", keyOf: () => "1", load: () => Promise.resolve(null) };
 
@@ -99,14 +108,14 @@ describe("installClipPreview lifecycle", () => {
     vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
     vi.stubGlobal("document", { addEventListener: add, removeEventListener: remove });
     installClipPreview(opts);
-    expect(add.mock.calls.map((c) => c[0])).toEqual(["mouseover", "mouseout", "mousemove", "mousedown", "mouseup", "keydown"]);
+    expect(add.mock.calls.map((c) => c[0])).toEqual(["mouseover", "mouseout", "mousemove", "mousedown", "mouseup", "dblclick", "keydown"]);
     installClipPreview(opts); // re-install cleans up first
-    expect(remove).toHaveBeenCalledTimes(6);
-    for (let i = 0; i < 6; i++) expect(remove.mock.calls[i]).toEqual(add.mock.calls[i]);
+    expect(remove).toHaveBeenCalledTimes(7);
+    for (let i = 0; i < 7; i++) expect(remove.mock.calls[i]).toEqual(add.mock.calls[i]);
     destroyClipPreview();
-    expect(remove).toHaveBeenCalledTimes(12);
+    expect(remove).toHaveBeenCalledTimes(14);
     destroyClipPreview();
-    expect(remove).toHaveBeenCalledTimes(12);
+    expect(remove).toHaveBeenCalledTimes(14);
   });
 
 });

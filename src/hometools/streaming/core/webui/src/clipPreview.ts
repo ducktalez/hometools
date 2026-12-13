@@ -2,7 +2,8 @@
  * Hover preview clips: plays a short muted MP4 (stitched segments) over a
  * thumbnail. Mouse X jumps to the matching segment; segment ticks on top.
  * Click/drag on ticks selects segments: clip pins (keeps looping after mouse
- * leave) and plays only the selected segments. Space pins the whole clip,
+ * leave) and plays only the selected segments. Double-click on ticks
+ * selects all (or clears all if all selected). Space pins the whole clip,
  * Esc unpins all. Generic: callers pass selector, key extractor, meta loader.
  */
 
@@ -73,6 +74,12 @@ export function paintRange(base: ReadonlySet<number>, from: number, to: number, 
     else out.delete(i);
   }
   return out;
+}
+
+/** Double-click: all segments selected → none, else all. */
+export function toggleAll(sel: ReadonlySet<number>, count: number): Set<number> {
+  if (sel.size >= count) return new Set();
+  return new Set(Array.from({ length: count }, (_, i) => i));
 }
 
 /** Segment to play when *cur* is playing: *cur* if allowed, else next selected (wrapping). */
@@ -322,6 +329,19 @@ export function installClipPreview(opts: ClipPreviewOptions): void {
     drag = null;
   }
 
+  // Preceding two mousedowns toggled the segment twice (net no change).
+  function onDbl(e: Event): void {
+    const bar = (e.target as HTMLElement | null)?.closest?.<HTMLElement>(".clip-segs");
+    if (!bar) return;
+    const inst = [...insts.values()].find((i) => i.bar === bar);
+    if (!inst) return;
+    e.preventDefault();
+    drag = null;
+    const next = toggleAll(inst.sel, inst.meta.count);
+    if (next.size) setSelection(inst, next);
+    else setPinned(inst, false);
+  }
+
   function onMove(e: Event): void {
     const me = e as MouseEvent;
     if (drag) {
@@ -392,6 +412,7 @@ export function installClipPreview(opts: ClipPreviewOptions): void {
     ["mousemove", onMove],
     ["mousedown", onDown],
     ["mouseup", onUp],
+    ["dblclick", onDbl],
     ["keydown", onKey],
   ];
   for (const [type, fn] of events) document.addEventListener(type, fn);
