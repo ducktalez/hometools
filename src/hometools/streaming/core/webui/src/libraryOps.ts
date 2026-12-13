@@ -195,6 +195,8 @@ export function moveFileToFolder(idx: number, targetFolder: string, h: LibraryOp
           break;
         }
       }
+      // Stale old-path entry would reappear once the locallyDeleted mark is pruned.
+      s.playlistItems = withoutPath(s.playlistItems, t.relative_path);
       h.invalidateCaches();
       h.saveCatalogCache(s.allItems);
       h.toast("Verschoben nach " + targetFolder);

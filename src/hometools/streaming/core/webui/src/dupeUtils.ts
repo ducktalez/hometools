@@ -67,6 +67,8 @@ export function _normalizeStem(s: string | null | undefined): string {
   return out.trim().toLowerCase();
 }
 
+const VERSION_WORDS = /\b(?:remix|mix|edit|version|extended|live|acoustic|instrumental|bootleg|rework|cover|dub|vip|remaster(?:ed)?)\b/i;
+
 /**
  * Build a stable dedupe key from artist + normalized title. Version/mix
  * descriptors are kept in the key on purpose so different versions of the
@@ -74,13 +76,20 @@ export function _normalizeStem(s: string | null | undefined): string {
  * with the same title by different artists aren't either.
  */
 export function _dupeKey(item: DupeKeyItem): string {
-  let raw = item.title || "";
-  if (!raw) {
-    const rp = item.relative_path || "";
-    const sl = rp.lastIndexOf("/");
-    raw = sl >= 0 ? rp.substring(sl + 1) : rp;
-    const dot = raw.lastIndexOf(".");
-    if (dot > 0) raw = raw.substring(0, dot);
+  const rp = item.relative_path || "";
+  const sl = Math.max(rp.lastIndexOf("/"), rp.lastIndexOf("\\"));
+  let stem = sl >= 0 ? rp.substring(sl + 1) : rp;
+  const dot = stem.lastIndexOf(".");
+  if (dot > 0) stem = stem.substring(0, dot);
+  let raw = item.title || stem;
+  // Tag title often lacks the version ("Song" vs "Song (X Remix)" in filename):
+  // append bracketed version descriptors from the filename missing in the title.
+  if (item.title) {
+    const lowTitle = item.title.toLowerCase();
+    const groups = stem.match(/[(\[][^)\]]*[)\]]/g) || [];
+    groups.forEach((g) => {
+      if (VERSION_WORDS.test(g) && lowTitle.indexOf(g.toLowerCase()) < 0) raw += " " + g;
+    });
   }
   let cleaned = _normalizeStem(raw);
   cleaned = cleaned.replace(/[\s_-]*\(?(?:copy|kopie)\)?\s*$/i, "");

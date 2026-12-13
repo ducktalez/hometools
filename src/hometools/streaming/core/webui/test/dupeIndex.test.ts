@@ -20,6 +20,14 @@ describe("buildDuplicateIndex", () => {
     expect(idx.safety["a.mp3"]).toBe(false);
     expect(idx.safety["b.mp3"]).toBe(false);
   });
+  it("remix in filename only is not a duplicate of original", () => {
+    const idx = buildDuplicateIndex([
+      { title: "Big City Life", artist: "Mattafix", relative_path: "Mattafix - Big City Life.mp3" },
+      { title: "Big City Life", artist: "Mattafix", relative_path: "Mattafix - Big City Life (LEEX Remix).mp3" },
+    ]);
+    expect(Object.keys(idx.map)).toHaveLength(0);
+  });
+
   it("empty input", () => {
     const idx = buildDuplicateIndex([]);
     expect(idx.map).toEqual({});

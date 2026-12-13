@@ -44,8 +44,10 @@ header {
 .hist-btn:disabled, .back-btn:disabled, .back-btn.disabled { opacity: 0.3; cursor: not-allowed; pointer-events: none; }
 /* Header = 3 fixed zones: nav | address bar (stretches) | actions. Same in every view. */
 .hdr-nav { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
-.hdr-actions { display: flex; align-items: center; gap: 0.75rem; flex: 0 1 auto; min-width: 0; }
-header #global-search-input { flex: 0 1 220px; min-width: 80px; }
+.hdr-actions { display: flex; align-items: center; gap: 0.75rem; flex: 0 0 auto; }
+.hdr-actions > * { flex-shrink: 0; }
+/* Search is the only elastic action; may collapse fully so pills/buttons never get covered. */
+header #global-search-input { flex: 0 1 220px; min-width: 0; width: 220px; }
 .offline-close, .offline-action-btn {
   background: var(--surface2); color: var(--text); border: 1px solid #444;
   border-radius: 999px; cursor: pointer; padding: 0.4rem 0.8rem;
