@@ -7,8 +7,8 @@ export interface FilterState {
   folder: string;
   min: number;
   moments: boolean;
-  /** Moment mark filter ("" = any). */
-  mark: string;
+  /** Tag refs ("kind:name"), AND. */
+  tags: string[];
   sort: string;
   seed: number;
 }
@@ -24,7 +24,7 @@ export const SORT_LABELS: Record<string, string> = {
 };
 
 export function defaultFilters(): FilterState {
-  return { q: "", root: null, folder: "", min: 0, moments: false, mark: "", sort: "date", seed: 0 };
+  return { q: "", root: null, folder: "", min: 0, moments: false, tags: [], sort: "date", seed: 0 };
 }
 
 export function parseFilters(search: string): FilterState {
@@ -37,7 +37,10 @@ export function parseFilters(search: string): FilterState {
   const min = parseInt(p.get("min") || "0", 10);
   st.min = isFinite(min) ? Math.max(0, Math.min(5, min)) : 0;
   st.moments = p.get("moments") === "1";
-  st.mark = (p.get("mark") || "").trim();
+  const tags = p.getAll("tag").map((t) => t.trim());
+  const legacy = (p.get("mark") || "").trim();
+  if (legacy) tags.push("mark:" + legacy);
+  st.tags = uniqueRefs(tags);
   const sort = p.get("sort") || "date";
   st.sort = SORTS.indexOf(sort) >= 0 ? sort : "date";
   const seed = parseInt(p.get("seed") || "0", 10);
@@ -54,7 +57,7 @@ export function serializeFilters(st: FilterState): string {
   }
   if (st.min) p.set("min", String(st.min));
   if (st.moments) p.set("moments", "1");
-  if (st.mark) p.set("mark", st.mark);
+  for (const t of st.tags) p.append("tag", t);
   if (st.sort !== "date") p.set("sort", st.sort);
   if (st.sort === "random" && st.seed) p.set("seed", String(st.seed));
   const qs = p.toString();
@@ -68,10 +71,30 @@ export function toItemQuery(st: FilterState): ItemQuery {
     folder: st.folder || undefined,
     min_rating: st.min || undefined,
     has_moments: st.moments || undefined,
-    mark: st.mark || undefined,
+    tags: st.tags.length ? st.tags.slice() : undefined,
     sort: st.sort,
     seed: st.sort === "random" ? st.seed : undefined,
   };
+}
+
+/** Drop empties + case-insensitive duplicates, keep first spelling. */
+export function uniqueRefs(refs: string[]): string[] {
+  const seen = new Set<string>();
+  return refs.filter((r) => {
+    const key = r.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function withTag(st: FilterState, ref: string): FilterState {
+  return { ...st, tags: uniqueRefs(st.tags.concat(ref)) };
+}
+
+export function withoutTag(st: FilterState, ref: string): FilterState {
+  const key = ref.toLowerCase();
+  return { ...st, tags: st.tags.filter((t) => t.toLowerCase() !== key) };
 }
 
 export function newSeed(): number {

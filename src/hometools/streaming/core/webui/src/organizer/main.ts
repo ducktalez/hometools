@@ -1,12 +1,24 @@
 /** Organizer page — composition root (filters, grid, hover preview, player, folders). */
 import "./organizer.css";
+import "../styles/tags.css";
 import { installClipPreview, invalidateClip, syncClipPins, validClipMeta, type ClipMeta } from "../clipPreview";
 import { api, type OrgItem, type Status } from "./api";
 import { esc, fmtTime, folderOptions, parseFolderValue, type Icons } from "./format";
-import { SORT_LABELS, SORTS, newSeed, parseFilters, serializeFilters, toItemQuery, type FilterState } from "./filters";
+import {
+  SORT_LABELS,
+  SORTS,
+  newSeed,
+  parseFilters,
+  serializeFilters,
+  toItemQuery,
+  withTag,
+  withoutTag,
+  type FilterState,
+} from "./filters";
 import { createGrid } from "./grid";
 import { createPlayer } from "./player";
 import { createRootsDialog } from "./roots";
+import { groupVocabulary, parseTagRef, tagPillHtml, tagRef, TAG_KINDS, type TagVocab } from "../tags";
 
 interface OrgConfig {
   api: string;
@@ -31,7 +43,14 @@ app.innerHTML =
   [1, 2, 3, 4, 5].map((n) => '<option value="' + n + '">ab ' + n + " Stern" + (n > 1 ? "e" : "") + "</option>").join("") +
   "</select>" +
   '<label class="org-check"><input type="checkbox" class="org-moments"> mit Momenten</label>' +
-  '<select class="org-markf" aria-label="Marke"><option value="">Alle Marken</option></select>' +
+  '<div class="org-tagf">' +
+  '<span class="org-tagf-pills"></span>' +
+  '<input type="text" class="org-tagf-input" list="org-tagf-dl" maxlength="80" autocomplete="off" placeholder="Tag filtern…" aria-label="Tag-Filter">' +
+  '<datalist id="org-tagf-dl"></datalist>' +
+  '<button type="button" class="org-btn org-tagf-cloud-btn" aria-expanded="false" title="Alle Tags">' +
+  icons.tag +
+  "</button>" +
+  "</div>" +
   '<select class="org-sort" aria-label="Sortierung">' +
   SORTS.map((s) => '<option value="' + s + '">' + SORT_LABELS[s] + "</option>").join("") +
   "</select>" +
@@ -42,6 +61,7 @@ app.innerHTML =
   icons.folder +
   "</button>" +
   '<span class="org-status"></span>' +
+  '<div class="org-cloud" hidden></div>' +
   "</header>" +
   '<main class="org-main"><p class="org-count"></p><div class="org-grid-host"></div><p class="org-empty" hidden></p></main>';
 
@@ -50,7 +70,11 @@ const searchEl = $<HTMLInputElement>(".org-search");
 const folderEl = $<HTMLSelectElement>(".org-folder");
 const minEl = $<HTMLSelectElement>(".org-min");
 const momentsEl = $<HTMLInputElement>(".org-moments");
-const markEl = $<HTMLSelectElement>(".org-markf");
+const tagPillsEl = $(".org-tagf-pills");
+const tagInput = $<HTMLInputElement>(".org-tagf-input");
+const tagDl = $("#org-tagf-dl");
+const cloudBtn = $<HTMLButtonElement>(".org-tagf-cloud-btn");
+const cloudEl = $(".org-cloud");
 const sortEl = $<HTMLSelectElement>(".org-sort");
 const shuffleBtn = $<HTMLButtonElement>(".org-shuffle");
 const rootsBtn = $<HTMLButtonElement>(".org-roots-btn");
@@ -63,6 +87,9 @@ let items: OrgItem[] = [];
 const byId = new Map<number, OrgItem>();
 let rootCount = 0;
 let loadToken = 0;
+let vocab: TagVocab[] = [];
+const cloudOpen = new Set<string>();
+const CLOUD_TOP = 12;
 
 function setItems(next: OrgItem[]): void {
   items = next;
@@ -102,7 +129,7 @@ const player = createPlayer(document.body, icons, {
     replaceItem(item);
     grid.patchItems([item]);
   },
-  onMarksChanged: () => void loadMarks(),
+  onTagsChanged: () => void loadTags(),
   inlineHost: (id) => grid.expand(id),
   inlineRelease: () => grid.collapse(),
 });
@@ -142,8 +169,7 @@ function syncControls(): void {
   searchEl.value = state.q;
   minEl.value = String(state.min);
   momentsEl.checked = state.moments;
-  if (state.mark && !Array.from(markEl.options).some((o) => o.value === state.mark)) markEl.add(new Option(state.mark, state.mark));
-  markEl.value = state.mark;
+  renderTagFilter();
   sortEl.value = state.sort;
   shuffleBtn.hidden = state.sort !== "random";
   folderEl.value = state.root === null ? "" : state.root + ":" + state.folder;
@@ -192,17 +218,81 @@ async function loadFolders(): Promise<void> {
   }
 }
 
-async function loadMarks(): Promise<void> {
+// -- tag filter + cloud ---------------------------------------------------------
+
+function isSelected(ref: string): boolean {
+  const key = ref.toLowerCase();
+  return state.tags.some((t) => t.toLowerCase() === key);
+}
+
+function renderTagFilter(): void {
+  tagPillsEl.innerHTML = state.tags
+    .map((ref, i) => {
+      const r = parseTagRef(ref);
+      return '<span class="org-tagf-p" data-i="' + i + '">' + tagPillHtml({ kind: r.kind || "any", name: r.name }, icons, { remove: true }) + "</span>";
+    })
+    .join("");
+  renderCloud();
+}
+
+function renderCloud(): void {
+  if (cloudEl.hidden) return;
+  const groups = groupVocabulary(vocab);
+  cloudEl.innerHTML = groups.length
+    ? groups
+        .map((g) => {
+          const all = cloudOpen.has(g.kind);
+          const shown = all ? g.items : g.items.slice(0, CLOUD_TOP);
+          const more = g.items.length - shown.length;
+          return (
+            '<div class="org-cloud-g"><span class="org-cloud-l">' +
+            esc(g.label) +
+            "</span>" +
+            shown
+              .map((v) => {
+                const ref = tagRef(v.kind, v.name);
+                return tagPillHtml(v, icons, { button: true, ref, cls: isSelected(ref) ? "sel" : "" });
+              })
+              .join("") +
+            (more > 0 || all
+              ? '<button type="button" class="org-cloud-more" data-kind="' + esc(g.kind) + '">' + (all ? "weniger" : "+" + more + " mehr") + "</button>"
+              : "") +
+            "</div>"
+          );
+        })
+        .join("")
+    : '<p class="org-cloud-empty">Noch keine Tags.</p>';
+}
+
+async function loadTags(): Promise<void> {
   try {
-    const vocab = await api.marks();
-    markEl.innerHTML =
-      '<option value="">Alle Marken</option>' +
-      vocab.map((v) => '<option value="' + esc(v.name) + '">' + esc(v.name) + " (" + v.items + ")</option>").join("");
-    markEl.hidden = !vocab.length && !state.mark;
-    syncControls();
+    vocab = await api.tags();
+    tagDl.innerHTML = vocab
+      .map(
+        (v) =>
+          '<option value="' +
+          esc(tagRef(v.kind, v.name)) +
+          '" label="' +
+          esc(v.name + " · " + (TAG_KINDS[v.kind] || { label: v.kind }).label + " (" + v.count + ")") +
+          '"></option>'
+      )
+      .join("");
+    renderCloud();
   } catch {
-    /* keep old list */
+    /* keep old vocabulary */
   }
+}
+
+function addTagFilter(ref: string): void {
+  const text = ref.trim();
+  if (!text) return;
+  state = withTag(state, text);
+  applyState();
+}
+
+function removeTagFilter(ref: string): void {
+  state = withoutTag(state, ref);
+  applyState();
 }
 
 // -- status polling ----------------------------------------------------------
@@ -285,9 +375,48 @@ momentsEl.addEventListener("change", () => {
   state = { ...state, moments: momentsEl.checked };
   applyState();
 });
-markEl.addEventListener("change", () => {
-  state = { ...state, mark: markEl.value };
-  applyState();
+tagInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const v = tagInput.value;
+    tagInput.value = "";
+    addTagFilter(v);
+  } else if (e.key === "Backspace" && !tagInput.value && state.tags.length) {
+    removeTagFilter(state.tags[state.tags.length - 1]);
+  } else if (e.key === "Escape") tagInput.value = "";
+});
+// datalist pick: value equals a known ref -> apply at once
+tagInput.addEventListener("input", () => {
+  const v = tagInput.value;
+  if (vocab.some((t) => tagRef(t.kind, t.name) === v)) {
+    tagInput.value = "";
+    addTagFilter(v);
+  }
+});
+tagPillsEl.addEventListener("click", (e) => {
+  const wrap = (e.target as HTMLElement).closest<HTMLElement>(".org-tagf-p");
+  if (wrap && (e.target as HTMLElement).closest(".tag-x")) removeTagFilter(state.tags[Number(wrap.dataset.i)] || "");
+});
+cloudBtn.addEventListener("click", () => {
+  cloudEl.hidden = !cloudEl.hidden;
+  cloudBtn.setAttribute("aria-expanded", String(!cloudEl.hidden));
+  cloudBtn.classList.toggle("on", !cloudEl.hidden);
+  renderCloud();
+});
+cloudEl.addEventListener("click", (e) => {
+  const t = e.target as HTMLElement;
+  const more = t.closest<HTMLElement>(".org-cloud-more");
+  if (more) {
+    const kind = more.dataset.kind || "";
+    if (cloudOpen.has(kind)) cloudOpen.delete(kind);
+    else cloudOpen.add(kind);
+    return renderCloud();
+  }
+  const pill = t.closest<HTMLElement>("[data-ref]");
+  if (!pill) return;
+  const ref = pill.dataset.ref || "";
+  if (isSelected(ref)) removeTagFilter(ref);
+  else addTagFilter(ref);
 });
 sortEl.addEventListener("change", () => {
   state = { ...state, sort: sortEl.value, seed: sortEl.value === "random" ? newSeed() : 0 };
@@ -312,5 +441,5 @@ void loadFolders().then(() => {
   if (!rootCount) roots.open();
 });
 void loadItems();
-void loadMarks();
+void loadTags();
 void poll();

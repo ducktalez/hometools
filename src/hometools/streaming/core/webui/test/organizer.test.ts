@@ -16,7 +16,7 @@ import {
   parseMarks,
   starsHtml,
 } from "../src/organizer/format";
-import { defaultFilters, parseFilters, serializeFilters, toItemQuery } from "../src/organizer/filters";
+import { defaultFilters, parseFilters, serializeFilters, toItemQuery, withTag, withoutTag } from "../src/organizer/filters";
 import { itemsUrl, thumbUrl, type Moment, type OrgItem } from "../src/organizer/api";
 import { rootsListHtml } from "../src/organizer/roots";
 import { clampFloat, FLOAT_MIN_W, modeButton, nextMode, pipApi, playerHtml } from "../src/organizer/player";
@@ -42,6 +42,7 @@ function item(over: Partial<OrgItem> = {}): OrgItem {
     added_at: 1,
     moments: [],
     rating_in_file: true,
+    tags: [],
     ...over,
   };
 }
@@ -161,7 +162,7 @@ describe("format", () => {
 
 describe("filters", () => {
   it("round-trips through the URL", () => {
-    const st = { ...defaultFilters(), q: "beach", root: 2, folder: "a/b", min: 4, moments: true, mark: "Explosion", sort: "random", seed: 42 };
+    const st = { ...defaultFilters(), q: "beach", root: 2, folder: "a/b", min: 4, moments: true, tags: ["mark:Explosion", "Urlaub"], sort: "random", seed: 42 };
     const qs = serializeFilters(st);
     expect(parseFilters(qs)).toEqual(st);
   });
@@ -176,7 +177,23 @@ describe("filters", () => {
     const q = toItemQuery({ ...defaultFilters(), q: " sea ", root: 1, folder: "f", min: 2, moments: true });
     expect(itemsUrl(q)).toBe("/api/organizer/items?q=sea&root=1&folder=f&min_rating=2&has_moments=true&sort=date");
     expect(itemsUrl(toItemQuery(defaultFilters()))).toBe("/api/organizer/items?sort=date");
-    expect(itemsUrl(toItemQuery({ ...defaultFilters(), mark: "Schuss" }))).toContain("mark=Schuss");
+    expect(itemsUrl(toItemQuery({ ...defaultFilters(), tags: ["mark:Schuss", "Wald"] }))).toContain("tag=mark%3ASchuss&tag=Wald");
+  });
+  it("legacy mark= becomes mark: tag ref, duplicates dropped", () => {
+    expect(parseFilters("?mark=Schuss&tag=mark:schuss&tag=Wald").tags).toEqual(["mark:schuss", "Wald"]);
+  });
+  it("withTag/withoutTag case-insensitive", () => {
+    const st = withTag(withTag(defaultFilters(), "folder:Urlaub"), "folder:urlaub");
+    expect(st.tags).toEqual(["folder:Urlaub"]);
+    expect(withoutTag(st, "FOLDER:urlaub").tags).toEqual([]);
+  });
+  it("cardHtml shows only confirmed tags", () => {
+    const tag = (name: string, score: number) => ({ kind: "manual", name, source: "manual" as const, score, my_vote: 0, count: 1 });
+    const html = cardHtml(item({ tags: [tag("Top", 1), tag("Meh", 0), tag("Falsch", -1)] }), icons);
+    expect(html).toContain("tag-line");
+    expect(html).toContain(">Top<");
+    expect(html).not.toContain("Meh");
+    expect(html).not.toContain("Falsch");
   });
 });
 
@@ -200,6 +217,7 @@ describe("roots + player html", () => {
     for (const cls of ["org-pl-ctrl", "org-pl-play", "org-pl-time", "org-pl-mute", "org-pl-vol", "org-pl-fs", "org-pl-lane", "org-pl-wires", "org-pl-editor", "org-ed-input", "org-ed-note"])
       expect(html).toContain(cls);
     expect(html).toContain('list="org-marks-dl"');
+    expect(html).toContain("org-pl-tagin");
     expect(html).not.toContain("org-chip-del");
     expect(html.indexOf("org-pl-moments")).toBeLessThan(html.indexOf("org-pl-ctrl"));
   });

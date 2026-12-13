@@ -29,8 +29,10 @@ in `git log`.
 - PWA/Manifest für Channel-Seite
 
 ### Organizer
-- Video-weite Tags/Personen/Orte (ohne Zeitbezug) + Filter — zeitgebundene deckt Moment-Marken ab
-- Marken-Vokabular verwalten (umbenennen/zusammenführen über alle Videos)
+- Tag-/Marken-Vokabular verwalten (umbenennen/zusammenführen über alle Videos)
+- Tags: NOT-Filter (`-kind:name`), eigene Tag-Arten (Personen/Orte) als weitere `kind`s
+- Tags: Mehrbenutzer-Abstimmung (Voter = User statt fix `local`) + „-"-Button im UI, falsche Tags ausblenden
+- Tags: Bild-Typ greift erst mit Fotos als Medientyp (Scanner nur Video)
 - Soft-Filter (z. B. „unbewertet zuerst", Ähnlichkeit) und gespeicherte Ansichten
 - Clips/Szenen-Export (Start/Ende pro Moment, ffmpeg-Schnitt ins Schattenverzeichnis)
 - Fotos als zweiter Medientyp
@@ -42,6 +44,10 @@ in `git log`.
 - Auth/Pfad-Whitelist für `POST /api/organizer/roots` bei LAN-Betrieb
 - Verwaiste `sprites.jpg/.json` (vor Umstellung auf Vorschau-Clips) im Organizer-Cache aufräumen; DB-Spalten `sprite_*` ungenutzt
 - Vorschau-Clips (`core/preview_clip.py` + `clipPreview.ts`) auch im Video-Server statt Sprites?
+
+### Tags (core) in Audio/Video
+- `core/tags.py` an Audio-/Video-Server anbinden: Provider für Genre/Artist/Sprache/Serie, manuelle Tags + Votes (Speicher pro Server), Tag-Filter + Wolke in `app.ts`, `?tag=` in Catalog-API
+- Tag-Speicher teilen? (Organizer-DB vs. Shadow-Cache-JSON) — vor Umsetzung klären
 
 ### Infrastruktur
 - webui Toolchain-Major-Upgrade (vite 5→6+/7, vitest 2→4+): schließt

@@ -1,0 +1,34 @@
+/* Shared tag pills (src/tags.ts). Kind colour via --tag-c. */
+.tag-pill {
+  --tag-c: #9aa3b5;
+  display: inline-flex; align-items: center; gap: 0.25rem; max-width: 100%;
+  height: 24px; padding: 0 0.45rem; border-radius: 12px; font-size: 0.78rem; line-height: 1;
+  color: var(--text, #f1f3f7); background: color-mix(in srgb, var(--tag-c) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tag-c) 40%, transparent); white-space: nowrap;
+}
+.tag-pill .tag-ic { display: inline-flex; color: var(--tag-c); }
+.tag-pill .tag-ic svg { width: 12px; height: 12px; }
+.tag-pill .tag-name { overflow: hidden; text-overflow: ellipsis; }
+.tag-pill .tag-n { font-size: 0.7rem; color: var(--sub, #9aa3b5); }
+.tag-pill.up { border-color: var(--tag-c); background: color-mix(in srgb, var(--tag-c) 26%, transparent); }
+.tag-pill.off { opacity: 0.45; }
+.tag-pill.off .tag-name { text-decoration: line-through; }
+.tag-pill button {
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0;
+  margin-right: -0.25rem; border: 0; border-radius: 50%; background: transparent; color: var(--sub, #9aa3b5); cursor: pointer;
+}
+.tag-pill button svg { width: 11px; height: 11px; }
+.tag-pill button:hover { background: rgba(255, 255, 255, 0.12); color: var(--text, #f1f3f7); }
+.tag-pill .tag-vote.on { color: #000; background: var(--tag-c); }
+.tag-pill.k-manual { --tag-c: #1db954; }
+.tag-pill.k-mark { --tag-c: #f5c518; }
+.tag-pill.k-folder { --tag-c: #4aa3ff; }
+.tag-pill.k-type { --tag-c: #b18cff; }
+button.tag-pill { cursor: pointer; font: inherit; font-size: 0.78rem; }
+button.tag-pill:hover { border-color: var(--tag-c); }
+
+/* card line: confirmed tags, very subtle */
+.tag-line { display: flex; gap: 0.4rem; min-width: 0; overflow: hidden; font-size: 0.72rem; color: var(--sub, #9aa3b5); }
+.tag-line-i { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag-line-i::before { content: "#"; opacity: 0.5; }
+.tag-line-more { opacity: 0.7; }

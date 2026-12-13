@@ -5,6 +5,7 @@
  */
 import type { OrgItem } from "./api";
 import { cardHtml, type Icons } from "./format";
+import { tagsFingerprint } from "../tags";
 
 export const CHUNK = 60;
 const PRIORITIZE_DEBOUNCE_MS = 250;
@@ -36,7 +37,9 @@ function fingerprint(it: OrgItem): string {
     "|" +
     it.duration +
     "|" +
-    it.moments.map((m) => m.t + (m.is_thumb ? "#" : "") + (m.marks || []).join("/") + "~" + m.note).join(",")
+    it.moments.map((m) => m.t + (m.is_thumb ? "#" : "") + (m.marks || []).join("/") + "~" + m.note).join(",") +
+    "|" +
+    tagsFingerprint(it.tags)
   );
 }
 

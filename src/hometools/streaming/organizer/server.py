@@ -23,10 +23,12 @@ from hometools.streaming.core.server_utils import (
     SVG_CHECK,
     SVG_CLOSE_X,
     SVG_EDIT,
+    SVG_FILM,
     SVG_FOLDER,
     SVG_FULLSCREEN,
     SVG_GRID,
     SVG_IMAGE,
+    SVG_MUSIC,
     SVG_MUTED,
     SVG_NEXT,
     SVG_PAUSE,
@@ -39,6 +41,7 @@ from hometools.streaming.core.server_utils import (
     SVG_SHUFFLE,
     SVG_STAR,
     SVG_STAR_EMPTY,
+    SVG_TAG,
     SVG_TRASH,
     SVG_VOLUME,
     SW_KILL_SWITCH,
@@ -88,6 +91,9 @@ ICONS = {
     "pip": SVG_PIP,
     "grid": SVG_GRID,
     "edit": SVG_EDIT,
+    "tag": SVG_TAG,
+    "film": SVG_FILM,
+    "music": SVG_MUSIC,
 }
 
 
@@ -112,6 +118,16 @@ class MomentPatch(BaseModel):
 
 class ThumbBody(BaseModel):
     t: float = Field(ge=0)
+
+
+class TagBody(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+class VoteBody(BaseModel):
+    kind: str
+    name: str = Field(min_length=1, max_length=200)
+    value: int = Field(ge=-1, le=1)
 
 
 class RootBody(BaseModel):
@@ -232,13 +248,22 @@ def create_app(
         min_rating: int = Query(default=0, ge=0, le=5),
         has_moments: bool = False,
         mark: str | None = None,
+        tag: list[str] = Query(default=[]),  # noqa: B008 - repeatable ?tag=
         sort: str = "date",
         seed: int = 0,
     ) -> dict[str, Any]:
         if sort not in SORTS:
             raise HTTPException(status_code=400, detail=f"sort must be one of {', '.join(SORTS)}")
         items = store.list_items(
-            q=q, root_id=root, folder=folder, min_rating=min_rating, has_moments=has_moments, mark=mark, sort=sort, seed=seed
+            q=q,
+            root_id=root,
+            folder=folder,
+            min_rating=min_rating,
+            has_moments=has_moments,
+            mark=mark,
+            tags=tag,
+            sort=sort,
+            seed=seed,
         )
         return {"items": [public_item(i) for i in items]}
 
@@ -269,6 +294,33 @@ def create_app(
             raise HTTPException(status_code=404, detail="preview not generated yet")
         return {"ok": True, "url": f"/organizer/preview/{item_id}?v={item['preview_rev']}", **meta}
 
+    # -- tags -----------------------------------------------------------------
+
+    @app.get("/api/organizer/tags")
+    def tag_vocabulary() -> dict[str, Any]:
+        return {"items": store.tag_vocabulary()}
+
+    @app.post("/api/organizer/items/{item_id}/tags")
+    def add_tag(item_id: int, body: TagBody) -> dict[str, Any]:
+        _item_or_404(item_id)
+        tags = store.add_manual_tag(item_id, body.name)
+        if tags is None:
+            raise HTTPException(status_code=400, detail="invalid tag or limit reached")
+        return {"ok": True, "tags": tags}
+
+    @app.delete("/api/organizer/items/{item_id}/tags")
+    def remove_tag(item_id: int, name: str = Query(min_length=1)) -> dict[str, Any]:
+        _item_or_404(item_id)
+        return {"ok": True, "tags": store.remove_manual_tag(item_id, name) or []}
+
+    @app.put("/api/organizer/items/{item_id}/tags/vote")
+    def vote_tag(item_id: int, body: VoteBody) -> dict[str, Any]:
+        _item_or_404(item_id)
+        tags = store.vote_tag(item_id, body.kind, body.name, body.value)
+        if tags is None:
+            raise HTTPException(status_code=404, detail="tag not found on item")
+        return {"ok": True, "tags": tags}
+
     # -- moments --------------------------------------------------------------
 
     @contextmanager
@@ -298,7 +350,7 @@ def create_app(
         if moment is None:
             raise HTTPException(status_code=400, detail="could not add moment")
         merged = bool(moment.pop("merged", False))
-        return {"ok": True, "moment": moment, "merged": merged, "moments": store.moments_for(item_id)}
+        return {"ok": True, "moment": moment, "merged": merged, "moments": store.moments_for(item_id), "tags": store.tags_for(item_id)}
 
     @app.patch("/api/organizer/moments/{moment_id}")
     def patch_moment(moment_id: int, body: MomentPatch) -> dict[str, Any]:
@@ -309,7 +361,8 @@ def create_app(
             moment = store.update_moment(moment_id, note=body.note, marks=body.marks, is_thumb=body.is_thumb, t=body.t)
         if moment is None:
             raise HTTPException(status_code=404, detail="moment not found")
-        return {"ok": True, "moment": moment, "moments": store.moments_for(moment["item_id"])}
+        iid = moment["item_id"]
+        return {"ok": True, "moment": moment, "moments": store.moments_for(iid), "tags": store.tags_for(iid)}
 
     @app.delete("/api/organizer/moments/{moment_id}")
     def delete_moment(moment_id: int) -> dict[str, Any]:
@@ -320,7 +373,8 @@ def create_app(
             removed = store.delete_moment(moment_id)
         if removed is None:
             raise HTTPException(status_code=404, detail="moment not found")
-        return {"ok": True, "moments": store.moments_for(removed["item_id"])}
+        iid = removed["item_id"]
+        return {"ok": True, "moments": store.moments_for(iid), "tags": store.tags_for(iid)}
 
     # -- media ----------------------------------------------------------------
 

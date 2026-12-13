@@ -1,5 +1,6 @@
 /** Pure helpers for organizer rendering (no DOM access). */
 import type { FolderEntry, Moment, OrgItem, Root } from "./api";
+import { cardTagsHtml } from "../tags";
 
 export type Icons = Record<string, string>;
 
@@ -168,6 +169,7 @@ export function cardHtml(item: OrgItem, icons: Icons): string {
     '">' +
     esc(item.title) +
     "</div>" +
+    cardTagsHtml(item.tags) +
     '<div class="org-sub"><span class="org-folder">' +
     esc(item.folder || "/") +
     "</span>" +

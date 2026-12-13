@@ -22,6 +22,9 @@ VIDEO_SUFFIX = [
     ".ogv",
 ]
 
+# Image file extensions
+IMAGE_SUFFIX = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".avif"]
+
 # Metadata keys to strip from ffprobe / mediainfo output
 MEDIAINFO_DEL_KEYS = [
     "DISPOSITION",

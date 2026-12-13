@@ -1,7 +1,8 @@
 /**
  * Organizer player: video + own control bar (no native controls -> one
  * timeline), moment lane (SoundCloud-style bubbles linked to timeline marks),
- * moment editor (marks + note + thumbnail flag), rating,
+ * moment editor (marks + note + thumbnail flag), rating, tag row (core tags:
+ * "+" vote toggle, manual add/remove),
  * keys M = moment + editor, T = thumbnail frame, prev/next, Esc closes.
  * Modes: "float" (default: draggable/resizable in-page window, grid stays
  * usable, keys only while window active), "pip" (Document Picture-in-Picture
@@ -9,6 +10,7 @@
  * button), "overlay" (F). Document listeners bound only while needed (rule 14).
  */
 import { api, streamUrl, type Moment, type MomentPatch, type OrgItem } from "./api";
+import { tagPillHtml, type Tag } from "../tags";
 import {
   activeMoment,
   esc,
@@ -94,8 +96,8 @@ export interface PlayerDeps {
   inlineHost(id: number): HTMLElement | null;
   /** Collapse expanded card. */
   inlineRelease(): void;
-  /** Marks vocabulary may have changed (grid filter refresh). */
-  onMarksChanged?(): void;
+  /** Tag/mark vocabulary may have changed (filter refresh). */
+  onTagsChanged?(): void;
 }
 
 export interface Player {
@@ -126,6 +128,9 @@ export function playerHtml(icons: Icons): string {
     btn("org-pl-mode", icons.fullscreen, "Großansicht (F)") +
     btn("org-pl-close", icons.close, "Schließen (Esc)") +
     "</div>" +
+    '<div class="org-pl-tags"><span class="org-pl-tagpills"></span>' +
+    '<input type="text" class="org-pl-tagin" list="org-tags-dl" maxlength="200" autocomplete="off" ' +
+    'placeholder="Tag hinzufügen…" aria-label="Tag hinzufügen"><datalist id="org-tags-dl"></datalist></div>' +
     '<video class="org-pl-video" playsinline preload="metadata"></video>' +
     '<div class="org-pl-track">' +
     '<div class="org-pl-lane"></div>' +
@@ -219,6 +224,9 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   const edInput = q<HTMLInputElement>(".org-ed-input");
   const edNote = q<HTMLInputElement>(".org-ed-note");
   const datalist = q("#org-marks-dl");
+  const tagPills = q(".org-pl-tagpills");
+  const tagIn = q<HTMLInputElement>(".org-pl-tagin");
+  const tagDl = q("#org-tags-dl");
   let editMid: number | null = null;
   let hlMid: string | null = null;
   let activeMid: number | null = null;
@@ -651,7 +659,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     if (!m) return;
     try {
       const r = await api.patchMoment(m.id, patch);
-      setMoments(r.moments);
+      setMoments(r.moments, r.tags);
       if (marksChanged) marksDirty();
     } catch (err) {
       hint("Fehler: " + (err as Error).message);
@@ -712,9 +720,14 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   async function loadVocab(): Promise<void> {
     const seq = ++vocabSeq;
     try {
-      const vocab = await api.marks();
+      const [marks, tags] = await Promise.all([api.marks(), api.tags()]);
       if (seq !== vocabSeq) return;
-      datalist.innerHTML = vocab.map((v) => '<option value="' + esc(v.name) + '"></option>').join("");
+      datalist.innerHTML = marks.map((v) => '<option value="' + esc(v.name) + '"></option>').join("");
+      const names = new Map<string, string>();
+      for (const t of tags) if (!names.has(t.name.toLowerCase())) names.set(t.name.toLowerCase(), t.name);
+      tagDl.innerHTML = Array.from(names.values())
+        .map((n) => '<option value="' + esc(n) + '"></option>')
+        .join("");
     } catch {
       /* autocomplete optional */
     }
@@ -722,7 +735,12 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
 
   function marksDirty(): void {
     void loadVocab();
-    if (deps.onMarksChanged) deps.onMarksChanged();
+    if (deps.onTagsChanged) deps.onTagsChanged();
+  }
+
+  function renderTags(): void {
+    const tags = (current && current.tags) || [];
+    tagPills.innerHTML = tags.map((t) => tagPillHtml(t, icons, { vote: true, remove: t.source === "manual" })).join("");
   }
 
   function renderHead(): void {
@@ -730,6 +748,62 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     titleEl.textContent = current.title;
     titleEl.title = current.rel_path;
     ratingEl.innerHTML = starsHtml(current.rating, icons);
+    renderTags();
+  }
+
+  async function tagCall(call: Promise<{ tags: Tag[] }>): Promise<void> {
+    if (!current) return;
+    const id = current.id;
+    try {
+      const r = await call;
+      if (current && current.id === id) update({ ...current, tags: r.tags });
+      else {
+        const it = deps.item(id);
+        if (it) deps.onItemChanged({ ...it, tags: r.tags });
+      }
+      marksDirty();
+    } catch (err) {
+      hint("Fehler: " + (err as Error).message);
+    }
+  }
+
+  function addTags(text: string): void {
+    if (!current) return;
+    const id = current.id;
+    const names = parseMarks(text);
+    void names.reduce<Promise<void>>((chain, name) => chain.then(() => tagCall(api.addTag(id, name))), Promise.resolve());
+  }
+
+  function onTagPillClick(b: HTMLElement): boolean {
+    const pill = b.closest<HTMLElement>(".tag-pill");
+    if (!pill || !current) return false;
+    const kind = pill.dataset.kind || "";
+    const name = pill.dataset.name || "";
+    if (b.classList.contains("tag-x")) {
+      void tagCall(api.removeTag(current.id, name));
+      return true;
+    }
+    if (b.classList.contains("tag-vote")) {
+      const tag = (current.tags || []).find((t) => t.kind === kind && t.name === name);
+      void tagCall(api.voteTag(current.id, kind, name, tag && tag.my_vote > 0 ? 0 : 1));
+      return true;
+    }
+    return false;
+  }
+
+  function onTagKey(e: KeyboardEvent): void {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const v = tagIn.value.trim();
+      tagIn.value = "";
+      if (v) addTags(v);
+      else tagIn.blur();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      tagIn.value = "";
+      tagIn.blur();
+    } else return;
+    e.stopPropagation();
   }
 
   function update(item: OrgItem): void {
@@ -739,10 +813,10 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     deps.onItemChanged(item);
   }
 
-  function setMoments(moments: Moment[]): void {
+  function setMoments(moments: Moment[], tags?: Tag[]): void {
     if (!current) return;
     const thumb = moments.find((m) => m.is_thumb);
-    update({ ...current, moments, thumb_at: thumb ? thumb.t : null });
+    update({ ...current, moments, thumb_at: thumb ? thumb.t : null, tags: tags || current.tags });
   }
 
   function load(id: number): void {
@@ -764,7 +838,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     const t = video.currentTime || 0;
     try {
       const r = await api.addMoment(current.id, { t, merge: true });
-      setMoments(r.moments);
+      setMoments(r.moments, r.tags);
       const extra = !r.merged && r.moment.is_thumb ? " (Thumbnail)" : "";
       hint(r.merged ? "An Moment " + fmtTime(r.moment.t) + " angehängt" : "Moment bei " + fmtTime(t) + extra);
       openEditor(r.moment.id);
@@ -903,6 +977,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     const t = e.target as HTMLElement;
     const b = t.closest<HTMLElement>("button");
     if (!b) return;
+    if (onTagPillClick(b)) return;
     if (b.classList.contains("org-pl-close")) return close();
     if (b.classList.contains("org-pl-mode")) return toggleMode();
     if (b.classList.contains("org-pl-pip")) return void (current && setMode("pip", current.id));
@@ -947,7 +1022,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     const had = current && current.moments.some((m) => m.id === mid && m.marks && m.marks.length);
     try {
       const r = await api.deleteMoment(mid);
-      setMoments(r.moments);
+      setMoments(r.moments, r.tags);
       if (had) marksDirty();
     } catch (err) {
       hint("Fehler: " + (err as Error).message);
@@ -1026,6 +1101,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   timeline.addEventListener("pointercancel", onSeekUp);
   timeline.addEventListener("pointerleave", onSeekLeave);
   editor.addEventListener("keydown", onEdKey);
+  tagIn.addEventListener("keydown", onTagKey);
   momentsEl.addEventListener("scroll", layoutWires);
   edNote.addEventListener("change", onNoteChange);
   if (resizeObs) {
@@ -1099,6 +1175,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
       timeline.removeEventListener("pointercancel", onSeekUp);
       timeline.removeEventListener("pointerleave", onSeekLeave);
       editor.removeEventListener("keydown", onEdKey);
+      tagIn.removeEventListener("keydown", onTagKey);
       momentsEl.removeEventListener("scroll", layoutWires);
       edNote.removeEventListener("change", onNoteChange);
       if (resizeObs) resizeObs.disconnect();

@@ -1,4 +1,5 @@
 /** Organizer API client + shared types (server: streaming/organizer/server.py). */
+import type { Tag, TagVocab } from "../tags";
 
 export interface Moment {
   id: number;
@@ -49,6 +50,8 @@ export interface OrgItem {
   added_at: number;
   moments: Moment[];
   rating_in_file: boolean;
+  /** Derived + manual tags (core tags). */
+  tags: Tag[];
 }
 
 export interface Root {
@@ -80,6 +83,8 @@ export interface ItemQuery {
   min_rating?: number;
   has_moments?: boolean;
   mark?: string;
+  /** Tag refs ("kind:name" or "name"), AND. */
+  tags?: string[];
   sort?: string;
   seed?: number;
 }
@@ -116,6 +121,7 @@ export function itemsUrl(query: ItemQuery): string {
   if (query.min_rating) p.set("min_rating", String(query.min_rating));
   if (query.has_moments) p.set("has_moments", "true");
   if (query.mark) p.set("mark", query.mark);
+  for (const t of query.tags || []) p.append("tag", t);
   if (query.sort) p.set("sort", query.sort);
   if (query.seed) p.set("seed", String(query.seed));
   const qs = p.toString();
@@ -131,13 +137,23 @@ export const api = {
   setThumbnail: (id: number, t: number | null) =>
     send<{ ok: boolean; moments: Moment[] }>("PUT", BASE + "/items/" + id + "/thumbnail", { t }),
   addMoment: (id: number, body: NewMoment) =>
-    send<{ moment: Moment; merged: boolean; moments: Moment[] }>("POST", BASE + "/items/" + id + "/moments", body),
-  patchMoment: (mid: number, patch: MomentPatch) => send<{ moment: Moment; moments: Moment[] }>("PATCH", BASE + "/moments/" + mid, patch),
+    send<{ moment: Moment; merged: boolean; moments: Moment[]; tags: Tag[] }>("POST", BASE + "/items/" + id + "/moments", body),
+  patchMoment: (mid: number, patch: MomentPatch) =>
+    send<{ moment: Moment; moments: Moment[]; tags: Tag[] }>("PATCH", BASE + "/moments/" + mid, patch),
   marks: () =>
     fetch(BASE + "/marks")
       .then((r) => json<{ items: MarkCount[] }>(r))
       .then((d) => d.items),
-  deleteMoment: (mid: number) => send<{ moments: Moment[] }>("DELETE", BASE + "/moments/" + mid),
+  deleteMoment: (mid: number) => send<{ moments: Moment[]; tags: Tag[] }>("DELETE", BASE + "/moments/" + mid),
+  tags: () =>
+    fetch(BASE + "/tags")
+      .then((r) => json<{ items: TagVocab[] }>(r))
+      .then((d) => d.items),
+  addTag: (id: number, name: string) => send<{ tags: Tag[] }>("POST", BASE + "/items/" + id + "/tags", { name }),
+  removeTag: (id: number, name: string) =>
+    send<{ tags: Tag[] }>("DELETE", BASE + "/items/" + id + "/tags?name=" + encodeURIComponent(name)),
+  voteTag: (id: number, kind: string, name: string, value: number) =>
+    send<{ tags: Tag[] }>("PUT", BASE + "/items/" + id + "/tags/vote", { kind, name, value }),
   roots: () =>
     fetch(BASE + "/roots")
       .then((r) => json<{ items: Root[] }>(r))

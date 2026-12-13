@@ -35,6 +35,29 @@ svg { width: 18px; height: 18px; flex: none; }
 .org-btn[hidden] { display: none; }
 .org-primary { background: var(--accent); color: #000; }
 .org-primary:hover { background: #22d160; }
+.org-btn.on { background: var(--line); color: var(--accent); }
+
+/* -- tag filter (pills + input) + cloud ------------------------------------------ */
+.org-tagf {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem; min-height: 34px; padding: 0 0 0 0.3rem;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface); flex: 0 1 auto; max-width: 520px;
+}
+.org-tagf:focus-within { border-color: var(--accent); }
+.org-tagf-pills { display: contents; }
+.org-tagf-input { width: 9rem; min-width: 5rem; height: 32px; border: 0; background: none; color: var(--text); font: inherit; font-size: 0.85rem; outline: none; }
+.org-tagf-cloud-btn { height: 32px; border-radius: 0 6px 6px 0; }
+.org-cloud {
+  flex: 1 0 100%; display: flex; flex-direction: column; gap: 0.4rem; max-height: 40vh; overflow: auto;
+  padding: 0.5rem 0 0.2rem; border-top: 1px solid var(--line);
+}
+.org-cloud[hidden] { display: none; }
+.org-cloud-g { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
+.org-cloud-l { width: 4.5rem; flex: none; font-size: 0.75rem; color: var(--sub); }
+.org-cloud .tag-pill.sel { background: var(--tag-c); color: #000; }
+.org-cloud .tag-pill.sel .tag-ic, .org-cloud .tag-pill.sel .tag-n { color: #000; }
+.org-cloud-more { border: 0; background: none; color: var(--sub); font: inherit; font-size: 0.75rem; cursor: pointer; padding: 0 0.3rem; }
+.org-cloud-more:hover { color: var(--text); }
+.org-cloud-empty { font-size: 0.8rem; color: var(--sub); }
 
 /* -- grid ------------------------------------------------------------------- */
 .org-main { padding: 0.75rem 1rem 3rem; }
@@ -133,6 +156,7 @@ svg { width: 18px; height: 18px; flex: none; }
   font-size: 0.9rem; line-height: 1.3; color: #dde1ea; overflow: hidden; display: -webkit-box;
   -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word;
 }
+.org-meta .tag-line { margin-top: 0.15rem; }
 .org-sub { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.2rem; }
 .org-folder { font-size: 0.75rem; color: var(--sub); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
@@ -176,6 +200,13 @@ svg { width: 18px; height: 18px; flex: none; }
 .org-pl-head { display: flex; align-items: center; gap: 0.4rem; }
 .org-pl-title { flex: 1; min-width: 0; font-size: 0.95rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .org-pl-rating .org-star svg { width: 20px; height: 20px; }
+.org-pl-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; flex: none; }
+.org-pl-tagpills { display: contents; }
+.org-pl-tagin {
+  flex: 1 1 8rem; min-width: 7rem; max-width: 14rem; height: 24px; padding: 0 0.5rem; border-radius: 12px;
+  border: 1px dashed var(--line); background: none; color: var(--text); font: inherit; font-size: 0.78rem; outline: none;
+}
+.org-pl-tagin:focus { border-style: solid; border-color: var(--accent); }
 .org-pl-video { width: 100%; max-height: 70vh; background: #000; border-radius: 6px; }
 .org-pl-box.inline {
   width: 100%; max-height: none; overflow: visible; padding: 0.5rem;
