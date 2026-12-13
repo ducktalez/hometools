@@ -113,7 +113,7 @@ installClipPreview({
   selector: "[data-org-preview]",
   keyOf: (el) => el.dataset.orgPreview || "",
   scrub: true,
-  keysEnabled: () => !player.isOpen() && !document.querySelector("dialog[open]"),
+  keysEnabled: () => (!player.isOpen() || player.mode() === "pip") && !document.querySelector("dialog[open]"),
   load: (key): Promise<ClipMeta | null> =>
     fetch(cfg.api + "/items/" + key + "/preview")
       .then((r) => (r.ok ? r.json() : null))
@@ -153,7 +153,7 @@ async function loadItems(): Promise<void> {
   try {
     const next = await api.items(toItemQuery(state));
     if (token !== loadToken) return;
-    player.close(); // inline player lives in a grid card
+    if (player.mode() === "inline") player.close(); // inline player lives in a grid card
     setItems(next);
     grid.setItems(next);
     syncClipPins();

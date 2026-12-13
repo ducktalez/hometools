@@ -3,7 +3,7 @@ import { cardHtml, esc, fmtTime, folderOptions, markerPct, neighbour, parseFolde
 import { defaultFilters, parseFilters, serializeFilters, toItemQuery } from "../src/organizer/filters";
 import { itemsUrl, thumbUrl, type OrgItem } from "../src/organizer/api";
 import { rootsListHtml } from "../src/organizer/roots";
-import { playerHtml } from "../src/organizer/player";
+import { defaultMode, modeButton, nextMode, pipApi, playerHtml } from "../src/organizer/player";
 
 const icons = { star: "<s1/>", starEmpty: "<s0/>", image: "<img-ic/>", folder: "<f/>", trash: "<t/>" } as Record<string, string>;
 
@@ -123,6 +123,17 @@ describe("roots + player html", () => {
   it("playerHtml starts hidden with action buttons", () => {
     const html = playerHtml({ ...icons, prev: "", next: "", close: "", bookmark: "" });
     expect(html).toContain('class="org-player" hidden');
-    for (const cls of ["org-pl-moment", "org-pl-best", "org-pl-thumb", "org-pl-mode", "org-pl-close"]) expect(html).toContain(cls);
+    for (const cls of ["org-pl-moment", "org-pl-best", "org-pl-thumb", "org-pl-pip", "org-pl-mode", "org-pl-close"]) expect(html).toContain(cls);
+  });
+
+  it("player modes: pip default when supported, F toggles inline/overlay, pip -> inline", () => {
+    expect(defaultMode(true)).toBe("pip");
+    expect(defaultMode(false)).toBe("inline");
+    expect(nextMode("inline")).toBe("overlay");
+    expect(nextMode("overlay")).toBe("inline");
+    expect(nextMode("pip")).toBe("inline");
+    expect(modeButton("inline").icon).toBe("fullscreen");
+    expect(modeButton("pip")).toEqual({ icon: "shrink", label: "In Seite anzeigen (F)" });
+    expect(pipApi({} as Window)).toBeNull();
   });
 });

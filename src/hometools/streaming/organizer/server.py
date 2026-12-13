@@ -28,6 +28,7 @@ from hometools.streaming.core.server_utils import (
     SVG_MUTED,
     SVG_NEXT,
     SVG_PAUSE,
+    SVG_PIP,
     SVG_PLAY,
     SVG_PLUS,
     SVG_PREV,
@@ -82,6 +83,7 @@ ICONS = {
     "muted": SVG_MUTED,
     "fullscreen": SVG_FULLSCREEN,
     "shrink": SVG_SHRINK,
+    "pip": SVG_PIP,
 }
 
 

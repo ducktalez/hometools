@@ -1,13 +1,39 @@
 /**
  * Organizer player: video + moment timeline, rating, key moments
  * (M = moment, B = best scene, T = thumbnail frame), prev/next, Esc closes.
- * Default inline: box moved into expanded 2x2 grid card (deps.inlineHost).
- * F / mode button toggles overlay. Document keydown only while open (rule 14).
+ * Modes: "pip" (default if Document Picture-in-Picture available: box moved
+ * into PiP window, grid stays usable), "inline" (fallback: box in expanded 2x2
+ * card via deps.inlineHost), "overlay" (F). Keydown bound to the document
+ * that shows the box, only while open (rule 14).
  */
 import { api, streamUrl, type Moment, type OrgItem } from "./api";
 import { esc, fmtTime, markerPct, neighbour, starsHtml, type Icons } from "./format";
 
-export type PlayerMode = "inline" | "overlay";
+export type PlayerMode = "pip" | "inline" | "overlay";
+
+interface DocPip {
+  requestWindow(opts: { width: number; height: number }): Promise<Window>;
+}
+
+export const PIP_SIZE = { width: 720, height: 560 };
+
+export function pipApi(w: Window = window): DocPip | null {
+  return (w as unknown as { documentPictureInPicture?: DocPip }).documentPictureInPicture || null;
+}
+
+export function defaultMode(hasPip: boolean): PlayerMode {
+  return hasPip ? "pip" : "inline";
+}
+
+/** F / mode button target: inline <-> overlay, pip -> inline. */
+export function nextMode(mode: PlayerMode): PlayerMode {
+  return mode === "inline" ? "overlay" : "inline";
+}
+
+export function modeButton(mode: PlayerMode): { icon: "fullscreen" | "shrink"; label: string } {
+  if (mode === "inline") return { icon: "fullscreen", label: "Großansicht (F)" };
+  return { icon: "shrink", label: mode === "pip" ? "In Seite anzeigen (F)" : "In Karte anzeigen (F)" };
+}
 
 export interface PlayerDeps {
   ids(): number[];
@@ -40,6 +66,7 @@ export function playerHtml(icons: Icons): string {
     btn("org-pl-next", icons.next, "Nächstes (N)") +
     '<div class="org-pl-title"></div>' +
     '<span class="org-pl-rating"></span>' +
+    btn("org-pl-pip", icons.pip, "Bild-im-Bild") +
     btn("org-pl-mode", icons.fullscreen, "Großansicht (F)") +
     btn("org-pl-close", icons.close, "Schließen (Esc)") +
     "</div>" +
@@ -56,12 +83,32 @@ export function playerHtml(icons: Icons): string {
   );
 }
 
+/** Copy page styles into PiP document (same-origin rules inline, others via link). */
+function copyStyles(target: Document): void {
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      const style = target.createElement("style");
+      style.textContent = Array.from(sheet.cssRules)
+        .map((r) => r.cssText)
+        .join("\n");
+      target.head.appendChild(style);
+    } catch {
+      if (!sheet.href) continue;
+      const link = target.createElement("link");
+      link.rel = "stylesheet";
+      link.href = sheet.href;
+      target.head.appendChild(link);
+    }
+  }
+}
+
 export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps): Player {
   host.insertAdjacentHTML("beforeend", playerHtml(icons));
   const root = host.querySelector<HTMLElement>(".org-player") as HTMLElement;
   const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel) as T;
   const box = q(".org-pl-box");
   const modeBtn = q<HTMLButtonElement>(".org-pl-mode");
+  const pipBtn = q<HTMLButtonElement>(".org-pl-pip");
   const video = q<HTMLVideoElement>(".org-pl-video");
   const titleEl = q(".org-pl-title");
   const ratingEl = q(".org-pl-rating");
@@ -75,6 +122,15 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   let isOpen = false;
   let mode: PlayerMode = "inline";
   let hostId: number | null = null;
+  let pipWin: Window | null = null;
+  let keyDoc: Document | null = null;
+
+  function bindKeys(doc: Document | null): void {
+    if (keyDoc === doc) return;
+    if (keyDoc) keyDoc.removeEventListener("keydown", onKey);
+    keyDoc = doc;
+    if (doc) doc.addEventListener("keydown", onKey);
+  }
 
   function release(): void {
     if (hostId === null) return;
@@ -82,8 +138,44 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     deps.inlineRelease();
   }
 
-  /** Put box where *mode* wants it for item *id*; falls back to overlay if card can't host. */
+  /** Open PiP window; requestWindow is called synchronously (needs user gesture). */
+  async function enterPip(): Promise<boolean> {
+    if (pipWin) return true;
+    const dpip = pipApi();
+    if (!dpip) return false;
+    try {
+      const w = await dpip.requestWindow(PIP_SIZE);
+      copyStyles(w.document);
+      w.document.title = "Organizer";
+      w.document.body.className = "org-body org-pip-body";
+      w.addEventListener("pagehide", onPipHide);
+      pipWin = w;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function leavePip(): void {
+    if (!pipWin) return;
+    const w = pipWin;
+    pipWin = null;
+    w.removeEventListener("pagehide", onPipHide);
+    root.appendChild(box);
+    w.close();
+  }
+
+  // PiP window closed by user (X or "back to tab") -> stop player.
+  function onPipHide(): void {
+    if (!pipWin) return;
+    pipWin = null;
+    root.appendChild(box);
+    close();
+  }
+
+  /** Put box where *mode* wants it for item *id*; inline falls back to overlay if card can't host. */
   function place(id: number): void {
+    if (mode !== "pip") leavePip();
     if (mode === "inline" && hostId !== id) {
       const host = deps.inlineHost(id);
       if (host) {
@@ -91,24 +183,34 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
         hostId = id;
       } else mode = "overlay";
     }
-    if (mode === "overlay") {
-      if (box.parentElement !== root) root.appendChild(box);
-      release();
-    }
+    if (mode !== "inline") release();
+    if (mode === "overlay" && box.parentElement !== root) root.appendChild(box);
+    if (mode === "pip" && pipWin && box.ownerDocument !== pipWin.document) pipWin.document.body.appendChild(box);
     root.hidden = mode !== "overlay";
     document.body.classList.toggle("org-modal-open", mode === "overlay");
     box.classList.toggle("inline", mode === "inline");
-    const label = mode === "inline" ? "Großansicht (F)" : "In Karte anzeigen (F)";
-    modeBtn.innerHTML = mode === "inline" ? icons.fullscreen : icons.shrink;
-    modeBtn.title = label;
-    modeBtn.setAttribute("aria-label", label);
+    box.classList.toggle("pip", mode === "pip");
+    bindKeys(mode === "pip" && pipWin ? pipWin.document : document);
+    const mb = modeButton(mode);
+    modeBtn.innerHTML = icons[mb.icon];
+    modeBtn.title = mb.label;
+    modeBtn.setAttribute("aria-label", mb.label);
+    pipBtn.hidden = mode === "pip" || !pipApi();
+  }
+
+  async function setMode(next: PlayerMode, id: number): Promise<void> {
+    if (next === "pip" && !(await enterPip())) next = "inline";
+    if (!isOpen) {
+      if (pipWin) leavePip();
+      return;
+    }
+    mode = next;
+    place(current ? current.id : id);
+    if (mode === "inline") box.scrollIntoView({ block: "nearest" });
   }
 
   function toggleMode(): void {
-    if (!current) return;
-    mode = mode === "inline" ? "overlay" : "inline";
-    place(current.id);
-    if (mode === "inline") box.scrollIntoView({ block: "nearest" });
+    if (current) void setMode(nextMode(mode), current.id);
   }
 
   const duration = () => (current && current.duration) || (isFinite(video.duration) ? video.duration : null);
@@ -246,6 +348,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     if (!b) return;
     if (b.classList.contains("org-pl-close")) return close();
     if (b.classList.contains("org-pl-mode")) return toggleMode();
+    if (b.classList.contains("org-pl-pip")) return void (current && setMode("pip", current.id));
     if (b.classList.contains("org-pl-prev")) return step(-1);
     if (b.classList.contains("org-pl-next")) return step(1);
     if (b.classList.contains("org-pl-moment")) return void addMoment(false);
@@ -308,21 +411,21 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   video.addEventListener("loadedmetadata", onMeta);
 
   function open(id: number): void {
-    if (!isOpen) {
-      isOpen = true;
-      mode = "inline";
-      document.addEventListener("keydown", onKey);
-    }
-    place(id);
+    const first = !isOpen;
+    isOpen = true;
+    if (first) mode = defaultMode(!!pipApi());
     load(id);
+    if (first && mode === "pip") void setMode("pip", id);
+    else place(id);
   }
 
   function close(): void {
     if (!isOpen) return;
     isOpen = false;
+    bindKeys(null);
+    leavePip();
     root.hidden = true;
     document.body.classList.remove("org-modal-open");
-    document.removeEventListener("keydown", onKey);
     video.pause();
     video.removeAttribute("src");
     video.load();

@@ -175,7 +175,9 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
   opens a bubble (clip freezes on segment-middle frame) → image button (hover hint "Als Thumbnail") sets
   `thumb_at` (`tickAction` option); `Space` pins whole clip; pins compare side by side (max 6,
   oldest evicted, offscreen paused, survive re-render via `syncClipPins`), `Esc` unpins all.
-  Player (`player.ts`) default inline: clicked card expands 2x2 (`grid.expand`, `grid-auto-flow: dense`
+  Player (`player.ts`) modes: default "pip" = Document Picture-in-Picture window (Chromium desktop,
+  secure context; styles copied, keydown on PiP document, closing window closes player, card clicks
+  load into open PiP); fallback "inline" = clicked card expands 2x2 (`grid.expand`, `grid-auto-flow: dense`
   reflow, FLIP animation), player box moved into card; `F`/button toggles overlay. Moment timeline
   + keys (`M` moment, `B` best, `T` thumbnail, `N`/`P`, Esc), roots dialog,
   filter state in URL.
