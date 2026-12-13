@@ -28,7 +28,7 @@ describe("indexingToastHtml", () => {
 });
 
 describe("table header / viewToggleView", () => {
-  it("header has 9 columns", () => expect(TRACK_TABLE_HEADER_HTML.match(/<span/g)).toHaveLength(9));
+  it("header has 10 columns (matches row cells)", () => expect(TRACK_TABLE_HEADER_HTML.match(/<span/g)).toHaveLength(10));
   it("toggle view", () => {
     expect(viewToggleView(true, false)).toMatchObject({ useListIcon: true, locked: false });
     expect(viewToggleView(false, true)).toMatchObject({ useListIcon: false, locked: true });

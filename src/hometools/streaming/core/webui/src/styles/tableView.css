@@ -2,10 +2,17 @@
    pin, kebab, reveal, edit), shared kebab-menu / path-modal overlays.
    Ported verbatim from server_utils/css/_table_view.py::render_table_view_css(). */
 .track-duration-cell, .track-genre-cell { display: none; }
-.track-table-header {
+/* Single source for column widths — header and rows must share it, and the
+   column count must match the row's visible children (num, thumb, title,
+   artist, duration, genre, bpm, rating, reveal, kebab = 10), otherwise the
+   trailing cells wrap into a 2nd row under the number. */
+.track-table-header, .track-list.table-mode .track-item {
+  --track-table-cols: 2.5rem 2.75rem 2fr 1.3fr 4rem 6rem 3.5rem 5.5rem 1.75rem 1.75rem;
   display: grid;
-  grid-template-columns: 2.5rem 2.75rem 2fr 1.3fr 4rem 6rem 3.5rem 5.5rem 4.5rem;
+  grid-template-columns: var(--track-table-cols);
   gap: 0.6rem; align-items: center;
+}
+.track-table-header {
   padding: 0.5rem max(1rem, var(--sar)) 0.5rem max(1rem, var(--sal));
   font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.04em;
   color: var(--sub); border-bottom: 1px solid #333;
@@ -13,9 +20,6 @@
 }
 .track-list.table-mode { }
 .track-list.table-mode .track-item {
-  display: grid;
-  grid-template-columns: 2.5rem 2.75rem 2fr 1.3fr 4rem 6rem 3.5rem 5.5rem 4.5rem;
-  gap: 0.6rem; align-items: center;
   padding-top: 0.4rem; padding-bottom: 0.4rem;
 }
 .track-list.table-mode .thumb-wrap.track-thumb-wrap { width: 32px; height: 32px; order: 1; }

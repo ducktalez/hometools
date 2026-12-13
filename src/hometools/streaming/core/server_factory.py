@@ -462,7 +462,7 @@ def register_index_routes(
 
     def items_ep(q: str | None = None, artist: str | None = None, sort: str = default_sort) -> dict[str, object]:
         t0 = time.monotonic()
-        log.info("GET %s — start (q=%r, artist=%r, sort=%r)", api_path, q, artist, sort)
+        log.debug("GET %s — start (q=%r, artist=%r, sort=%r)", api_path, q, artist, sort)
 
         def _unavailable(msg: str) -> dict[str, object]:
             log.warning("GET %s — library not accessible: %s", api_path, msg)
@@ -526,7 +526,7 @@ def register_index_routes(
                 quick_cache["items"] = quick_items
                 quick_cache["at"] = now
             filtered = query_fn(quick_items, q=q, artist=artist, sort_by=sort)
-            log.info(
+            log.debug(
                 "GET %s — quick scan %d items in %.2fs (refresh_started=%s, status=%s)",
                 api_path,
                 len(quick_items),
@@ -557,12 +557,15 @@ def register_index_routes(
             if building
             else ""
         )
-        log.info(
+        total_elapsed = time.monotonic() - t0
+        # Polled often by the UI; only log when notable.
+        log.log(
+            logging.INFO if (refresh_started or total_elapsed >= 1.0) else logging.DEBUG,
             "GET %s — %d/%d items in %.1fs (cache=%.2fs, query=%.2fs, refresh_started=%s, building=%s, q=%r, artist=%r, sort=%r)",
             api_path,
             len(filtered),
             len(items),
-            time.monotonic() - t0,
+            total_elapsed,
             cache_elapsed,
             query_elapsed,
             refresh_started,

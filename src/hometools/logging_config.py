@@ -2,6 +2,7 @@
 
 import logging
 import logging.handlers
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -96,3 +97,22 @@ def setup_logging(level=logging.INFO, log_file: str | None = "hometools.log", *,
     # logger to ERROR so the routine disconnect noise is suppressed while
     # real asyncio errors still surface.
     logging.getLogger("asyncio").setLevel(logging.ERROR)
+
+    # UI polls these endpoints constantly; successful hits are pure noise.
+    logging.getLogger("uvicorn.access").addFilter(_PolledAccessFilter())
+
+
+_POLLED_PATH_RE = re.compile(r"^/(health|api/[a-z]+/(items|tracks|now|status))(\?.*)?$")
+
+
+class _PolledAccessFilter(logging.Filter):
+    """Drop uvicorn access lines for successful polled API requests."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) >= 5:
+            try:
+                return not (int(args[4]) == 200 and _POLLED_PATH_RE.match(str(args[2])))
+            except (TypeError, ValueError):
+                return True
+        return True

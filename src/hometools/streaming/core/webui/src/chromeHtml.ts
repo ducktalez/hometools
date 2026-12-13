@@ -25,7 +25,7 @@ export function indexingToastHtml(msg: string | null | undefined, prog: unknown,
 export const TRACK_TABLE_HEADER_HTML =
   "<span></span><span></span>" +
   "<span>Titel</span><span>Interpret</span>" +
-  "<span>Dauer</span><span>Genre</span><span>BPM</span><span>\u2605</span><span></span>";
+  "<span>Dauer</span><span>Genre</span><span>BPM</span><span>\u2605</span><span></span><span></span>";
 
 export interface ViewToggleView {
   useListIcon: boolean;
