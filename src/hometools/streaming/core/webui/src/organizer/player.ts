@@ -1,21 +1,29 @@
 /**
- * Organizer player overlay: video + moment timeline, rating, key moments
+ * Organizer player: video + moment timeline, rating, key moments
  * (M = moment, B = best scene, T = thumbnail frame), prev/next, Esc closes.
- * Document keydown listener only while open (rule 14).
+ * Default inline: box moved into expanded 2x2 grid card (deps.inlineHost).
+ * F / mode button toggles overlay. Document keydown only while open (rule 14).
  */
 import { api, streamUrl, type Moment, type OrgItem } from "./api";
 import { esc, fmtTime, markerPct, neighbour, starsHtml, type Icons } from "./format";
+
+export type PlayerMode = "inline" | "overlay";
 
 export interface PlayerDeps {
   ids(): number[];
   item(id: number): OrgItem | undefined;
   onItemChanged(item: OrgItem): void;
+  /** Expand card *id* (collapsing any other) and return it as host; null = not possible. */
+  inlineHost(id: number): HTMLElement | null;
+  /** Collapse expanded card. */
+  inlineRelease(): void;
 }
 
 export interface Player {
   open(id: number): void;
   close(): void;
   isOpen(): boolean;
+  mode(): PlayerMode;
   destroy(): void;
 }
 
@@ -32,6 +40,7 @@ export function playerHtml(icons: Icons): string {
     btn("org-pl-next", icons.next, "Nächstes (N)") +
     '<div class="org-pl-title"></div>' +
     '<span class="org-pl-rating"></span>' +
+    btn("org-pl-mode", icons.fullscreen, "Großansicht (F)") +
     btn("org-pl-close", icons.close, "Schließen (Esc)") +
     "</div>" +
     '<video class="org-pl-video" controls playsinline preload="metadata"></video>' +
@@ -51,6 +60,8 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   host.insertAdjacentHTML("beforeend", playerHtml(icons));
   const root = host.querySelector<HTMLElement>(".org-player") as HTMLElement;
   const q = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel) as T;
+  const box = q(".org-pl-box");
+  const modeBtn = q<HTMLButtonElement>(".org-pl-mode");
   const video = q<HTMLVideoElement>(".org-pl-video");
   const titleEl = q(".org-pl-title");
   const ratingEl = q(".org-pl-rating");
@@ -61,6 +72,44 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   const hintEl = q(".org-pl-hint");
   let current: OrgItem | null = null;
   let hintTimer: ReturnType<typeof setTimeout> | null = null;
+  let isOpen = false;
+  let mode: PlayerMode = "inline";
+  let hostId: number | null = null;
+
+  function release(): void {
+    if (hostId === null) return;
+    hostId = null;
+    deps.inlineRelease();
+  }
+
+  /** Put box where *mode* wants it for item *id*; falls back to overlay if card can't host. */
+  function place(id: number): void {
+    if (mode === "inline" && hostId !== id) {
+      const host = deps.inlineHost(id);
+      if (host) {
+        host.appendChild(box);
+        hostId = id;
+      } else mode = "overlay";
+    }
+    if (mode === "overlay") {
+      if (box.parentElement !== root) root.appendChild(box);
+      release();
+    }
+    root.hidden = mode !== "overlay";
+    document.body.classList.toggle("org-modal-open", mode === "overlay");
+    box.classList.toggle("inline", mode === "inline");
+    const label = mode === "inline" ? "Großansicht (F)" : "In Karte anzeigen (F)";
+    modeBtn.innerHTML = mode === "inline" ? icons.fullscreen : icons.shrink;
+    modeBtn.title = label;
+    modeBtn.setAttribute("aria-label", label);
+  }
+
+  function toggleMode(): void {
+    if (!current) return;
+    mode = mode === "inline" ? "overlay" : "inline";
+    place(current.id);
+    if (mode === "inline") box.scrollIntoView({ block: "nearest" });
+  }
 
   const duration = () => (current && current.duration) || (isFinite(video.duration) ? video.duration : null);
 
@@ -181,15 +230,22 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   function step(delta: number): void {
     if (!current) return;
     const next = neighbour(deps.ids(), current.id, delta);
-    if (next >= 0 && next !== current.id) load(next);
+    if (next >= 0 && next !== current.id) {
+      place(next);
+      load(next);
+    }
+  }
+
+  function onBackdrop(e: Event): void {
+    if (e.target === root) close();
   }
 
   function onClick(e: Event): void {
     const t = e.target as HTMLElement;
-    if (t === root) return close();
     const b = t.closest<HTMLElement>("button, .org-pl-timeline");
     if (!b) return;
     if (b.classList.contains("org-pl-close")) return close();
+    if (b.classList.contains("org-pl-mode")) return toggleMode();
     if (b.classList.contains("org-pl-prev")) return step(-1);
     if (b.classList.contains("org-pl-next")) return step(1);
     if (b.classList.contains("org-pl-moment")) return void addMoment(false);
@@ -225,6 +281,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     else if (k === "m") void addMoment(false);
     else if (k === "b") void addMoment(true);
     else if (k === "t") void setThumb();
+    else if (k === "f") toggleMode();
     else if (k === "n") step(1);
     else if (k === "p") step(-1);
     else if (target !== video && (k === " " || k === "k")) {
@@ -245,38 +302,45 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     if (current && !current.duration) renderMoments();
   }
 
-  root.addEventListener("click", onClick);
+  root.addEventListener("click", onBackdrop);
+  box.addEventListener("click", onClick);
   video.addEventListener("timeupdate", onTime);
   video.addEventListener("loadedmetadata", onMeta);
 
   function open(id: number): void {
-    if (root.hidden) {
-      root.hidden = false;
-      document.body.classList.add("org-modal-open");
+    if (!isOpen) {
+      isOpen = true;
+      mode = "inline";
       document.addEventListener("keydown", onKey);
     }
+    place(id);
     load(id);
   }
 
   function close(): void {
-    if (root.hidden) return;
+    if (!isOpen) return;
+    isOpen = false;
     root.hidden = true;
     document.body.classList.remove("org-modal-open");
     document.removeEventListener("keydown", onKey);
     video.pause();
     video.removeAttribute("src");
     video.load();
+    root.appendChild(box);
+    release();
     current = null;
   }
 
   return {
     open,
     close,
-    isOpen: () => !root.hidden,
+    isOpen: () => isOpen,
+    mode: () => mode,
     destroy() {
       close();
       if (hintTimer) clearTimeout(hintTimer);
-      root.removeEventListener("click", onClick);
+      root.removeEventListener("click", onBackdrop);
+      box.removeEventListener("click", onClick);
       video.removeEventListener("timeupdate", onTime);
       video.removeEventListener("loadedmetadata", onMeta);
       root.remove();

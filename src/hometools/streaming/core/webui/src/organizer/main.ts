@@ -100,6 +100,8 @@ const player = createPlayer(document.body, icons, {
     replaceItem(item);
     grid.patchItems([item]);
   },
+  inlineHost: (id) => grid.expand(id),
+  inlineRelease: () => grid.collapse(),
 });
 
 const roots = createRootsDialog(document.body, icons, () => {
@@ -150,6 +152,7 @@ async function loadItems(): Promise<void> {
   try {
     const next = await api.items(toItemQuery(state));
     if (token !== loadToken) return;
+    player.close(); // inline player lives in a grid card
     setItems(next);
     grid.setItems(next);
     syncClipPins();

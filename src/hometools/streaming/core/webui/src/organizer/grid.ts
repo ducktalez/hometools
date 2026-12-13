@@ -18,8 +18,13 @@ export interface GridHandlers {
 export interface Grid {
   setItems(items: OrgItem[]): void;
   patchItems(items: OrgItem[]): void;
+  /** Expand card *id* to 2x2 (collapsing others); returns card or null. */
+  expand(id: number): HTMLElement | null;
+  collapse(): void;
   destroy(): void;
 }
+
+const FLIP_MS = 240;
 
 function fingerprint(it: OrgItem): string {
   return it.thumb_rev + "|" + it.preview_rev + "|" + it.rating + "|" + it.duration + "|" + it.moments.map((m) => m.t + (m.is_best ? "*" : "")).join(",");
@@ -89,7 +94,8 @@ export function createGrid(container: HTMLElement, icons: Icons, handlers: GridH
   function onClick(e: Event): void {
     const t = e.target as HTMLElement;
     const card = t.closest<HTMLElement>(".org-card");
-    if (!card || t.closest(".clip-segs, .clip-bubble")) return; // segment selection/bubble handled by clipPreview
+    if (!card || t.closest(".clip-segs, .clip-bubble, .org-pl-box")) return; // handled by clipPreview / inline player
+    if (card.classList.contains("expanded")) return;
     const id = Number(card.dataset.id);
     const star = t.closest<HTMLElement>(".org-star");
     if (star) {
@@ -117,7 +123,45 @@ export function createGrid(container: HTMLElement, icons: Icons, handlers: GridH
   list.addEventListener("mouseover", onOver);
   list.addEventListener("mouseout", onOut);
 
-  return {
+  const cardEl = (id: number) => list.querySelector<HTMLElement>('.org-card[data-id="' + id + '"]');
+
+  /** Run *change*, animating near-viewport cards from old to new position (FLIP). */
+  function flip(change: () => void): void {
+    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const before = new Map<HTMLElement, DOMRect>();
+    if (!reduce)
+      visible.forEach((id) => {
+        const el = cardEl(id);
+        if (el) before.set(el, el.getBoundingClientRect());
+      });
+    change();
+    before.forEach((r, el) => {
+      if (el.classList.contains("expanded") || typeof el.animate !== "function") return;
+      const n = el.getBoundingClientRect();
+      const dx = r.left - n.left;
+      const dy = r.top - n.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      el.animate([{ transform: "translate(" + dx + "px," + dy + "px)" }, { transform: "none" }], {
+        duration: FLIP_MS,
+        easing: "cubic-bezier(0.2, 0.7, 0.3, 1)",
+      });
+    });
+  }
+
+  function collapseNow(): number | null {
+    const el = list.querySelector<HTMLElement>(".org-card.expanded");
+    if (!el) return null;
+    el.classList.remove("expanded");
+    return Number(el.dataset.id);
+  }
+
+  // Expanded card skipped in patchItems; catch up once collapsed.
+  function patchLater(id: number | null): void {
+    const it = id === null ? undefined : byId.get(id);
+    if (it) self.patchItems([it]);
+  }
+
+  const self: Grid = {
     setItems(next: OrgItem[]) {
       items = next;
       byId.clear();
@@ -140,6 +184,7 @@ export function createGrid(container: HTMLElement, icons: Icons, handlers: GridH
         if (prev === undefined || prev === fp) continue;
         const old = list.querySelector<HTMLElement>('.org-card[data-id="' + it.id + '"]');
         if (!old) continue;
+        if (old.classList.contains("expanded")) continue; // hosts inline player
         if (old.querySelector(".hover-preview")) continue; // don't kill a running preview; next poll retries
         cardObserver.unobserve(old);
         old.insertAdjacentHTML("afterend", cardHtml(it, icons));
@@ -148,6 +193,25 @@ export function createGrid(container: HTMLElement, icons: Icons, handlers: GridH
         cardObserver.observe(fresh);
         shown.set(it.id, fp);
       }
+    },
+    expand(id: number) {
+      if (!byId.has(id)) return null;
+      while (!cardEl(id) && rendered < items.length) appendChunk();
+      const el = cardEl(id);
+      if (!el) return null;
+      let prev: number | null = null;
+      flip(() => {
+        prev = collapseNow();
+        el.classList.add("expanded");
+      });
+      if (prev !== id) patchLater(prev);
+      el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      return el;
+    },
+    collapse() {
+      let prev: number | null = null;
+      flip(() => (prev = collapseNow()));
+      patchLater(prev);
     },
     destroy() {
       dead = true;
@@ -161,4 +225,5 @@ export function createGrid(container: HTMLElement, icons: Icons, handlers: GridH
       sentinel.remove();
     },
   };
+  return self;
 }

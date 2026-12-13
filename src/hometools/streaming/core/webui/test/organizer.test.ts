@@ -123,6 +123,6 @@ describe("roots + player html", () => {
   it("playerHtml starts hidden with action buttons", () => {
     const html = playerHtml({ ...icons, prev: "", next: "", close: "", bookmark: "" });
     expect(html).toContain('class="org-player" hidden');
-    for (const cls of ["org-pl-moment", "org-pl-best", "org-pl-thumb", "org-pl-close"]) expect(html).toContain(cls);
+    for (const cls of ["org-pl-moment", "org-pl-best", "org-pl-thumb", "org-pl-mode", "org-pl-close"]) expect(html).toContain(cls);
   });
 });
