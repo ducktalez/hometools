@@ -28,6 +28,20 @@ Audio auf Port 8010, Video auf Port 8011. Details und Synology-Anleitung in
 
 
 
+- Media-organizer: Kann für einen Ordner eine nützliche Übersicht über die Medien erzeugen. (wie bei Youtube)
+  - Videos haben thumbnail-player-vorschau (wie bei xhamster)
+  - thumbnails können ausgewählt werden
+  - key-momente (beste Szene) können grau-ish markiert werden
+  - Aus Video/mp3s können direkt clips rausgecuttet werden.
+  - videos können getaggt werden
+  - tags können nicht nur "hart" gefiltert werden, sondern auch soft. (zB. bei Filmen: 2x Action, 1x zeichentrick -> rangliste/embedding wird angezeigt)
+  - alle meta-infos werden in einem Schattenverzeichnis gespeichert (nicht in einem versteckten Ordner) (genau wie die metadaten bei dem den media-servern)
+  - Bei Fotos zB: aus Ordnernamen (2026_01 Fuerte)
+  - Bei Fotos sollte es "Gruppierung" geben - zB., wenn man mehrere Gruppenfotos hat, aber zur Übersichtlichkeit nur das beste sehen will, ohne die anderen löschen zu müssen.
+  - Zu Fotos sollte man Geschichten verknüpfen können (.md-files B.)
+  - Bei Fotos sollte es die Möglichkeit eines Zeitstrahles geben - so könnte man über ein Jahr hinwegfahren und die besten AUfnahmen nehmen immer proportional Zeit ein.
+   In vielen Bereichen sammelt man oft Daten, die so umfangreich sind, dass man den Überblick verliert.
+  Die Idee kam mir sowohl bei der Organisation von Fotos, als auch bei Video-organisation. Ich habe diese beiden Ideen hier etwas vermischt, aber semantisch gehören sie zusammen - man gibt einen (oder mehrere) Ordner an, über die man einen besseren, zielgerichteten Überblick haben will, indem man die Inhalte leichter überblicken kann. All dies geht nicht im klassischen Explorer. Webseiten (Youtube, xhamster, ..) präsentieren ihre eigenen Inhalte oft auf diese Art - diese Möglichkeit will ich auch für meine "eigenen" inhalte haben.
 
 
 - DJ-Mix Warteschlange (DJ-Alternative zur normalen Warteschlange)
@@ -41,8 +55,8 @@ Audio auf Port 8010, Video auf Port 8011. Details und Synology-Anleitung in
     - Sind die Übergänge schlecht möglich, zum Beispiel wegen BPM, soll der Übergang in Signalfarbe eingefärbt werden (Je intensiver, desto schlimmer)
   - Vermutlich ist eine schönere Track-Analyse hilfreich. 
 
-- Dashboard. Ich will eine Startseite, die einem einen Überblick über die wichtigsten Funktionen gibt. Im Dashboard kann auch auf die Server zugegriffen werden - evtl laufen diese dann am selben Port. Zu den jeweiligen Servern sollten hier auch Aufgaben angeigt werden. Diese wären zB.
-  - Konvertierungen vorschlagen (zB. Konvertierung zu .mp4 bei nicht streambaren files, die sonst gemuxed werden müssen). Würde per Klick direkt erledigt werden.
+- Dashboard. Ich will eine Startseite, die einem einen Überblick über die wichtigsten Funktionen gibt. Im Dashboard kann auch auf die Server zugegriffen werden - evtl laufen diese dann am selben Port. Zu den jeweiligen Servern sollten hier auch Aufgaben angezeigt werden. Diese wären zB.
+  - Konvertierungen vorschlagen (zB. Konvertierung zu .mp4 bei nicht streambaren files, die sonst gemuxed werden müssen). Würde per Klick direkt erledigt werden (altes file löschen).
   - fehlenden Folgen einer Serie
   - Liste mit Duplikaten bei Liedern (Hier könnte ein Link zur Playliste mit Duplikaten führen)
   - Warnungen: Der Nutzer soll bei Titeln/Videos bei den Optionen "Warnung/flaggen" haben. Der Song wird dann im Dashboard angezeigt.
@@ -52,9 +66,6 @@ Audio auf Port 8010, Video auf Port 8011. Details und Synology-Anleitung in
   - Klickt man in einer Liste auf "reload", während der Indizierungsprozess am Laufen ist, so soll dieser Ordner in der quene sofort abgearbeitet werden
   - Der Reload-Button bei Listen soll nur die angezeigten Lieder neu laden. 
 
-- Die videostreaming-umrandung in lila hat noch den Fehler, dass der unterste Listeneintrag keine Bottom-Umrandung hat. Dieses Problem wurde bereits für Audio behoben, die Lösung ist allerdings falsch. 
-  1. Es wurde eine nicht-bündige Linie zusätzlich hinzugefügt. das ist unsauber.
-  2. Das soll nicht nur behoben werden, ich würde auch gerne wissen, warum diese Funktion nicht für beide Server (Audio+Video) einheitlich implementiert wurde. Genau dafür wären eigentlich Instructions da.
 - Klangart/Tonart Mit Python herausfinden 
 - Allen Ordnern im Audio-Tool soll beim Start entsprechend des Regenbogens eine Farbe zugeordnet werden. Diese hat lediglich eine Bedeutung bei der Umrandung des Covers und bei den Buttons zum Verschieben der Tracks. 
 - "Tools"-funktionen immer am rechten Song-rand. 
@@ -71,7 +82,7 @@ Audio auf Port 8010, Video auf Port 8011. Details und Synology-Anleitung in
     - Auf der mobilen Version würde das bedeuten, dass nun Tasks an den Server geschickt werden. In der Desktop-Version können sie direkt geändert werden. 
     Anzeige/User Interface wäre eine einzelne Pille ("Oberfläche"), die man nicht aktivieren oder deaktivieren kann. Es sind einfach die Anstellungen. Die Edit-Tools soll man weiterhin aktivieren oder deaktivieren können. 
 - Entwicklung+Planung: Dynamische Audio-Wiedergabelisten
-  - Mit Shift+click sollen mehrere Wiedergabelisten ausgewählt werden können. Diese kann man dann zu einer intelligenten/Embedded-playlist zusammenführen.
+  - Mit Shift+click sollen mehrere Wiedergabelisten ausgewählt werden können. Diese kann man dann zu einer intelligenten/Embedded-playlist zusammenführen. Diese Playlist wäre eine art Session-playlist.
   - Die ertellte Playlist erscheint zusammen mit den anderen.
   - Zusätzlich erscheint diese neue Playlist als kleiner Hint in den Playlisten, aus denen sie besteht. 
   Beispiel: Die Songs mit +4 Sternen aus 'HipHip -2000s'/'Pop -2000s' werden mit Schlagern kombiniert. Dann erscheint ein "used in"-Hinweis.
@@ -92,6 +103,10 @@ Audio auf Port 8010, Video auf Port 8011. Details und Synology-Anleitung in
 - Ich überlege, die auf verschiedenen Ports laufenden Hauptfunktionen nicht mehr zu unterscheiden. Ist das eine kluge Idee?
 - Die "letzte Wiedergabe fortsetzen" soll nur bei der zuletzt gesehenen Folge (bei Hörbüchern immer) angewandt werden. Momentan starten willkürliche Folgen oft mittendrin, weil sie vor Ewigkeiten mal gesehen wurden.
 
+- Idee: Fundamental-erweiterung:
+  - My-history - die Fotos, Stammbaum, etc, werden erfasst. Dabei kann man zu einzelnen Urlauben, etc, Geschichten niederschreiben.
+  - Fappify: Alle Bilder, die andere niemals sehen sollten, die aber deine sexualle Vorliebe abbilden.
+
 - Idee: Anzeige eines Art "Embeddings" für Lieder
   - Lieder werden in einem 2D-Plot angezeigt, der die Ähnlichkeit der Lieder zueinander darstellt (Lieder als Kreisen mit Coverbild, Titel/Künstler)
   - Wichtig für das Embedding könnte zB. die BPM, das Genre, der Interpret, die Tonart, die Länge, Erscheinungsjahr, Hinzugefügt-am-Zeitpunkt, die Lautstärke, die Stimmung (zB. fröhlich, traurig, aggressiv) sein. Auch die Popularität (zB. Bewertung) könnte ein Faktor sein. Ebenfalls wären tags möglich.
@@ -101,6 +116,7 @@ Audio auf Port 8010, Video auf Port 8011. Details und Synology-Anleitung in
   - Es würde sich vermutlich um kein echtes Embedding handeln, sondern eher um eine Art "Feature-Space", der die Lieder in einem 2D-Raum anordnet. Die Ähnlichkeit könnte zB. über eine gewichtete Summe der Features berechnet werden. Zwei Embedding-faktoren wären 2d-mäßig anzeigbar, die Sterne könnten durch Farbe oder Größe dargestellt werden. Die anderen Faktoren könnten per Filter ein- und ausgeblendet werden.
   - Dieses Feature-space-embedding sollte titel - sowie Listenspezifische Features abbilden.  Für WIedergabelisten sollte man in einer Tabelle diese Features jeweils bewerten können. (zB. happy (rank 0-5), energy (0-5), party (0-5), sing (0-5))
   - Manche Playlists, zum Beispiel Hip Hop und Punk Rock, können beide das selbe Tempo haben, würden aber dennoch nicht zueinander passen. Hier könnte man entweder eine Distanz zueinander definieren oder auch schauen, ob die Embedding-Schritte zwischen den Playlisten ausreichen, um einen Weg vom einen zum anderen zu erstellen. 
+  
 - Layout/UX Instructions: funktionale Farben
   - Das folgende soll umgesetzt werden, insbesondere sollen aber auch die .github-Instructions dafür angepasst werden. Meine Anweisungen sind Vorschläge, vermutlich kennst du weitere/bessere UI-Sachen.
   - In der Gesamterfahrung sollen Farben nicht allzu dominant und auf Funktionalität ausgelegt sein (ähnlich wie bei einem Pioneer-DJ-Pult. Fokus auf Audio-server, da hier mehr gearbeitet wird als bei Video). Das heißt zB.::
@@ -171,6 +187,12 @@ hometools serve-video             # nur Video   → http://127.0.0.1:8011
 hometools serve-channel           # nur Channel → http://127.0.0.1:8012
 hometools serve-all               # alle drei gleichzeitig
 ```
+
+> **Channel/TV:** Live-Sender aus Video- + Audio-Bibliothek (ffmpeg nötig).
+> Programm: `channel.example.yaml` → `channel.yaml` kopieren und anpassen
+> (ohne Datei: ganze Bibliothek gemischt). Browser: `http://HOST:8012/`,
+> VLC/Smart-TV: `http://HOST:8012/live.m3u8`. Extra-Optionen:
+> `--audio-dir`, `--config`.
 
 Jeder `serve-*`-Befehl akzeptiert Overrides, die Vorrang vor der `.env` haben:
 
