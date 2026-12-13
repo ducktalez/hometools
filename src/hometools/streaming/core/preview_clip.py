@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 PREVIEW_SUFFIX = ".preview.mp4"
 PREVIEW_META_SUFFIX = ".preview.json"
 
-PREVIEW_W = 320
+PREVIEW_W = 480
 PREVIEW_SEGMENTS = 10
 PREVIEW_SEG_LEN = 1.6  # multiple of 1/PREVIEW_FPS: exact segment boundaries
 PREVIEW_FPS = 25

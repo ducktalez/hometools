@@ -73,6 +73,10 @@ MIGRATIONS: list[str] = [
     ALTER TABLE items ADD COLUMN preview_rev INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE items ADD COLUMN preview_fail INTEGER NOT NULL DEFAULT 0;
     """,
+    # v3: preview width 320 -> 480 px: regenerate all clips.
+    """
+    UPDATE items SET preview_rev = 0, preview_fail = 0;
+    """,
 ]
 
 SORTS = ("date", "rating", "duration", "name", "random")

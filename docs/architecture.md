@@ -159,7 +159,7 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
   missing thumb/preview request → 404 + prioritized.
 - **Hover preview clip:** `core/preview_clip.py` = one ffmpeg call, N inputs
   (`-noaccurate_seek -ss/-t`), 10 × 1.6 s segments over 5–95 % of the file,
-  320 px, muted H.264, keyframe per segment; meta `{seg_len, starts, count}`.
+  480 px, muted H.264, keyframe per segment; meta `{seg_len, starts, count}`.
 - **Endpoints:** `/`, `/sw.js` (kill switch), `/health`,
   `/api/organizer/{items,items/{id},items/{id}/rating|thumbnail|preview|moments,
   moments/{mid},roots,folders,scan,status,prioritize}`,

@@ -276,14 +276,14 @@ def test_plan_segments():
 def test_box_size_and_argv(tmp_path):
     from hometools.streaming.core.preview_clip import box_size, build_preview_argv
 
-    assert box_size(1920, 1080) == (320, 180)
-    assert box_size(360, 640) == (320, 568)
-    assert box_size(None, None) == (320, 180)
-    assert box_size(10, 1000) == (320, 640)  # capped
-    argv = build_preview_argv(tmp_path / "s.mkv", tmp_path / "d.mp4", [1.0, 5.0], 1.6, (320, 180))
+    assert box_size(1920, 1080) == (480, 270)
+    assert box_size(360, 640) == (480, 854)
+    assert box_size(None, None) == (480, 270)
+    assert box_size(10, 1000) == (480, 960)  # capped
+    argv = build_preview_argv(tmp_path / "s.mkv", tmp_path / "d.mp4", [1.0, 5.0], 1.6, (480, 270))
     assert argv.count("-i") == 2 and argv.count("-ss") == 2 and "-noaccurate_seek" in argv
     fc = argv[argv.index("-filter_complex") + 1]
-    assert "concat=n=2:v=1:a=0" in fc and "scale=320:180" in fc
+    assert "concat=n=2:v=1:a=0" in fc and "scale=480:270" in fc
     assert "-an" in argv and argv[-1] == str(tmp_path / "d.mp4")
 
 

@@ -40,7 +40,7 @@ svg { width: 18px; height: 18px; flex: none; }
 .org-main { padding: 0.75rem 1rem 3rem; }
 .org-count { font-size: 0.8rem; color: var(--sub); margin-bottom: 0.6rem; }
 .org-empty { color: var(--sub); padding: 2rem 0; text-align: center; }
-.org-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem 0.9rem; }
+.org-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1.1rem 1rem; }
 .org-sentinel { height: 1px; }
 .org-card { cursor: pointer; min-width: 0; }
 .org-thumb {
