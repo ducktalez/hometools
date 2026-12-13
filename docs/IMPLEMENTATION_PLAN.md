@@ -66,6 +66,20 @@ in `git log`.
 
 ## Design Discussions
 
+### Große Video-Derivate außerhalb des Shadow-Cache
+
+Shadow-Cache = kleine, wegwerfbare Artefakte. Vollkopien (faststart/remux)
+dort = Zweckentfremdung + Speicherrisiko (Organizer: ~5 GB in einer Session,
+jetzt abgeschaltet via `cache=False`).
+
+Offen:
+1. Video-Server nutzt noch Faststart-/Remux-Cache (`video_serve.py`). Grund
+   vermutlich iOS Safari. Prüfen, ob direkter Range-Stream reicht — v.a. wenn
+   Server später auf NAS läuft (dann kein Netzwerk-Kopieren mehr).
+2. Proxy-Versionen niedriger Qualität (YouTube-Stil, z.B. 480p) nur bei
+   knapper Bandbreite (unterwegs/mobil). Falls ja: eigenes Verzeichnis +
+   eigene Env-Var + Größenlimit, opt-in, nie in `.hometools-cache`.
+
 ### UI-Template-Vereinheitlichung: Header, List-Toolbar, List-Item
 
 **Status:** Phase 1 (Header) fertig — Location-Modell: `viewLocation.ts::buildLocation(rootLabel, path, title?)`

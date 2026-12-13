@@ -40,6 +40,33 @@ def preview_path(media_dir: Path, item: dict[str, Any]) -> Path:
     return get_preview_path(media_dir, item["rel_path"], media_type=str(item["root_id"]))
 
 
+# Partials (crash/kill) + legacy full-video copies (organizer streams originals directly).
+_STALE_PATTERNS = ("*.tmp", "*.tmp.mp4", "*.faststart.mp4", "*.remux.mp4")
+
+
+def cleanup_media_dir(media_dir: Path) -> int:
+    """Delete stale partials and full-video copies below *media_dir*. Never raises."""
+    removed = 0
+    freed = 0
+    try:
+        if not media_dir.is_dir():
+            return 0
+        for pattern in _STALE_PATTERNS:
+            for f in media_dir.rglob(pattern):
+                try:
+                    size = f.stat().st_size
+                    f.unlink()
+                    removed += 1
+                    freed += size
+                except OSError:
+                    logger.debug("cleanup_media_dir — could not remove %s", f)
+    except Exception:
+        logger.debug("cleanup_media_dir — sweep failed", exc_info=True)
+    if removed:
+        logger.info("organizer cleanup: removed %d stale file(s), %.1f MB freed", removed, freed / 1e6)
+    return removed
+
+
 def _rev() -> int:
     return time.time_ns() // 1_000_000
 

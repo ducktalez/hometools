@@ -109,6 +109,8 @@ Architecture: `docs/architecture.md` §5a. Rules:
 - **Own state, separate from video server:** SQLite `store.py` is source of
   truth; generated media only under `get_organizer_state_dir()/media`. Never
   write into source folders except `file_rating.py` (best-effort, mtime kept).
+- **No full video copies in cache.** Cache = small artefacts (thumb, preview
+  clip). Stream via `build_video_response(..., cache=False)`.
 - **All generation via `GenerationQueue`** (`jobs.py`), never inline in a
   request. Missing thumb/preview → 404 + `prioritize`, client retries.
 - **Scanner never blocks startup** (background thread); relink moved files via

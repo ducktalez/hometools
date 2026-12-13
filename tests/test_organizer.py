@@ -13,7 +13,7 @@ import pytest
 from hometools.streaming.organizer import file_rating
 from hometools.streaming.organizer import scanner as scanner_mod
 from hometools.streaming.organizer.fingerprint import compute_fingerprint
-from hometools.streaming.organizer.jobs import PRI_VISIBLE, GenerationQueue
+from hometools.streaming.organizer.jobs import PRI_VISIBLE, GenerationQueue, cleanup_media_dir
 from hometools.streaming.organizer.scanner import Scanner, iter_video_files
 from hometools.streaming.organizer.store import OrganizerStore, folder_of, title_of
 
@@ -396,6 +396,29 @@ def test_server_media_404_until_generated(client):
     assert client.app_state.queue.pending >= 1  # prioritized
     r = client.get(f"/organizer/stream/{iid}")
     assert r.status_code in (200, 206)
+
+
+def test_server_stream_writes_no_cache_copy(client, tmp_path, monkeypatch):
+    from hometools.streaming.core import remux
+
+    monkeypatch.setattr(remux, "has_faststart", lambda _p: False)
+    monkeypatch.setattr(remux, "ensure_faststart_cache", lambda *a, **k: pytest.fail("organizer must not copy videos"))
+    iid = client.get("/api/organizer/items").json()["items"][0]["id"]
+    assert client.get(f"/organizer/stream/{iid}").status_code in (200, 206)
+    media = tmp_path / "state" / "media"
+    assert not media.exists() or not any(media.rglob("*.faststart.mp4"))
+
+
+def test_cleanup_media_dir(tmp_path):
+    media = tmp_path / "media" / "1" / "f"
+    media.mkdir(parents=True)
+    keep = ["a.mp4.thumb-lg.jpg", "a.mp4.preview.mp4", "a.mp4.preview.json"]
+    drop = ["a.mp4.faststart.mp4", "a.mp4.faststart.tmp.mp4", "a.mp4.preview.mp4.tmp", "b.mkv.remux.mp4"]
+    for name in keep + drop:
+        (media / name).write_bytes(b"x")
+    assert cleanup_media_dir(tmp_path / "media") == len(drop)
+    assert sorted(p.name for p in media.iterdir()) == sorted(keep)
+    assert cleanup_media_dir(tmp_path / "nope") == 0
 
 
 def test_server_roots_folders_status(client, tmp_path):

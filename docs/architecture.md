@@ -152,7 +152,10 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
 
 - **State:** DB = source of truth (rating 0–5, moments, one `is_best`).
   Generated media under `<cache>/organizer/media/<root_id>/<rel>.*`
-  (`thumb-lg.jpg`, `preview.mp4/.json`, faststart/remux MP4). Source folders
+  (`thumb-lg.jpg`, `preview.mp4/.json`) — small artefacts only, never full
+  video copies (stream = original direct / live remux pipe, `cache=False`).
+  Startup sweep `jobs.py::cleanup_media_dir` drops `.tmp` partials + legacy
+  faststart/remux copies. Source folders
   are never written to, except the opt-in rating tag write.
 - **Thumbnail frame:** best moment > manual `thumb_at` > 20 % of duration.
 - **Prioritizing:** grid reports visible cards (`POST /api/organizer/prioritize`);
@@ -164,7 +167,7 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
   `/api/organizer/{items,items/{id},items/{id}/rating|thumbnail|preview|moments,
   moments/{mid},roots,folders,scan,status,prioritize}`,
   `/organizer/thumb/{id}`, `/organizer/preview/{id}`, `/organizer/stream/{id}`
-  (`core/video_serve.py::build_video_response`, shared with video server).
+  (`core/video_serve.py::build_video_response(cache=False)`, shared with video server).
 - **UI:** flat grid (chunked render), hover clip preview (looping muted
   `<video>`, mouse X jumps to segment, segment ticks; `webui/src/clipPreview.ts`);
   click/drag on segment ticks selects segments (session only) → clip pins and

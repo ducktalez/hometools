@@ -8,6 +8,9 @@ Used by video server and organizer.  Decision order:
 3. Native with faststart: serve file directly.
 
 Cache layout: ``<cache_dir>/<media_type>/<relative_path><suffix>``.
+
+``cache=False`` (organizer): never write full video copies — original
+served directly (browser Range-seeks to moov), non-native via live pipe.
 """
 
 from __future__ import annotations
@@ -40,11 +43,21 @@ def build_video_response(
     relative_path: str,
     *,
     media_type: str = "video",
+    cache: bool = True,
 ) -> FileResponse | StreamingResponse:
     """Return best browser-playable response for *file_path*.
 
     iOS Safari needs HTTP Range (``FileResponse``); live pipe is last resort.
     """
+    if not cache:
+        from hometools.streaming.core.remux import needs_remux
+
+        if needs_remux(file_path):
+            logger.info("stream — remuxing %s live (no cache)", file_path.name)
+            return _live_remux_response(file_path)
+        mime = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+        return FileResponse(file_path, media_type=mime, filename=file_path.name)
+
     from hometools.streaming.core.remux import (
         can_copy_codecs,
         ensure_faststart_cache,

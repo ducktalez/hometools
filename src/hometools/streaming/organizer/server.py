@@ -41,7 +41,7 @@ from hometools.streaming.core.server_utils import (
     mount_static_assets,
 )
 from hometools.streaming.organizer.file_rating import RatingSync, supports_file_rating
-from hometools.streaming.organizer.jobs import PRI_BACKGROUND, GenerationQueue, preview_path, thumb_path
+from hometools.streaming.organizer.jobs import PRI_BACKGROUND, GenerationQueue, cleanup_media_dir, preview_path, thumb_path
 from hometools.streaming.organizer.scanner import Scanner
 from hometools.streaming.organizer.store import SORTS, OrganizerStore
 
@@ -172,6 +172,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app):
         if start_workers:
+            cleanup_media_dir(media_dir)  # before queue.start: no job writes .tmp yet
             queue.start()
             ratings.start()
             for item_id in store.unsynced_ratings():
@@ -309,7 +310,7 @@ def create_app(
         source = Path(item["root_path"]) / item["rel_path"]
         if not source.is_file():
             raise HTTPException(status_code=404, detail="file unavailable")
-        return build_video_response(source, media_dir, item["rel_path"], media_type=str(item["root_id"]))
+        return build_video_response(source, media_dir, item["rel_path"], media_type=str(item["root_id"]), cache=False)
 
     @app.post("/api/organizer/prioritize")
     def prioritize(body: IdsBody) -> dict[str, Any]:
