@@ -117,7 +117,6 @@ export function enterFolderGridView(opts: FolderGridOpts | null | undefined, h: 
   d.folderGrid.classList.remove("view-hidden");
   d.trackView.classList.add("view-hidden");
   d.filterBar.classList.add("view-hidden");
-  if (!d.player.currentSrc) d.playerBar.classList.add("view-hidden");
   if (o.trackCount != null) d.trackCount.textContent = o.trackCount;
   if (o.contentHtml != null) d.folderGrid.innerHTML = o.contentHtml;
   h.routerUpdate();

@@ -148,20 +148,21 @@
   max-width: 90vw; text-align: center; word-break: break-word;
 }
 .ht-toast.visible { opacity: 1; }
-/* indexing toast (top-right info notification, click to dismiss) */
+/* indexing toast (top-right below header, click to dismiss).
+   Hidden state: no pointer events — else invisible box blocks header controls (Tools pill). */
 .ht-indexing-toast {
-  position: fixed; top: 0.75rem; right: 0.75rem;
+  position: fixed; top: calc(var(--sat, 0px) + var(--header-h, 56px) + 0.5rem); right: 0.75rem;
   background: rgba(50,50,50,0.92); color: #ccc; padding: 0.45rem 0.9rem;
   border-radius: 6px; font-size: 0.78rem; z-index: 9998;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.35); opacity: 0;
-  transition: opacity 0.3s; pointer-events: auto; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.35); opacity: 0; visibility: hidden;
+  transition: opacity 0.3s, visibility 0s linear 0.3s; pointer-events: none; cursor: pointer;
   -webkit-user-select: none; user-select: none;
   -webkit-tap-highlight-color: transparent;
   max-width: 320px; text-align: left; word-break: break-word;
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
   border: 1px solid rgba(255,255,255,0.06);
 }
-.ht-indexing-toast.visible { opacity: 1; }
+.ht-indexing-toast.visible { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 0.3s, visibility 0s; }
 .ht-indexing-toast:hover { background: rgba(60,60,60,0.96); }
 .ht-indexing-toast .spinner {
   display: inline-block; width: 10px; height: 10px;
@@ -188,36 +189,50 @@
   }
 }
 
-/* ── Lyrics panel ── */
+/* ── Lyrics bubble — child of .player-bar, slides up above it ── */
 .lyrics-panel {
-  position: fixed; left: 0; right: 0; bottom: 0;
-  background: var(--surface); border-top: 1px solid #333;
+  position: absolute; bottom: calc(100% + 10px);
+  left: max(0.75rem, var(--sal)); right: max(0.75rem, var(--sar));
+  max-width: 640px; margin: 0 auto;
+  background: var(--surface2); border: 1px solid #383838; border-radius: 14px;
+  box-shadow: 0 -8px 32px rgba(0,0,0,0.55);
   z-index: 500; display: flex; flex-direction: column;
-  max-height: 55vh; transform: translateY(100%);
-  transition: transform 0.28s cubic-bezier(.4,0,.2,1);
+  max-height: min(60vh, calc(100dvh - var(--header-h) - 140px));
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(24px) scaleY(0.96); transform-origin: bottom center;
+  transition: transform 0.28s cubic-bezier(.4,0,.2,1), opacity 0.2s ease, visibility 0s linear 0.28s;
 }
-.lyrics-panel.visible { transform: translateY(0); }
+.lyrics-panel.visible {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transform: translateY(0) scaleY(1);
+  transition: transform 0.28s cubic-bezier(.4,0,.2,1), opacity 0.2s ease, visibility 0s;
+}
 .lyrics-panel-head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0.6rem 1rem 0.4rem; border-bottom: 1px solid #2a2a2a; flex-shrink: 0;
+  padding: 0.6rem 0.75rem 0.4rem 1.25rem; border-bottom: 1px solid #2f2f2f; flex-shrink: 0;
 }
-.lyrics-panel-title { font-size: 0.82rem; font-weight: 600; color: var(--sub); text-transform: uppercase; letter-spacing: .06em; }
+.lyrics-panel-title { font-size: 0.78rem; font-weight: 600; color: var(--sub); text-transform: uppercase; letter-spacing: .06em; }
 .lyrics-close-btn {
   background: none; border: none; color: var(--sub); cursor: pointer;
-  font-size: 1.2rem; line-height: 1; padding: 0.2rem 0.4rem;
-  border-radius: 4px; transition: color 0.12s;
+  padding: 0.3rem; display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; transition: color 0.12s;
 }
+.lyrics-close-btn svg { width: 16px; height: 16px; pointer-events: none; }
 .lyrics-close-btn:hover { color: var(--accent); }
 .lyrics-body {
-  overflow-y: auto; padding: 0.75rem 1rem 1.5rem;
-  flex: 1 1 0; -webkit-overflow-scrolling: touch;
+  overflow-y: auto; padding: 1rem 1.25rem 1.5rem;
+  flex: 1 1 auto; min-height: 0; -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
 }
 .lyrics-text {
-  white-space: pre-wrap; font-size: 0.9rem; line-height: 1.75;
-  color: var(--text); font-family: inherit;
+  white-space: pre-wrap; font-size: 1.35rem; font-weight: 600; line-height: 1.6;
+  color: var(--text); font-family: inherit; text-align: center;
 }
-.lyrics-empty { color: var(--sub); font-size: 0.85rem; font-style: italic; }
-.lyrics-loading { color: var(--sub); font-size: 0.85rem; }
+.lyrics-empty { color: var(--sub); font-size: 0.95rem; font-style: italic; text-align: center; }
+.lyrics-loading { color: var(--sub); font-size: 0.95rem; text-align: center; }
+@media (max-width: 480px) {
+  .lyrics-text { font-size: 1.15rem; }
+}
 .ctrl-btn.lyrics-btn.has-lyrics { color: var(--accent); }
 
 /* ── Queue panel ── */

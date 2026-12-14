@@ -89,9 +89,9 @@ export interface SearchFilterDeps {
   initPlaylistDragDrop(): void;
   renderFilterPopoverBody(): void;
   routerUpdate(): void;
-  getAllFolders: PlayerBarActionsHooks["allFolders"];
-  moveFileToFolder: PlayerBarActionsHooks["moveFileToFolder"];
-  deleteTrackFromList: PlayerBarActionsHooks["deleteTrackFromList"];
+  getAllFolders(): string[];
+  moveFileToFolder(idx: number, target: string): void;
+  deleteTrackFromList(idx: number): void;
   openTrackCtxMenu: PlayerBarActionsHooks["openTrackCtxMenu"];
   setInlineRating: TrackListHooks["setInlineRating"];
   openBpmAdjustMenu: TrackListHooks["openBpmAdjustMenu"];
@@ -261,12 +261,8 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
     const d = deps();
     updatePlayerBarActions({
       container: () => el("playerBarActions"),
-      allFolders: d.getAllFolders,
       esc: d.esc,
       icDots: cfg.icons.dots,
-      icTrash: cfg.icons.trash,
-      moveFileToFolder: d.moveFileToFolder,
-      deleteTrackFromList: d.deleteTrackFromList,
       openTrackCtxMenu: d.openTrackCtxMenu,
     });
   };

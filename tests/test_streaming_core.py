@@ -300,6 +300,7 @@ class TestIndexCachePatchItems:
 
         cache = IndexCache(lambda lib, *, cache_dir=None: items, ttl=9999, label="test")
         cache._items = list(items)
+        cache._loaded = True
         cache._built_at = __import__("time").monotonic()
         cache._library_dir = __import__("pathlib").Path("/fake")
         cache._cache_dir = None
@@ -495,6 +496,39 @@ class TestIndexCacheSnapshotFreshness:
         cache2, _ = self._build_count_cache(tmp_path, items, ttl=60)
         cache2.get_cached(lib, cache_dir=tmp_path)
         assert cache2._is_fresh(time.monotonic(), lib, tmp_path) is False
+
+    def test_empty_library_build_is_fresh_no_rebuild_loop(self, tmp_path):
+        import time
+        from pathlib import Path
+
+        lib = Path("/fake-empty")
+        cache, calls = self._build_count_cache(tmp_path, [], ttl=900)
+        cache._rebuild_now(lib, cache_dir=tmp_path, reason="initial")
+        assert cache._is_fresh(time.monotonic(), lib, tmp_path) is True
+        assert cache.ensure_background_refresh(lib, cache_dir=tmp_path) is False
+        assert calls["n"] == 1
+
+    def test_empty_index_uses_short_ttl(self, tmp_path):
+        import time
+        from pathlib import Path
+
+        from hometools.streaming.core import index_cache as ic
+
+        lib = Path("/fake-empty2")
+        cache, _ = self._build_count_cache(tmp_path, [], ttl=900)
+        cache._rebuild_now(lib, cache_dir=tmp_path, reason="initial")
+        later = time.monotonic() + ic._EMPTY_TTL + 1
+        assert cache._is_fresh(later, lib, tmp_path) is False
+
+    def test_invalidate_forces_rebuild_for_empty_library(self, tmp_path):
+        from pathlib import Path
+
+        lib = Path("/fake-empty3")
+        cache, _ = self._build_count_cache(tmp_path, [], ttl=900)
+        cache._rebuild_now(lib, cache_dir=tmp_path, reason="initial")
+        cache.invalidate()
+        cache.get_cached(lib, cache_dir=tmp_path)  # must not re-arm freshness from snapshot
+        assert cache._is_fresh(__import__("time").monotonic(), lib, tmp_path) is False
 
 
 class TestBuildIndexStatusProgressDetail:

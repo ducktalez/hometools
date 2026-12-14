@@ -5,37 +5,12 @@
 
 type Esc = (s: unknown) => string;
 
-export function playerBarActionsHtml(
-  t: CatalogItem,
-  allFolders: string[],
-  curFolder: string,
-  inMoverMode: boolean,
-  esc: Esc,
-  icDots: string,
-  icTrash: string
-): string {
-  const kebabHtml =
+export function playerBarActionsHtml(t: CatalogItem, esc: Esc, icDots: string): string {
+  return (
     '<button class="player-bar-kebab-btn" id="player-bar-kebab" ' +
     'data-relative-path="' + esc(t.relative_path || "") + '" ' +
     'data-title="' + esc(t.title || "") + '" ' +
-    'title="Mehr Optionen">' + icDots + "</button>";
-  if (!inMoverMode) return kebabHtml;
-
-  let moveHtml = "";
-  if (allFolders.length) {
-    moveHtml =
-      '<select class="player-bar-move-select" id="player-bar-move-select">' +
-      '<option value="" disabled selected>Verschieben\u2026</option>';
-    allFolders.forEach((f) => {
-      moveHtml += '<option value="' + esc(f) + '"' + (f === curFolder ? " disabled" : "") + ">" + esc(f) + "</option>";
-    });
-    moveHtml += "</select>";
-  }
-  const trashHtml =
-    '<button class="player-bar-trash-btn" id="player-bar-trash" title="Datei l\u00f6schen">' + icTrash + "</button>";
-  return (
-    (moveHtml ? '<div class="player-bar-actions-row">' + moveHtml + "</div>" : "") +
-    '<div class="player-bar-actions-row">' + trashHtml + kebabHtml + "</div>"
+    'title="Mehr Optionen">' + icDots + "</button>"
   );
 }
 

@@ -470,10 +470,10 @@ def render_media_page(
         f'<button class="ctrl-btn lyrics-btn" id="btn-lyrics" title="Songtext anzeigen">{SVG_LYRICS}</button>' if enable_lyrics else ""
     )
     lyrics_panel_html = (
-        """  <div class="lyrics-panel" id="lyrics-panel">
+        f"""  <div class="lyrics-panel" id="lyrics-panel">
     <div class="lyrics-panel-head">
       <span class="lyrics-panel-title">Songtext</span>
-      <button class="lyrics-close-btn" id="lyrics-close-btn" title="Schlie\u00dfen">\u00d7</button>
+      <button class="lyrics-close-btn" id="lyrics-close-btn" title="Schlie\u00dfen">{SVG_CLOSE_X}</button>
     </div>
     <div class="lyrics-body" id="lyrics-body">
       <div class="lyrics-loading">Lade Songtext\u2026</div>
@@ -498,20 +498,22 @@ def render_media_page(
   </div>"""
 
     player_bar_html = f"""
-  <div class="player-bar classic view-hidden">
+  <div class="player-bar classic{" view-hidden" if is_video else ""}">
     {queue_peek_html}
-    <img class="track-thumb player-thumb-clickable" id="player-thumb" src="" alt="" style="display:none" title="Zum aktuellen Titel in der Liste springen">
+    <img class="track-thumb player-thumb-clickable" id="player-thumb" src="" alt="" style="visibility:hidden" title="Zum aktuellen Titel in der Liste springen">
     <div class="player-info">
       <div class="player-title"  id="player-title">No {item_noun} selected</div>
       <div class="player-artist" id="player-artist">&ndash;</div>
-      <div class="player-rating" id="player-rating" hidden></div>
+      <div class="player-meta-row">
+        <div class="player-rating" id="player-rating" hidden></div>
+        {lyrics_btn_html}
+      </div>
     </div>
     <div class="player-controls">
       <button class="ctrl-btn"            id="btn-prev" title="Previous">{SVG_PREV}</button>
       <button class="ctrl-btn play-pause" id="btn-play" title="Play / Pause">{SVG_PLAY}</button>
       <button class="ctrl-btn"            id="btn-next" title="Next">{SVG_NEXT}</button>
       <button class="ctrl-btn pip-btn"    id="btn-pip"  title="Bild-in-Bild" hidden>{SVG_PIP}</button>
-      {lyrics_btn_html}
       {shuffle_btn_html}
       {repeat_btn_html}
     </div>
@@ -528,6 +530,7 @@ def render_media_page(
       <span class="time-label end" id="time-dur">0:00</span>
     </div>
     <div class="player-bar-actions" id="player-bar-actions"></div>
+{lyrics_panel_html}
   </div>"""
 
     # Build the player section: video mode → overlay modal, audio mode → inline bar
@@ -633,7 +636,6 @@ def render_media_page(
 {offline_library_html}
 {tools_panel_html}
 {edit_modal_html}
-{lyrics_panel_html}
 {queue_panel_html}
 {playlist_library_html}
 {playlist_modal_html}

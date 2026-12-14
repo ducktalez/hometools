@@ -527,8 +527,11 @@ def get_organizer_dirs() -> list[Path]:
 def get_organizer_state_dir() -> Path:
     """Return organizer state dir (SQLite DB + generated media).
 
-    Default: ``<cache>/organizer/``.
+    Default: ``<cache>/organizer/``. Set ``HOMETOOLS_ORGANIZER_STATE_DIR`` to override.
     """
+    raw = os.environ.get("HOMETOOLS_ORGANIZER_STATE_DIR", "").strip()
+    if raw:
+        return Path(raw).expanduser()
     return get_cache_dir() / "organizer"
 
 

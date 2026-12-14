@@ -7,7 +7,7 @@ function els(tag = "AUDIO"): NowPlayingEls & { removed: string[] } {
   return {
     title: { textContent: "" },
     artist: { textContent: "" },
-    thumb: { src: "", style: { display: "none" } },
+    thumb: { src: "", style: { display: "", visibility: "hidden" } },
     btnPlay: { innerHTML: "" },
     playerBar: { classList: { remove: (c: string) => removed.push(c) } },
     player: { tagName: tag, style: { display: "none" } },
@@ -35,6 +35,7 @@ describe("showNowPlaying", () => {
     expect(e.artist.textContent).toBe("A");
     expect(e.thumb.src).toBe("/tl");
     expect(e.thumb.style.display).toBe("");
+    expect(e.thumb.style.visibility).toBe("");
     expect(e.btnPlay.innerHTML).toBe("PAUSE");
     expect(e.removed).toEqual(["view-hidden"]);
     expect(h.openVideoOverlay).not.toHaveBeenCalled();

@@ -30,20 +30,30 @@ _ENTRY_KEY = "src/main.ts"
 _STYLE_KEY = "style.css"
 
 _manifest_cache: dict[str, Any] | None = None
+_manifest_key: tuple[str, int] | None = None
 _warned_missing = False
 
 
 def _load_manifest() -> dict[str, Any] | None:
-    """Read + cache the Vite manifest. Returns ``None`` on any failure."""
-    global _manifest_cache
-    if _manifest_cache is not None:
+    """Read + cache the Vite manifest. Returns ``None`` on any failure.
+
+    Cache keyed on path + mtime: rebuild while server runs → new hashed names
+    picked up, no stale 404 links. Manifest gone (mid-build) → last cache.
+    """
+    global _manifest_cache, _manifest_key
+    try:
+        key = (str(_MANIFEST_PATH), _MANIFEST_PATH.stat().st_mtime_ns)
+    except OSError:
+        return _manifest_cache
+    if _manifest_cache is not None and key == _manifest_key:
         return _manifest_cache
     try:
         with _MANIFEST_PATH.open("r", encoding="utf-8") as fh:
             _manifest_cache = json.load(fh)
+        _manifest_key = key
         return _manifest_cache
     except (OSError, ValueError):
-        return None
+        return _manifest_cache
 
 
 def mount_static_assets(app: Any) -> bool:

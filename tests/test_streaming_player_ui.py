@@ -1110,25 +1110,17 @@ def _view_entry_bodies():
     return header, track, grid
 
 
-def test_player_visibility_uses_currentSrc_not_currentIndex():
-    """Folder-grid entry must hide the player only when player.currentSrc is falsy.
-    Using currentIndex < 0 caused the player to disappear after navigating
-    to the offline library (which resets currentIndex) and then going Home.
-    """
+def test_player_bar_never_hidden_in_folder_grid():
+    """Player bar always visible (uniform layout) — folder-grid entry never hides it."""
     _, _, grid = _view_entry_bodies()
-    assert 'if (!d.player.currentSrc) d.playerBar.classList.add("view-hidden")' in grid
-    assert "currentIndex < 0" not in grid
+    assert "playerBar.classList.add" not in grid
 
 
-def test_player_currentSrc_check_in_all_folder_functions():
-    """The player-visibility guard lives ONCE in enterFolderGridView() (viewEntry.ts) ?
-    all folder-grid views (showFolderView both branches, showLoadingState,
-    showCatalogLoadError) delegate to it instead of re-inlining the guard
-    (the old >=4 duplicated copies were exactly the header-drift source)."""
-    guard = 'if (!d.player.currentSrc) d.playerBar.classList.add("view-hidden")'
-    ts = _webui_src("viewEntry.ts")
-    assert ts.count(guard) == 1
-    assert "player.currentSrc) playerBar.classList.add" not in _js()
+def test_audio_player_bar_visible_from_start():
+    audio = render_media_page(title="A", emoji="", items_json="[]", media_element_tag="audio", api_path="/api/audio/tracks")
+    assert '<div class="player-bar classic">' in audio
+    video = render_media_page(title="V", emoji="", items_json="[]", media_element_tag="video", api_path="/api/video/items")
+    assert '<div class="player-bar classic view-hidden">' in video
 
 
 # ---------------------------------------------------------------------------

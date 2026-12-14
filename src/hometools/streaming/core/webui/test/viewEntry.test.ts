@@ -134,16 +134,12 @@ describe("enterFolderGridView", () => {
     expect(t.dom.folderGrid.innerHTML).toBe("<x/>");
     expect(t.calls[t.calls.length - 1]).toBe("router");
   });
-  it("back enabled in subfolder unless overridden; player bar hidden only without media", () => {
+  it("back enabled in subfolder unless overridden; player bar never hidden", () => {
     installState({ currentPath: "A" });
     const t = setup();
     enterFolderGridView({}, t.h);
     expect(t.dom.backBtn.cls.has("disabled")).toBe(false);
-    expect(t.dom.playerBar.cls.has("view-hidden")).toBe(true);
-    const t2 = setup();
-    t2.dom.player.currentSrc = "blob:x";
-    enterFolderGridView({}, t2.h);
-    expect(t2.dom.playerBar.cls.has("view-hidden")).toBe(false);
+    expect(t.dom.playerBar.cls.has("view-hidden")).toBe(false);
   });
 });
 

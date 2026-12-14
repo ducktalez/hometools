@@ -32,6 +32,9 @@ __all__ = ["IndexCache"]
 #          8 = added file_size, duration, bitrate fields to MediaItem
 _SNAPSHOT_VERSION = 8
 
+# Max age of an empty index before rescan (caps rebuild rate for empty/offline libraries).
+_EMPTY_TTL = 30.0
+
 
 class IndexCache:
     """Thread-safe, TTL-based in-memory cache for a ``list[MediaItem]``.
@@ -59,6 +62,8 @@ class IndexCache:
         self._lock = threading.Lock()
         self._condition = threading.Condition(self._lock)
         self._items: list[MediaItem] = []
+        # True once items came from a build or snapshot — empty list is a valid result.
+        self._loaded = False
         self._built_at: float = 0.0
         self._library_dir: Path | None = None
         self._cache_dir: Path | None = None
@@ -138,7 +143,7 @@ class IndexCache:
     ) -> list[MediaItem]:
         """Return cached items or a persisted snapshot without blocking on rebuild."""
         now = time.monotonic()
-        if self._items and self._library_dir == library_dir and self._cache_dir == cache_dir:
+        if self._loaded and self._library_dir == library_dir and self._cache_dir == cache_dir:
             return self._items
 
         snapshot = self._load_snapshot(library_dir, cache_dir)
@@ -147,8 +152,9 @@ class IndexCache:
 
         items, built_at = snapshot
         with self._lock:
-            if not self._items or self._library_dir != library_dir or self._cache_dir != cache_dir:
+            if not self._loaded or self._library_dir != library_dir or self._cache_dir != cache_dir:
                 self._items = items
+                self._loaded = True
                 # Preserve the snapshot's *real* age instead of forcing a full
                 # rebuild on every server start.  A snapshot saved recently
                 # (younger than the TTL) is treated as fresh, so the server does
@@ -277,8 +283,14 @@ class IndexCache:
             }
 
     def _is_fresh(self, now: float, library_dir: Path, cache_dir: Path | None) -> bool:
+        # Empty result (empty library / NAS briefly offline): short TTL, no rebuild loop.
+        ttl = self._ttl if self._items else min(self._ttl, _EMPTY_TTL)
         return (
-            bool(self._items) and (now - self._built_at) < self._ttl and self._library_dir == library_dir and self._cache_dir == cache_dir
+            self._loaded
+            and self._built_at > 0
+            and (now - self._built_at) < ttl
+            and self._library_dir == library_dir
+            and self._cache_dir == cache_dir
         )
 
     def _rebuild_now(
@@ -318,6 +330,7 @@ class IndexCache:
         elapsed = time.monotonic() - t0
         with self._lock:
             self._items = items
+            self._loaded = True
             self._built_at = time.monotonic()
             self._library_dir = library_dir
             self._cache_dir = cache_dir

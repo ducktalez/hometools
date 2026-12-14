@@ -4,7 +4,7 @@
 :root {
   --bg: #121212; --surface: #1e1e1e; --surface2: #282828;
   --accent: #1db954; --text: #fff; --sub: #b3b3b3;
-  --header-h: 56px; --filter-h: 52px; --player-h: 80px;
+  --header-h: 56px; --filter-h: 52px; --player-h: 68px;
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);

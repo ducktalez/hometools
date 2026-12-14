@@ -19,6 +19,7 @@ from hometools.streaming.core.server_utils import _static
 def _reset_static_module_state(monkeypatch):
     """Every test gets a clean slate for the module-level caches."""
     monkeypatch.setattr(_static, "_manifest_cache", None)
+    monkeypatch.setattr(_static, "_manifest_key", None)
     monkeypatch.setattr(_static, "_warned_missing", False)
     yield
 
@@ -73,6 +74,23 @@ def test_manifest_is_cached_after_first_read(tmp_path, monkeypatch):
     manifest_path.unlink()  # prove the second call uses the cache, not disk
     second = _static.get_static_script_tag()
     assert first == second == '<script src="/static/player.CACHED.js"></script>'
+
+
+def test_manifest_reloaded_after_rebuild(tmp_path, monkeypatch):
+    import os
+
+    static_dir = tmp_path / "static"
+    (static_dir / ".vite").mkdir(parents=True)
+    manifest_path = static_dir / ".vite" / "manifest.json"
+    manifest_path.write_text(json.dumps({"src/main.ts": {"file": "player.OLD.js"}}), encoding="utf-8")
+    monkeypatch.setattr(_static, "STATIC_DIR", static_dir)
+    monkeypatch.setattr(_static, "_MANIFEST_PATH", manifest_path)
+    assert "player.OLD.js" in _static.get_static_script_tag()
+
+    manifest_path.write_text(json.dumps({"src/main.ts": {"file": "player.NEW.js"}}), encoding="utf-8")
+    st = manifest_path.stat()
+    os.utime(manifest_path, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000_000))
+    assert "player.NEW.js" in _static.get_static_script_tag()
 
 
 def test_mount_static_assets_returns_false_and_logs_when_dir_missing(tmp_path, monkeypatch, caplog):

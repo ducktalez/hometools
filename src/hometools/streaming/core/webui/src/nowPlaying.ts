@@ -12,7 +12,7 @@ export interface NowPlayingItem {
 export interface NowPlayingEls {
   title: { textContent: string | null };
   artist: { textContent: string | null };
-  thumb: { src: string; style: { display: string } };
+  thumb: { src: string; style: { display: string; visibility: string } };
   btnPlay: { innerHTML: string };
   playerBar: { classList: { remove(c: string): void } };
   player: { tagName: string; style: { display: string } };
@@ -32,7 +32,9 @@ export function showNowPlaying(t: NowPlayingItem, els: NowPlayingEls, h: NowPlay
   els.title.textContent = t.title ?? "";
   els.artist.textContent = t.artist || t.relative_path || "";
   els.thumb.src = t.thumbnail_url ? t.thumbnail_lg_url || t.thumbnail_url : h.filePlaceholder;
+  /* Skeleton reserves thumb slot (visibility:hidden) — no layout shift on first play. */
   els.thumb.style.display = "";
+  els.thumb.style.visibility = "";
   els.btnPlay.innerHTML = h.icPause;
   els.playerBar.classList.remove("view-hidden");
   if (h.isVideoMode) {
