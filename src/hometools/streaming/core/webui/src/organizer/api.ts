@@ -5,12 +5,16 @@ export interface Moment {
   id: number;
   item_id: number;
   t: number;
+  /** Span length (s); 0 = point. */
+  length: number;
   /** Free comment. */
   note: string;
   /** Free marks ("Explosion", "Schuss"), repeatable across moments. */
   marks: string[];
   /** Special marks, each max once per item. */
   is_thumb: boolean;
+  /** Intro span (auto-skip), max 1 per item. */
+  is_intro: boolean;
 }
 
 export interface MarkCount {
@@ -23,14 +27,16 @@ export interface MarkCount {
 
 export interface NewMoment {
   t: number;
+  length?: number;
   marks?: string[];
   note?: string;
   is_thumb?: boolean;
+  is_intro?: boolean;
   /** Attach to moment within 2 s (server default true). */
   merge?: boolean;
 }
 
-export type MomentPatch = Partial<Pick<Moment, "t" | "note" | "marks" | "is_thumb">>;
+export type MomentPatch = Partial<Pick<Moment, "t" | "length" | "note" | "marks" | "is_thumb" | "is_intro">>;
 
 export interface OrgItem {
   id: number;
@@ -47,6 +53,7 @@ export interface OrgItem {
   thumb_at: number | null;
   thumb_rev: number;
   preview_rev: number;
+  sprite_rev: number;
   added_at: number;
   moments: Moment[];
   rating_in_file: boolean;
@@ -73,7 +80,19 @@ export interface Status {
   scan: { phase: string; done: number; total: number };
   last_scan: number | null;
   queue: { pending: number; current: [number, string] | null; done: number };
-  counts: { total: number; thumbs: number; previews: number };
+  counts: { total: number; thumbs: number; previews: number; sprites?: number };
+}
+
+/** Scrub sprite sheet meta (GET /items/{id}/sprites). */
+export interface SpriteInfo {
+  ok: boolean;
+  url: string;
+  cols: number;
+  rows: number;
+  frame_w: number;
+  frame_h: number;
+  count: number;
+  interval: number;
 }
 
 export interface ItemQuery {
@@ -166,6 +185,8 @@ export const api = {
       .then((d) => d.items),
   status: () => fetch(BASE + "/status").then((r) => json<Status>(r)),
   scan: () => send<{ ok: boolean }>("POST", BASE + "/scan"),
+  /** Rejects (404) until sprite job done. */
+  sprites: (id: number) => fetch(BASE + "/items/" + id + "/sprites").then((r) => json<SpriteInfo>(r)),
   prioritize: (ids: number[]) => send<{ ok: boolean }>("POST", BASE + "/prioritize", { ids }),
 };
 

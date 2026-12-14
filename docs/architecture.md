@@ -168,6 +168,8 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
   moment dropped). New moment within `MERGE_WINDOW` (2 s) merges into nearest.
   Migration v4: `thumb_at` → thumb moment; v5: old "best scene" → thumb
   (`is_best` col unused). `items.thumb_at` in API derived from thumb moment.
+  v7: moment `length` (s, 0 = point, span `t..t+length`) + `is_intro` (max one
+  per video, auto-skip in player); items `sprite_rev`/`sprite_fail` reset.
   Generated media under `<cache>/organizer/media/<root_id>/<rel>.*`
   (`thumb-lg.jpg`, `preview.mp4/.json`) — small artefacts only, never full
   video copies (stream = original direct / live remux pipe, `cache=False`).
@@ -189,10 +191,14 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
 - **Hover preview clip:** `core/preview_clip.py` = one ffmpeg call, N inputs
   (`-noaccurate_seek -ss/-t`), 10 × 1.6 s segments over 5–95 % of the file,
   480 px, muted H.264, keyframe per segment; meta `{seg_len, starts, count}`.
+- **Scrub sprites:** job kind `sprite` (`jobs.py::_make_sprite`, core
+  `thumbnailer.generate_sprite_sheet`), background prio low, player open →
+  `prioritize_sprite`. `GET items/{id}/sprites` = meta + url (404 + prioritize
+  while missing; UI retries), image `/organizer/sprite/{id}`.
 - **Endpoints:** `/`, `/sw.js` (kill switch), `/health`,
-  `/api/organizer/{items,items/{id},items/{id}/rating|thumbnail|preview|moments,
+  `/api/organizer/{items,items/{id},items/{id}/rating|thumbnail|preview|sprites|moments,
   items/{id}/tags[/vote],moments/{mid},marks,tags,roots,folders,scan,status,prioritize}`,
-  `/organizer/thumb/{id}`, `/organizer/preview/{id}`, `/organizer/stream/{id}`
+  `/organizer/thumb/{id}`, `/organizer/preview/{id}`, `/organizer/sprite/{id}`, `/organizer/stream/{id}`
   (`core/video_serve.py::build_video_response(cache=False)`, shared with video server).
 - **UI:** flat grid (chunked render), hover clip preview (looping muted
   `<video>`, mouse X jumps to segment, segment ticks; `webui/src/clipPreview.ts`);
@@ -207,18 +213,21 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
   Document Picture-in-Picture window (Chromium desktop, secure context; styles copied, keydown on PiP
   document, closing window closes player); "inline" button = clicked card expands 2x2 (`grid.expand`,
   `grid-auto-flow: dense` reflow, FLIP animation), box moved into card; `F` toggles float/overlay.
-  No native `controls` (one scrubber): own control bar (play, time, mute/volume
-  in localStorage `hometools.organizer.volume`, native fullscreen of box / dblclick),
-  timeline drag-seek + hover time. Moment lane above timeline = SoundCloud-style
-  bubbles (marks/note/special icons) with stems to their mark, rows packed by
-  `format.ts::layoutBubbles` (max 3, overflow hidden → mark tooltip); `data-mid`
-  links mark ↔ bubble ↔ chip (shared `.hl` hover), playing moment `.active`
-  (`activeMoment`, 3 s). Chip list directly below timeline, SVG wires
-  (`.org-pl-wires`) mark → chip in mark colours; chips only time/marks/note + edit
-  (delete lives in editor). Moment editor inside box (works in PiP): mark pills +
-  input with datalist autocomplete (Enter adds, empty Enter/Esc closes,
-  Backspace removes last), note, thumb toggle (set only), delete. Player starts at
-  thumb moment. Keys `M` moment (merge ≤ 2 s) + editor, `T` thumbnail, `N`/`P`, Esc. Tag row
+  Player = composition of core player blocks (§7 "Core player"): control bar
+  (volume key `hometools.organizer.volume`, fullscreen of box / dblclick, intro-skip
+  toggle), seekbar (drag-seek, hover time + sprite frame from `items/{id}/sprites`),
+  moment lane (bubbles = marks/note text only, no icon, display only, raised 40 px above
+  track; rows max 3; new moment = bar; marks/stems pointer-transparent → seekbar seeks/scrubs
+  normally, hover detected by time (`hitMoment`) → WYSIWYG lollipops: 1px stem at exact time,
+  head at its outer edge (start head right of stem, end head left; flip on overlap/edge).
+  Drag only at the stem part above the track (`.ht-mom-hit`): start stem → start (span: end
+  fixed; point moves), end stem or grip in start pill → end (extends point moments). Start head = pill (time, click → editor); end head
+  same size, span opacity, end time; span moments = wide bar), chip row below timeline ("Moment" add pill left; chip click seeks +
+  edit tab), editor inside box (works in PiP): mark pills + datalist, note,
+  "Ende hier" (length = now − t), thumb (set only), intro toggle, delete.
+  `data-mid` links mark ↔ bubble ↔ chip (`.hl`), playing moment `.active`.
+  New moment (`M`/pill, merge ≤ 2 s) opens editor. Player starts at thumb moment;
+  intro moment auto-skipped (toggle global). Keys `M`, `T` thumbnail, `N`/`P`, Esc. Tag row
   under player head: all tags as pills (inactive greyed), "+" vote toggle, `x` for manual,
   input + datalist adds manual tags (comma-separated). Cards show confirmed tags (score > 0)
   as subtle line. Roots dialog, filter state in URL (`tag=` repeatable): tag filter = pills +
@@ -268,6 +277,16 @@ Details + usage: `webui/README.md`.
 - **Icons:** `_svg.py` (`SVG_*`) is the single source; `_html.py` puts them in
   `#ht-config.icons` (key = suffix, e.g. `PLAY`, `FLAG_DE`). Inline-only icons
   stay in `app.ts` (`IC_*`).
+- **Core player** (`src/player/`, CSS `styles/player.css`, classes `ht-pl-*`/`ht-mom-*`):
+  building blocks, each `*Html()` markup + `create*()` wiring with `destroy()`,
+  no `document` listeners (PiP-safe): `time.ts` (fmt/esc/seekFraction),
+  `seekbar.ts` (progress, drag-seek, marks + waveform slot), `scrubPreview.ts`
+  (hover time + sprite frame), `controls.ts` (play/time/volume/fullscreen,
+  caps), `introSkip.ts` (auto-skip, toggle `hometools.player.introSkip`),
+  `moments/model.ts` (pure: spans, `dragPin`, `activeMoment`, bubble layout,
+  `introSkipTarget`), `moments/lane.ts` (bubbles/lollipop pins/chips),
+  `moments/editor.ts`. Moment I/O via `MomentActions{patch, remove, seek}`.
+  Used by organizer; audio/video/channel not yet (IMPLEMENTATION_PLAN).
 - **CSS:** `src/styles/*.css`, one stylesheet linked by `_static.py`.
 - **Tests:** `webui/test/*.test.ts` (vitest, `npm test`; pytest wrapper
   `tests/test_webui_unit.py`). Typecheck: `npm run typecheck`.
@@ -287,8 +306,8 @@ ONLY writer of header controls; the two view entry points
 `enterTrackListView()` / `enterFolderGridView()` delegate to it, so every
 view shows the same controls (incl. global search) and differs only in
 content/enabled state · **view hierarchy / audio-video boundary**: L1 header
-= shared core; L4 player (audio bar vs. video overlay) = intentionally separate,
-see `docs/IMPLEMENTATION_PLAN.md` "UI-Template-Vereinheitlichung" · kebab menu `_openCtxMenu()`
+= shared core; L4 player = shared building blocks (`webui/src/player/`), layout per media,
+see `docs/IMPLEMENTATION_PLAN.md` "Core-Player-Migration" · kebab menu `_openCtxMenu()`
 (`ctxMenu.ts`) · playlists `playlists.py` +
 `playlistWiring.ts` · smart playlists `smart_playlists.py` +
 `smartPlaylist.ts` · queue `queue.ts` · tools panel `localStorage['ht-tools']`
@@ -331,6 +350,12 @@ write `file_rating.py` · app `server.py` · config `config.py::get_organizer_*`
 · `serve-all` starts it when dirs configured or DB exists · tests
 `tests/test_organizer.py`, `webui/test/organizer.test.ts`,
 `webui/test/clipPreview.test.ts`.
+
+**Core player** (§7): `webui/src/player/` (`time`, `seekbar`, `scrubPreview`,
+`controls`, `introSkip`, `moments/{model,lane,editor}`) + `styles/player.css` ·
+moment span/intro storage `organizer/store.py` (migration v7) · scrub sprites
+`organizer/jobs.py` + `GET /api/organizer/items/{id}/sprites` · tests
+`webui/test/player.test.ts`.
 
 **Tags (core)**: model/providers/votes/refs `core/tags.py` · TS helpers
 `webui/src/tags.ts` + `webui/src/styles/tags.css` · organizer storage

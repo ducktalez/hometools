@@ -1,6 +1,7 @@
 /** Organizer page — composition root (filters, grid, hover preview, player, folders). */
 import "./organizer.css";
 import "../styles/tags.css";
+import "../styles/player.css";
 import { installClipPreview, invalidateClip, syncClipPins, validClipMeta, type ClipMeta } from "../clipPreview";
 import { api, type OrgItem, type Status } from "./api";
 import { esc, fmtTime, folderOptions, parseFolderValue, type Icons } from "./format";

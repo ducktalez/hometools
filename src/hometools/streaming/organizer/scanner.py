@@ -189,8 +189,10 @@ class Scanner:
                     missing_since=None,
                     thumb_rev=0,
                     preview_rev=0,
+                    sprite_rev=0,
                     thumb_fail=0,
                     preview_fail=0,
+                    sprite_fail=0,
                 )
                 stats["changed"] += 1
                 self._notify(existing["id"])
@@ -227,7 +229,7 @@ class Scanner:
             size=size,
             mtime=mtime,
             missing_since=None,
-            **({} if moved else {"thumb_rev": 0, "preview_rev": 0}),
+            **({} if moved else {"thumb_rev": 0, "preview_rev": 0, "sprite_rev": 0}),
         )
         logger.info("organizer relinked: %s -> %s", orphan["rel_path"], rel)
         self._notify(orphan["id"])

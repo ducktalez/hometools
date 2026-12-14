@@ -1,18 +1,20 @@
-"""Background generation queue (thumbnail + hover preview clip) for the organizer.
+"""Background generation queue (thumbnail, hover preview clip, scrub sprite sheet) for the organizer.
 
 One worker thread = one ffmpeg at a time. Priority heap: visible cards
-(``prioritize``) and explicit regenerations jump ahead of the background
-fill. Duplicate requests collapse to the best priority.
+(``prioritize``), open player (``prioritize_sprite``) and explicit
+regenerations jump ahead of the background fill. Duplicate requests
+collapse to the best priority.
 
 Thumbnail frame: thumbnail moment (``is_thumb``) > 20 % frame.
-Revisions (``thumb_rev``/``preview_rev``) are ms timestamps — used as
-cache-busting ``?v=`` in URLs; ``0`` = not generated.
+Revisions (``thumb_rev``/``preview_rev``/``sprite_rev``) are ms timestamps —
+used as cache-busting ``?v=`` in URLs; ``0`` = not generated.
 """
 
 from __future__ import annotations
 
 import heapq
 import itertools
+import json
 import logging
 import threading
 import time
@@ -20,7 +22,13 @@ from pathlib import Path
 from typing import Any
 
 from hometools.streaming.core.preview_clip import generate_preview_clip, get_preview_path
-from hometools.streaming.core.thumbnailer import extract_video_thumbnail, get_thumbnail_lg_path
+from hometools.streaming.core.thumbnailer import (
+    extract_video_thumbnail,
+    generate_sprite_sheet,
+    get_sprite_meta_path,
+    get_sprite_path,
+    get_thumbnail_lg_path,
+)
 from hometools.streaming.organizer.store import MAX_FAIL, OrganizerStore
 
 logger = logging.getLogger(__name__)
@@ -29,7 +37,7 @@ THUMB_PX = 640
 
 PRI_VISIBLE = 0
 PRI_BACKGROUND = 10
-KINDS = ("thumb", "preview")
+KINDS = ("thumb", "preview", "sprite")
 
 
 def thumb_path(media_dir: Path, item: dict[str, Any]) -> Path:
@@ -38,6 +46,19 @@ def thumb_path(media_dir: Path, item: dict[str, Any]) -> Path:
 
 def preview_path(media_dir: Path, item: dict[str, Any]) -> Path:
     return get_preview_path(media_dir, item["rel_path"], media_type=str(item["root_id"]))
+
+
+def sprite_path(media_dir: Path, item: dict[str, Any]) -> Path:
+    return get_sprite_path(media_dir, item["rel_path"], media_type=str(item["root_id"]))
+
+
+def read_sprite_meta(media_dir: Path, item: dict[str, Any]) -> dict[str, Any] | None:
+    """Sprite sheet metadata (cols/rows/frame_w/frame_h/count/interval) or ``None``. Never raises."""
+    try:
+        meta = json.loads(get_sprite_meta_path(media_dir, item["rel_path"], media_type=str(item["root_id"])).read_text(encoding="utf-8"))
+        return meta if isinstance(meta, dict) and meta.get("cols") else None
+    except Exception:
+        return None
 
 
 # Partials (crash/kill) + legacy full-video copies (organizer streams originals directly).
@@ -128,9 +149,13 @@ class GenerationQueue:
     def regenerate_thumb(self, item_id: int) -> None:
         self.enqueue(item_id, "thumb", PRI_VISIBLE, force=True)
 
+    def prioritize_sprite(self, item_id: int) -> None:
+        """Player open: scrub sprite sheet next (skips already generated)."""
+        self.enqueue(item_id, "sprite", PRI_VISIBLE)
+
     def fill_background(self) -> int:
         n = 0
-        for kind, pri in (("thumb", PRI_BACKGROUND), ("preview", PRI_BACKGROUND + 10)):
+        for kind, pri in (("thumb", PRI_BACKGROUND), ("preview", PRI_BACKGROUND + 10), ("sprite", PRI_BACKGROUND + 20)):
             for item_id in self.store.pending_generation(kind):
                 self.enqueue(item_id, kind, pri)
                 n += 1
@@ -178,7 +203,30 @@ class GenerationQueue:
             return False  # root offline — retry on later fill, no fail count
         if kind == "thumb":
             return self._make_thumb(item, source, force=force)
+        if kind == "sprite":
+            return self._make_sprite(item, source, force=force)
         return self._make_preview(item, source, force=force)
+
+    def _make_sprite(self, item: dict[str, Any], source: Path, *, force: bool) -> bool:
+        dest = sprite_path(self.media_dir, item)
+        if not force and item["sprite_rev"] and dest.exists():
+            return True
+        if not force and item["sprite_fail"] >= MAX_FAIL:
+            return False
+        ok = generate_sprite_sheet(
+            source,
+            self.media_dir,
+            item["rel_path"],
+            media_type=str(item["root_id"]),
+            seek_based=True,
+            duration=item.get("duration"),
+        )
+        if ok:
+            self.store.update_item(item["id"], sprite_rev=_rev(), sprite_fail=0)
+            self.done += 1
+        else:
+            self.store.update_item(item["id"], sprite_fail=item["sprite_fail"] + 1)
+        return ok
 
     def _make_thumb(self, item: dict[str, Any], source: Path, *, force: bool) -> bool:
         dest = thumb_path(self.media_dir, item)

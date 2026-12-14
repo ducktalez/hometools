@@ -42,8 +42,10 @@ in `git log`.
 - MKV-Bewertung braucht `mkvpropedit` (aktuell übersprungen); große MP4s: Tag-Write evtl. teuer
 - Android-TV-Client (read/playback)
 - Auth/Pfad-Whitelist für `POST /api/organizer/roots` bei LAN-Betrieb
-- Verwaiste `sprites.jpg/.json` (vor Umstellung auf Vorschau-Clips) im Organizer-Cache aufräumen; DB-Spalten `sprite_*` ungenutzt
+- Verwaiste `sprites.jpg/.json` aus Organizer-Schema v1 (vor Vorschau-Clips) ggf. aufräumen — Sprites seit v7 wieder genutzt (Scrub-Vorschau), Pfad/Format prüfen
 - Vorschau-Clips (`core/preview_clip.py` + `clipPreview.ts`) auch im Video-Server statt Sprites?
+- Momente: Waveform/Audiokurve im Seekbar-Slot (`seekbar.ts` `.ht-pl-wave`) — Generator (ffmpeg `astats`/peaks) fehlt
+- Intro-Skip: nur ein Intro-Moment pro Video; ggf. Outro/Recap als weitere Flags
 
 ### Tags (core) in Audio/Video
 - `core/tags.py` an Audio-/Video-Server anbinden: Provider für Genre/Artist/Sprache/Serie, manuelle Tags + Votes (Speicher pro Server), Tag-Filter + Wolke in `app.ts`, `?tag=` in Catalog-API
@@ -102,8 +104,9 @@ Inhalt/enabled-Zustand unterscheidet sich.
 Roadmap (Hierarchie, je Ebene Core + Plug-ins):
 - L0 Shell · L1 Header (fertig) · L2 Toolbar/Filterleiste (nächster Schritt, Core + Capability-Flags)
 - L3 Content-Templates (Core; medienspezifische Plug-ins, z.B. Video-Sprachtabelle, Audio-Playlist-Tools)
-- L4 Player = **GRENZE**: Audio-Playerbar vs. Video-Overlay strukturell verschieden;
-  nur Controls-API/MediaSession/Queue geteilt, UI bleibt getrennt.
+- L4 Player: Bausteine geteilt (`webui/src/player/`: Seekbar, Scrub-Vorschau,
+  Controls, Momente, Intro-Skip), Layout bleibt medienspezifisch
+  (Audio-Playerbar vs. Video-Overlay). Siehe „Core-Player-Migration".
 
 Phase 2 (Toolbar) teilweise. Phase 3+ offen.Offline/„Downloaded"-View (`openOfflineLibrary()`) ging
 bisher über `showPlaylist()` + manuellen `headerTitle.textContent`-Patch
@@ -122,6 +125,21 @@ Offen:
 4. Video-Parity-Tests
 5. `_applyTrackViewMode`s Tabellen-Header-Inject-Hack aufräumen
    (totes `folder-filter-bar`-Div bereits entfernt, 2026-08-08)
+
+### Core-Player-Migration (Audio/Video/Channel)
+
+**Status:** Core-Bausteine in `webui/src/player/` fertig, nur Organizer nutzt sie.
+
+Offen:
+1. Video-Server: `timeline.ts`/`playerControls.ts`/`spritePreview.ts` →
+   `seekbar`/`controls`/`scrubPreview`. Sprites existieren schon
+   (`/api/video/sprites`). `timeline.ts::seekFraction` weicht bei Breite 0 ab — angleichen.
+2. Momente für Audio/Video: Speicher? (Shadow-Cache-JSON pro Server vs.
+   Organizer-DB teilen) + Endpunkte analog `/api/organizer/moments`. Bestehendes
+   Skip-Intro (`/api/video/intro`) → Intro-Moment mappen oder parallel lassen?
+3. Audio: Seekbar in Playerbar, Waveform-Slot statt Sprites.
+4. Channel: nur Live — Controls mit `time:false`, kein Seek; Momente sinnlos?
+5. CSS: Audio/Video-Bundle muss `styles/player.css` importieren; Variablen `--ht-*`.
 
 ### Smart-Playlist-Kaskaden (Phase 2)
 

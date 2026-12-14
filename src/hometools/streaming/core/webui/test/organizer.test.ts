@@ -39,6 +39,7 @@ function item(over: Partial<OrgItem> = {}): OrgItem {
     thumb_at: null,
     thumb_rev: 0,
     preview_rev: 0,
+    sprite_rev: 0,
     added_at: 1,
     moments: [],
     rating_in_file: true,
@@ -48,7 +49,7 @@ function item(over: Partial<OrgItem> = {}): OrgItem {
 }
 
 function mom(over: Partial<Moment> = {}): Moment {
-  return { id: 1, item_id: 7, t: 0, note: "", marks: [], is_thumb: false, ...over };
+  return { id: 1, item_id: 7, t: 0, length: 0, note: "", marks: [], is_thumb: false, is_intro: false, ...over };
 }
 
 describe("moment marks", () => {
@@ -78,6 +79,11 @@ describe("moment marks", () => {
     const html = markersHtml([mom({ t: 10, is_thumb: true, marks: ["<x>"] })], 100);
     expect(html).toContain('class="org-mark thumb"');
     expect(html).toContain("&lt;x&gt;");
+  });
+  it("markersHtml: span -> bar width, intro class", () => {
+    const html = markersHtml([mom({ t: 10, length: 20, is_intro: true })], 100);
+    expect(html).toContain('class="org-mark intro span"');
+    expect(html).toContain('style="left:10.00%;width:20.00%"');
   });
   it("layoutBubbles stacks overlapping, clamps right edge, hides overflow", () => {
     const slots = layoutBubbles(
@@ -208,18 +214,18 @@ describe("roots + player html", () => {
   it("playerHtml starts hidden with action buttons", () => {
     const html = playerHtml({ ...icons, prev: "", next: "", close: "", bookmark: "" });
     expect(html).toContain('class="org-player" hidden');
-    for (const cls of ["org-pl-moment", "org-pl-thumb", "org-pl-pip", "org-pl-dock", "org-pl-resize", "org-pl-mode", "org-pl-close"]) expect(html).toContain(cls);
+    for (const cls of ["org-pl-moment", "org-pl-momrow", "org-pl-pip", "org-pl-dock", "org-pl-resize", "org-pl-mode", "org-pl-close"]) expect(html).toContain(cls);
     expect(html).not.toContain("best");
   });
   it("playerHtml: no native controls, own control bar, lane + editor", () => {
     const html = playerHtml({ ...icons, prev: "", next: "", close: "", bookmark: "" });
     expect(html).not.toMatch(/<video[^>]*controls/);
-    for (const cls of ["org-pl-ctrl", "org-pl-play", "org-pl-time", "org-pl-mute", "org-pl-vol", "org-pl-fs", "org-pl-lane", "org-pl-wires", "org-pl-editor", "org-ed-input", "org-ed-note"])
+    for (const cls of ["ht-pl-ctrl", "ht-pl-play", "ht-pl-time", "ht-pl-mute", "ht-pl-vol", "ht-pl-fs", "ht-pl-introskip", "org-pl-lane", "ht-mom-ed", "ht-mom-ed-input", "ht-mom-ed-note", "ht-mom-ed-intro", "ht-pl-scrub", "ht-pl-marks"])
       expect(html).toContain(cls);
     expect(html).toContain('list="org-marks-dl"');
     expect(html).toContain("org-pl-tagin");
     expect(html).not.toContain("org-chip-del");
-    expect(html.indexOf("org-pl-moments")).toBeLessThan(html.indexOf("org-pl-ctrl"));
+    expect(html.indexOf("org-pl-moments")).toBeLessThan(html.indexOf("ht-pl-ctrl"));
   });
 
   it("player modes: F toggles float/overlay, pip/inline -> float", () => {

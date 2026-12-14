@@ -1,0 +1,211 @@
+/* Core player blocks (webui/src/player/*): seekbar, scrub preview, controls,
+   moment lane/pill/pins, moment editor. Theme via CSS vars with fallbacks
+   (organizer defines them; audio/video later). */
+.ht-pl-seek, .ht-mom-lane, .ht-mom-ed, .ht-pl-ctrl {
+  --ht-star: var(--star, #f5c518);
+  --ht-thumb: var(--thumb, #4aa3ff);
+  --ht-intro: var(--intro, #b388ff);
+  --ht-accent: var(--accent, #1db954);
+  --ht-text: var(--text, #f1f3f7);
+  --ht-sub: var(--sub, #9aa3b5);
+  --ht-surface: var(--surface, #181b22);
+  --ht-surface2: var(--surface2, #232733);
+  --ht-line: var(--line, #2d3240);
+  /* span fill opacity (bar + end lollipop), lollipop head size/gap */
+  --ht-span-mix: 45%;
+  --ht-pin-w: 4.2rem;
+  --ht-pin-h: 18px;
+  --ht-pin-gap: 14px;
+}
+
+/* -- buttons ----------------------------------------------------------------- */
+.ht-pl-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; height: 34px; min-width: 34px;
+  padding: 0 0.5rem; border: 0; border-radius: 6px; background: var(--ht-surface2); color: var(--ht-text);
+  font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.ht-pl-btn:hover { background: var(--ht-line); }
+.ht-pl-btn[hidden] { display: none; }
+.ht-pl-btn svg { width: 18px; height: 18px; flex: none; }
+
+/* -- seekbar ----------------------------------------------------------------- */
+.ht-pl-seek {
+  position: relative; height: 14px; border-radius: 3px; background: var(--ht-surface2); cursor: pointer; touch-action: none;
+}
+.ht-pl-seek.live { cursor: default; }
+.ht-pl-wave, .ht-pl-over { position: absolute; inset: 0; pointer-events: none; }
+.ht-pl-progress {
+  position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px 0 0 3px;
+  background: rgba(29, 185, 84, 0.35); pointer-events: none;
+}
+.ht-pl-seek.seeking .ht-pl-progress { background: rgba(29, 185, 84, 0.55); }
+.ht-pl-marks { position: absolute; inset: 0; }
+
+/* -- scrub preview (sprite frame + time) ------------------------------------- */
+.ht-pl-scrub {
+  position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 4; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.ht-pl-scrub[hidden] { display: none; }
+.ht-pl-seek:has(.ht-mom-pin:not([hidden])) ~ .ht-pl-scrub { bottom: calc(100% + var(--ht-pin-gap, 6px) + var(--ht-pin-h, 18px) + 4px); }
+.ht-pl-scrub-img { display: none; width: 160px; height: auto; border-radius: 4px; background: #000; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
+.ht-pl-scrub.has-img .ht-pl-scrub-img { display: block; }
+.ht-pl-scrub-t {
+  padding: 1px 5px; border-radius: 4px; background: rgba(0, 0, 0, 0.85); color: var(--ht-text, #fff);
+  font-size: 0.72rem; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+
+/* -- moment marks (bars on seekbar; span = width) ---------------------------- */
+.ht-mom-mark {
+  --mc: var(--ht-star);
+  position: absolute; top: 0; height: 100%; width: 6px; margin-left: -3px; padding: 0; border: 0;
+  background: var(--mc); pointer-events: none; transition: transform 0.12s, box-shadow 0.12s;
+}
+.ht-mom-mark.thumb { --mc: var(--ht-thumb); }
+.ht-mom-mark.intro { --mc: var(--ht-intro); }
+.ht-mom-mark.span { margin-left: 0; min-width: 6px; border-radius: 2px; background: color-mix(in srgb, var(--mc) var(--ht-span-mix), transparent); box-shadow: inset 2px 0 0 var(--mc); }
+.ht-mom-mark.hl, .ht-mom-mark.active { transform: scaleY(1.5); box-shadow: 0 0 6px var(--mc); z-index: 1; }
+.ht-mom-mark.span.hl, .ht-mom-mark.span.active { box-shadow: inset 2px 0 0 var(--mc), 0 0 6px var(--mc); }
+
+/* -- lollipop pins (1px stem at exact time + head above track) --------------- */
+.ht-mom-pin {
+  --mc: var(--ht-star);
+  position: absolute; z-index: 5; bottom: 0; width: 1px; height: calc(100% + var(--ht-pin-gap) + var(--ht-pin-h));
+  background: var(--mc); pointer-events: none;
+}
+.ht-mom-pin[hidden] { display: none; }
+.ht-mom-pin.thumb { --mc: var(--ht-thumb); }
+.ht-mom-pin.intro { --mc: var(--ht-intro); }
+.ht-mom-pin.end { background: color-mix(in srgb, var(--mc) var(--ht-span-mix), transparent); }
+.ht-mom-pill {
+  position: absolute; top: 0; left: 0; display: flex; align-items: stretch; box-sizing: border-box;
+  width: var(--ht-pin-w); height: var(--ht-pin-h); border-radius: calc(var(--ht-pin-h) / 2); overflow: hidden;
+  background: var(--mc); color: #111; font-size: 0.72rem; line-height: var(--ht-pin-h);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); pointer-events: auto;
+}
+/* start head sits right of its stem (flip: left); end head left of it (flip: right) */
+.ht-mom-pin.start .ht-mom-pill { border-top-left-radius: 0; }
+.ht-mom-pin.start .ht-mom-pill.flip { left: auto; right: 0; border-top-left-radius: inherit; border-top-right-radius: 0; }
+.ht-mom-pin.end .ht-mom-pill {
+  left: auto; right: 0; border-top-right-radius: 0; justify-content: center; pointer-events: none;
+  background: color-mix(in srgb, var(--mc) var(--ht-span-mix), transparent); color: var(--ht-text);
+}
+.ht-mom-pin.end .ht-mom-pill.flip { right: auto; left: 0; border-top-right-radius: inherit; border-top-left-radius: 0; }
+.ht-mom-pill-l {
+  flex: 1 1 auto; min-width: 0; padding: 0 0.35rem; border: 0; background: none; color: inherit;
+  font: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+}
+.ht-mom-pill-t { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ht-mom-grip { flex: none; width: 12px; position: relative; cursor: ew-resize; touch-action: none; background: rgba(0, 0, 0, 0.18); }
+.ht-mom-grip::after { content: ""; position: absolute; top: 4px; bottom: 4px; left: 5px; width: 2px; border-radius: 1px; background: rgba(0, 0, 0, 0.55); }
+.ht-mom-grip:hover { background: rgba(0, 0, 0, 0.3); }
+.ht-mom-pin.ro .ht-mom-grip { display: none; }
+/* drag handle = stem part above the track (pointer then sits exactly on the time) */
+.ht-mom-hit {
+  position: absolute; top: 0; left: -4px; width: 9px; height: calc(var(--ht-pin-gap) + var(--ht-pin-h));
+  cursor: ew-resize; pointer-events: auto; touch-action: none;
+}
+.ht-mom-pin.ro .ht-mom-hit { display: none; }
+.ht-mom-pin.dragging .ht-mom-pill { box-shadow: 0 0 10px var(--mc); }
+
+/* -- bubble lane above track ------------------------------------------------- */
+.ht-mom-lane { position: relative; height: 0; transition: height 0.12s ease; }
+.ht-mom-bubble {
+  --mc: var(--ht-star);
+  position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 0.2rem;
+  max-width: 220px; height: 18px; padding: 0 0.4rem; border: 0; border-radius: 9px;
+  background: var(--ht-surface2); color: var(--ht-text); font: inherit; font-size: 0.72rem; line-height: 18px;
+  white-space: nowrap; cursor: default; box-shadow: inset 0 0 0 1px var(--mc);
+  transition: background 0.12s, box-shadow 0.12s, transform 0.12s;
+}
+.ht-mom-bubble span { overflow: hidden; text-overflow: ellipsis; }
+.ht-mom-bubble svg { width: 12px; height: 12px; color: var(--mc); }
+.ht-mom-bubble.thumb, .ht-mom-stem.thumb { --mc: var(--ht-thumb); }
+.ht-mom-bubble.intro, .ht-mom-stem.intro { --mc: var(--ht-intro); }
+.ht-mom-bubble[hidden], .ht-mom-stem[hidden] { display: none; }
+.ht-mom-stem {
+  --mc: var(--ht-star);
+  position: absolute; z-index: 1; bottom: 0; width: 1px; margin-left: -0.5px;
+  background: var(--mc); opacity: 0.55; pointer-events: none;
+}
+.ht-mom-bubble.hl { background: var(--ht-line); box-shadow: inset 0 0 0 1px var(--mc), 0 0 8px var(--mc); }
+.ht-mom-bubble.active { box-shadow: inset 0 0 0 1px var(--mc), 0 0 8px var(--mc); }
+.ht-mom-stem.hl, .ht-mom-stem.active { opacity: 1; width: 2px; margin-left: -1px; }
+
+/* -- chips (click -> edit tab slides out) ------------------------------------ */
+.ht-mom-chip {
+  --chip-c: var(--ht-star, var(--star));
+  position: relative; display: inline-flex; align-items: center; height: 22px; border-radius: 999px; background: var(--ht-surface2, var(--surface2));
+  font-size: 0.8rem; box-shadow: inset 0 0 0 1px var(--chip-c); transition: box-shadow 0.12s, border-radius 0.25s ease;
+}
+.ht-mom-chip button { border: 0; background: none; color: var(--text, #f1f3f7); padding: 0 0.5rem; height: 100%; cursor: pointer; line-height: 1; border-radius: inherit; font: inherit; }
+.ht-mom-chip button:hover { background: var(--line, #2d3240); }
+.ht-mom-chip svg { width: 14px; height: 14px; }
+.ht-mom-chip.thumb { --chip-c: var(--thumb, #4aa3ff); }
+.ht-mom-chip.intro { --chip-c: var(--intro, #b388ff); }
+.ht-mom-chip.editing { --chip-c: var(--accent, #1db954); }
+.ht-mom-chip.open { border-radius: 999px 0 0 999px; }
+.ht-mom-chip-x {
+  position: absolute; z-index: 3; left: 100%; top: 0; bottom: 0; width: 0; overflow: hidden;
+  border-radius: 0 999px 999px 0; background: var(--surface2, #232733);
+  --ring: inset 0 1px 0 var(--chip-c), inset -1px 0 0 var(--chip-c), inset 0 -1px 0 var(--chip-c);
+  box-shadow: var(--ring);
+  transition: width 0.3s ease, box-shadow 0.12s;
+}
+.ht-mom-chip.open .ht-mom-chip-x { width: 28px; }
+.ht-mom-chip-x .ht-mom-chip-edit { position: absolute; right: 0; top: 0; width: 28px; padding: 0 0.45rem 0 0.35rem; }
+.ht-mom-chip-t { display: inline-flex; align-items: center; gap: 0.25rem; max-width: 320px; font-variant-numeric: tabular-nums; }
+.ht-mom-chip.thumb .ht-mom-chip-t svg, .ht-mom-chip.intro .ht-mom-chip-t svg { color: var(--chip-c); }
+.ht-mom-chip-marks { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht-mom-chip-note { color: var(--sub, #9aa3b5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht-mom-chip-edit { color: var(--sub, #9aa3b5) !important; }
+.ht-mom-chip.hl { box-shadow: inset 0 0 0 1px var(--chip-c), 0 0 8px var(--chip-c); }
+.ht-mom-chip.hl .ht-mom-chip-x { box-shadow: var(--ring), 4px 0 8px -2px var(--chip-c); }
+.ht-mom-chip.active { box-shadow: 0 0 0 1px var(--chip-c), 0 0 8px var(--chip-c); }
+
+/* -- control bar ------------------------------------------------------------- */
+.ht-pl-ctrl { display: flex; align-items: center; gap: 0.35rem; flex: none; }
+.ht-pl-time { font-size: 0.8rem; color: var(--ht-sub); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ht-pl-hint { font-size: 0.8rem; color: var(--ht-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ht-pl-spacer { flex: 1; }
+.ht-pl-slot { display: contents; }
+.ht-pl-vol { width: 90px; accent-color: var(--ht-accent); }
+.ht-pl-introskip { color: var(--ht-sub); }
+.ht-pl-introskip.on { color: var(--ht-intro); box-shadow: inset 0 0 0 1px var(--ht-intro); }
+
+/* -- moment editor ----------------------------------------------------------- */
+.ht-mom-ed {
+  display: flex; flex-direction: column; gap: 0.35rem; flex: none; padding: 0.45rem; border-radius: 8px;
+  background: var(--ht-surface2); box-shadow: inset 0 0 0 1px var(--ht-line);
+}
+.ht-mom-ed[hidden] { display: none; }
+.ht-mom-ed-head { display: flex; align-items: center; gap: 0.3rem; flex-wrap: wrap; }
+.ht-mom-ed-head .ht-pl-btn { height: 28px; min-width: 28px; font-size: 0.8rem; color: var(--ht-sub); background: var(--ht-surface); }
+.ht-mom-ed-head .ht-pl-btn:hover { background: var(--ht-line); color: var(--ht-text); }
+.ht-mom-ed-thumb.on { color: var(--ht-thumb) !important; box-shadow: inset 0 0 0 1px var(--ht-thumb); cursor: default; }
+.ht-mom-ed-thumb.on:hover { background: var(--ht-surface) !important; }
+.ht-mom-ed-intro.on { color: var(--ht-intro) !important; box-shadow: inset 0 0 0 1px var(--ht-intro); }
+.ht-mom-ed-t {
+  border: 0; background: none; color: var(--ht-star); font: inherit; font-size: 0.85rem; cursor: pointer;
+  font-variant-numeric: tabular-nums; padding: 0 0.3rem;
+}
+.ht-mom-ed-len { font-size: 0.8rem; color: var(--ht-sub); font-variant-numeric: tabular-nums; }
+.ht-mom-ed-marks {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; padding: 0.2rem 0.3rem; border-radius: 6px;
+  background: var(--ht-surface); border: 1px solid var(--ht-line);
+}
+.ht-mom-ed-marks:focus-within { border-color: var(--ht-accent); }
+.ht-mom-ed-pills { display: contents; }
+.ht-mom-pill-tag {
+  display: inline-flex; align-items: center; gap: 0.1rem; height: 22px; padding: 0 0.1rem 0 0.5rem; border-radius: 11px;
+  background: var(--ht-surface2); box-shadow: inset 0 0 0 1px var(--ht-star); font-size: 0.78rem;
+}
+.ht-mom-pill-x { border: 0; background: none; color: var(--ht-sub); cursor: pointer; line-height: 0; padding: 2px; border-radius: 50%; }
+.ht-mom-pill-x:hover { color: var(--ht-text); background: var(--ht-line); }
+.ht-mom-pill-x svg { width: 12px; height: 12px; }
+.ht-mom-ed-input, .ht-mom-ed-note {
+  flex: 1 1 140px; min-width: 120px; height: 26px; border: 0; background: none; color: var(--ht-text); font: inherit; font-size: 0.85rem;
+  outline: none;
+}
+.ht-mom-ed-note { flex: none; width: 100%; padding: 0 0.5rem; border-radius: 6px; background: var(--ht-surface); border: 1px solid var(--ht-line); height: 30px; }
+.ht-mom-ed-note:focus { border-color: var(--ht-accent); }

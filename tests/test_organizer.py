@@ -214,6 +214,63 @@ def test_store_thumb_flag_exclusive_and_cleanup(store, tmp_path):
     assert store.get_item(a)["thumb_at"] is None
 
 
+def test_store_moment_span_and_intro(store, tmp_path):
+    rid = store.add_root(tmp_path)["id"]
+    a = store.insert_item(rid, "v.mp4", size=1, mtime=1, fingerprint="a")
+    store.update_item(a, duration=100.0)
+    m = store.add_moment(a, 10.0)
+    assert m["length"] == 0.0 and m["is_intro"] is False  # new = point
+    assert store.update_moment(m["id"], length=15.0)["length"] == 15.0
+    # left pin: start later, end fixed (client sends both)
+    moved = store.update_moment(m["id"], t=12.0, length=13.0)
+    assert (moved["t"], moved["length"]) == (12.0, 13.0)
+    # clamp to duration
+    clamped = store.update_moment(m["id"], t=95.0, length=30.0)
+    assert (clamped["t"], clamped["length"]) == (95.0, 5.0)
+    assert store.update_moment(m["id"], t=200.0)["t"] == 100.0
+    # merge with length extends span
+    p = store.add_moment(a, 40.0, merge_window=0)
+    merged = store.add_moment(a, 41.0, length=9.0, merge_window=2.0)
+    assert merged["id"] == p["id"] and merged["length"] == 10.0  # covers 41+9 from 40
+
+    intro = store.add_moment(a, 0.0, length=30.0, is_intro=True)
+    assert intro["is_intro"] is True and intro["length"] == 30.0
+    store.update_moment(p["id"], is_intro=True)  # exclusive; old intro kept (has span)
+    flags = {x["id"]: x["is_intro"] for x in store.moments_for(a)}
+    assert flags[p["id"]] is True and flags[intro["id"]] is False
+    assert store.update_moment(p["id"], is_intro=False)["is_intro"] is False
+
+    # empty moment with span or intro flag survives losing thumb
+    q = store.add_moment(a, 70.0, is_intro=True, merge_window=0)
+    store.set_thumb(a, 70.0)
+    store.set_thumb(a, 80.0)
+    assert store.get_moment(q["id"]) is not None
+
+
+def test_store_migration_v7_moment_columns(tmp_path):
+    import sqlite3
+
+    from hometools.streaming.organizer.store import MIGRATIONS
+
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    conn.executescript(";".join(MIGRATIONS[:6]) + "; PRAGMA user_version=6;")
+    conn.execute("INSERT INTO roots (path, added_at) VALUES ('/x', 0)")
+    conn.execute("INSERT INTO items (root_id, rel_path, added_at, sprite_rev, sprite_fail) VALUES (1, 'a.mp4', 0, 5, 3)")
+    conn.execute("INSERT INTO moments (item_id, t, created_at, is_thumb) VALUES (1, 4.0, 0, 1)")
+    conn.commit()
+    conn.close()
+    s = OrganizerStore(db)
+    try:
+        assert s.schema_version == len(MIGRATIONS)
+        item = s.get_item(1)
+        assert item["sprite_rev"] == 0 and item["sprite_fail"] == 0
+        assert item["moments"][0]["length"] == 0.0 and item["moments"][0]["is_intro"] is False
+        assert s.pending_generation("sprite") == [1]
+    finally:
+        s.close()
+
+
 def test_store_migration_v4_thumb_at(tmp_path):
     import sqlite3
 
@@ -415,6 +472,38 @@ def test_queue_process_preview(store, tmp_path, monkeypatch):
     assert store.get_item(iid)["preview_fail"] == 1
 
 
+def test_queue_process_sprite(store, tmp_path, monkeypatch):
+    from hometools.streaming.organizer import jobs
+
+    lib = tmp_path / "lib"
+    _write(lib / "v.mp4")
+    rid = store.add_root(lib)["id"]
+    iid = store.insert_item(rid, "v.mp4", size=1, mtime=1, fingerprint="f")
+    store.update_item(iid, duration=60.0)
+    seen = {}
+
+    def fake_sprite(src, cache_dir, rel, *, media_type, seek_based, duration):
+        seen.update(media_type=media_type, seek_based=seek_based, duration=duration)
+        _write(jobs.get_sprite_path(cache_dir, rel, media_type=media_type), b"jpg")
+        meta = jobs.get_sprite_meta_path(cache_dir, rel, media_type=media_type)
+        meta.write_text(json.dumps({"cols": 4, "rows": 1, "frame_w": 160, "frame_h": 90, "count": 4, "interval": 15}))
+        return True
+
+    monkeypatch.setattr(jobs, "generate_sprite_sheet", fake_sprite)
+    q = GenerationQueue(store, tmp_path / "media")
+    assert q.process(iid, "sprite") is True
+    assert seen == {"media_type": str(rid), "seek_based": True, "duration": 60.0}
+    item = store.get_item(iid)
+    assert item["sprite_rev"] > 0 and store.counts()["sprites"] == 1
+    assert jobs.read_sprite_meta(tmp_path / "media", item)["cols"] == 4
+    q.prioritize_sprite(iid)
+    assert q.pending == 1
+
+    monkeypatch.setattr(jobs, "generate_sprite_sheet", lambda *a, **k: False)
+    assert q.process(iid, "sprite", force=True) is False
+    assert store.get_item(iid)["sprite_fail"] == 1
+
+
 def test_store_migrates_v1_to_preview_columns(tmp_path):
     import sqlite3
 
@@ -580,6 +669,31 @@ def test_server_items_rating_moments(client, monkeypatch):
     assert client.get("/api/organizer/items/99999").status_code == 404
 
 
+def test_server_moment_span_intro_and_sprites(client, monkeypatch):
+    from hometools.streaming.organizer import jobs
+
+    iid = client.get("/api/organizer/items").json()["items"][0]["id"]
+    r = client.post(f"/api/organizer/items/{iid}/moments", json={"t": 2, "length": 20, "is_intro": True, "merge": False}).json()
+    assert r["moment"]["length"] == 20 and r["moment"]["is_intro"] is True
+    mid = r["moment"]["id"]
+    r = client.patch(f"/api/organizer/moments/{mid}", json={"t": 5, "length": 17}).json()
+    assert (r["moment"]["t"], r["moment"]["length"]) == (5, 17)
+    assert client.patch(f"/api/organizer/moments/{mid}", json={"length": -1}).status_code == 422
+    assert client.patch(f"/api/organizer/moments/{mid}", json={"is_intro": False}).json()["moment"]["is_intro"] is False
+
+    app_state = client.app_state
+    item = app_state.store.get_item(iid)
+    media = app_state.queue.media_dir
+    _write(jobs.sprite_path(media, item), b"jpg")
+    meta = jobs.get_sprite_meta_path(media, item["rel_path"], media_type=str(item["root_id"]))
+    meta.write_text(json.dumps({"cols": 2, "rows": 1, "frame_w": 160, "frame_h": 90, "count": 2, "interval": 5}))
+    app_state.store.update_item(iid, sprite_rev=123)
+    got = client.get(f"/api/organizer/items/{iid}/sprites").json()
+    assert got["url"] == f"/organizer/sprite/{iid}?v=123" and got["cols"] == 2
+    assert client.get(f"/organizer/sprite/{iid}").status_code == 200
+    assert client.get(f"/api/organizer/items/{iid}").json()["item"]["sprite_rev"] == 123
+
+
 def test_server_tags(client):
     iid = client.get("/api/organizer/items").json()["items"][0]["id"]
     item = client.get(f"/api/organizer/items/{iid}").json()["item"]
@@ -607,6 +721,8 @@ def test_server_media_404_until_generated(client):
     assert client.get(f"/organizer/thumb/{iid}").status_code == 404
     assert client.get(f"/api/organizer/items/{iid}/preview").status_code == 404
     assert client.get(f"/organizer/preview/{iid}").status_code == 404
+    assert client.get(f"/api/organizer/items/{iid}/sprites").status_code == 404
+    assert client.get(f"/organizer/sprite/{iid}").status_code == 404
     assert client.app_state.queue.pending >= 1  # prioritized
     r = client.get(f"/organizer/stream/{iid}")
     assert r.status_code in (200, 206)

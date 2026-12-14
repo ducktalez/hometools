@@ -39,6 +39,7 @@ from hometools.streaming.core.server_utils import (
     SVG_REFRESH,
     SVG_SHRINK,
     SVG_SHUFFLE,
+    SVG_SKIP_INTRO,
     SVG_STAR,
     SVG_STAR_EMPTY,
     SVG_TAG,
@@ -49,7 +50,15 @@ from hometools.streaming.core.server_utils import (
     mount_static_assets,
 )
 from hometools.streaming.organizer.file_rating import RatingSync, supports_file_rating
-from hometools.streaming.organizer.jobs import PRI_BACKGROUND, GenerationQueue, cleanup_media_dir, preview_path, thumb_path
+from hometools.streaming.organizer.jobs import (
+    PRI_BACKGROUND,
+    GenerationQueue,
+    cleanup_media_dir,
+    preview_path,
+    read_sprite_meta,
+    sprite_path,
+    thumb_path,
+)
 from hometools.streaming.organizer.scanner import Scanner
 from hometools.streaming.organizer.store import MERGE_WINDOW, SORTS, OrganizerStore
 
@@ -61,7 +70,6 @@ _HIDDEN_FIELDS = (
     "fingerprint",
     "thumb_fail",
     "preview_fail",
-    "sprite_rev",
     "sprite_fail",
     "probed",
     "missing_since",
@@ -94,6 +102,7 @@ ICONS = {
     "tag": SVG_TAG,
     "film": SVG_FILM,
     "music": SVG_MUSIC,
+    "skipIntro": SVG_SKIP_INTRO,
 }
 
 
@@ -103,17 +112,21 @@ class RatingBody(BaseModel):
 
 class MomentBody(BaseModel):
     t: float = Field(ge=0)
+    length: float = Field(default=0, ge=0)
     note: str = ""
     marks: list[str] = Field(default_factory=list)
     is_thumb: bool = False
+    is_intro: bool = False
     merge: bool = True
 
 
 class MomentPatch(BaseModel):
     t: float | None = Field(default=None, ge=0)
+    length: float | None = Field(default=None, ge=0)
     note: str | None = None
     marks: list[str] | None = None
     is_thumb: bool | None = None
+    is_intro: bool | None = None
 
 
 class ThumbBody(BaseModel):
@@ -188,6 +201,7 @@ def create_app(
     def _on_item_changed(item_id: int) -> None:
         queue.enqueue(item_id, "thumb")
         queue.enqueue(item_id, "preview", PRI_BACKGROUND + 10)
+        queue.enqueue(item_id, "sprite", PRI_BACKGROUND + 20)
 
     scanner = Scanner(store, media_dir, on_item_changed=_on_item_changed)
 
@@ -294,6 +308,16 @@ def create_app(
             raise HTTPException(status_code=404, detail="preview not generated yet")
         return {"ok": True, "url": f"/organizer/preview/{item_id}?v={item['preview_rev']}", **meta}
 
+    @app.get("/api/organizer/items/{item_id}/sprites")
+    def sprite_meta(item_id: int) -> dict[str, Any]:
+        """Scrub sprite sheet meta + image URL; 404 + high-priority job when missing."""
+        item = _item_or_404(item_id)
+        meta = read_sprite_meta(media_dir, item) if item["sprite_rev"] else None
+        if meta is None or not sprite_path(media_dir, item).exists():
+            queue.prioritize_sprite(item_id)
+            raise HTTPException(status_code=404, detail="sprite not generated yet")
+        return {"ok": True, "url": f"/organizer/sprite/{item_id}?v={item['sprite_rev']}", **meta}
+
     # -- tags -----------------------------------------------------------------
 
     @app.get("/api/organizer/tags")
@@ -345,6 +369,8 @@ def create_app(
                 body.note,
                 marks=body.marks,
                 is_thumb=body.is_thumb,
+                is_intro=body.is_intro,
+                length=body.length,
                 merge_window=MERGE_WINDOW if body.merge else 0.0,
             )
         if moment is None:
@@ -358,7 +384,15 @@ def create_app(
         if before is None:
             raise HTTPException(status_code=404, detail="moment not found")
         with _thumb_watch(before["item_id"]):
-            moment = store.update_moment(moment_id, note=body.note, marks=body.marks, is_thumb=body.is_thumb, t=body.t)
+            moment = store.update_moment(
+                moment_id,
+                note=body.note,
+                marks=body.marks,
+                is_thumb=body.is_thumb,
+                t=body.t,
+                length=body.length,
+                is_intro=body.is_intro,
+            )
         if moment is None:
             raise HTTPException(status_code=404, detail="moment not found")
         iid = moment["item_id"]
@@ -395,6 +429,15 @@ def create_app(
             queue.prioritize([item_id])
             raise HTTPException(status_code=404, detail="not generated yet")
         return FileResponse(path, media_type="video/mp4", headers={"Cache-Control": _IMMUTABLE})
+
+    @app.get("/organizer/sprite/{item_id}")
+    def sprite(item_id: int) -> FileResponse:
+        item = _item_or_404(item_id)
+        path = sprite_path(media_dir, item)
+        if not item["sprite_rev"] or not path.exists():
+            queue.prioritize_sprite(item_id)
+            raise HTTPException(status_code=404, detail="not generated yet")
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": _IMMUTABLE})
 
     @app.get("/organizer/stream/{item_id}")
     def stream(item_id: int):

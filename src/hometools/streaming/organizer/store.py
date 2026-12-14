@@ -1,8 +1,9 @@
 """SQLite store for the media organizer.
 
 Tables: ``roots`` (watched folders), ``items`` (one row per video file),
-``moments`` (key moments per item: ``t``, note in ``label``, ``is_thumb`` —
-exactly one per item while it has moments; ``is_best`` unused since v5),
+``moments`` (key moments per item: ``t`` + ``length`` span (0 = point), note
+in ``label``, ``is_thumb`` — exactly one per item while it has moments;
+``is_intro`` — max one, range skipped by player; ``is_best`` unused since v5),
 ``moment_marks`` (free
 marks per moment, e.g. "Explosion"; repeatable across moments), ``item_tags``
 (manual tags per item) + ``tag_votes`` (votes on any item tag, see
@@ -162,6 +163,14 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_tag_votes_item ON tag_votes(item_id);
     """,
+    # v7: moment span (``length`` s, 0 = point) + intro flag (max one per item,
+    # range [t, t+length) auto-skipped by player). Sprite sheets back for
+    # player scrub preview: reset revs (old pre-v2 files not trusted).
+    """
+    ALTER TABLE moments ADD COLUMN length REAL NOT NULL DEFAULT 0;
+    ALTER TABLE moments ADD COLUMN is_intro INTEGER NOT NULL DEFAULT 0;
+    UPDATE items SET sprite_rev = 0, sprite_fail = 0;
+    """,
 ]
 
 MERGE_WINDOW = 2.0
@@ -170,7 +179,7 @@ MARKS_MAX = 20
 TAGS_MAX = 50
 _RESOLVER = TagResolver()
 NOTE_MAX_LEN = 500
-_MOMENT_COLS = "id, item_id, t, label, is_thumb"
+_MOMENT_COLS = "id, item_id, t, length, label, is_thumb, is_intro"
 
 SORTS = ("date", "rating", "duration", "name", "random")
 MAX_FAIL = 2
@@ -191,8 +200,10 @@ _ITEM_COLUMNS = {
     "thumb_at",
     "thumb_rev",
     "preview_rev",
+    "sprite_rev",
     "thumb_fail",
     "preview_fail",
+    "sprite_fail",
     "missing_since",
 }
 
@@ -455,8 +466,10 @@ class OrganizerStore:
 
     @_safe(list)
     def pending_generation(self, kind: str) -> list[int]:
-        """Item ids still lacking a thumbnail (``thumb``) or preview clip (``preview``)."""
-        col, fail = ("thumb_rev", "thumb_fail") if kind == "thumb" else ("preview_rev", "preview_fail")
+        """Item ids still lacking a thumbnail (``thumb``), preview clip (``preview``) or sprite sheet (``sprite``)."""
+        col, fail = {"thumb": ("thumb_rev", "thumb_fail"), "sprite": ("sprite_rev", "sprite_fail")}.get(
+            kind, ("preview_rev", "preview_fail")
+        )
         with self._lock:
             rows = self._conn.execute(
                 f"SELECT id FROM items WHERE missing_since IS NULL AND {col} = 0 AND {fail} < ? ORDER BY mtime DESC",
@@ -482,10 +495,16 @@ class OrganizerStore:
             row = self._conn.execute(
                 """SELECT COUNT(*) AS total,
                           SUM(CASE WHEN thumb_rev > 0 THEN 1 ELSE 0 END) AS thumbs,
-                          SUM(CASE WHEN preview_rev > 0 THEN 1 ELSE 0 END) AS previews
+                          SUM(CASE WHEN preview_rev > 0 THEN 1 ELSE 0 END) AS previews,
+                          SUM(CASE WHEN sprite_rev > 0 THEN 1 ELSE 0 END) AS sprites
                    FROM items WHERE missing_since IS NULL"""
             ).fetchone()
-        return {"total": row["total"] or 0, "thumbs": row["thumbs"] or 0, "previews": row["previews"] or 0}
+        return {
+            "total": row["total"] or 0,
+            "thumbs": row["thumbs"] or 0,
+            "previews": row["previews"] or 0,
+            "sprites": row["sprites"] or 0,
+        }
 
     # -- rating ---------------------------------------------------------------
 
@@ -610,10 +629,32 @@ class OrganizerStore:
 
     def _drop_if_empty(self, moment_id: int) -> None:
         self._conn.execute(
-            "DELETE FROM moments WHERE id = ? AND label = '' AND is_thumb = 0 "
+            "DELETE FROM moments WHERE id = ? AND label = '' AND is_thumb = 0 AND is_intro = 0 AND length = 0 "
             "AND NOT EXISTS (SELECT 1 FROM moment_marks WHERE moment_id = ?)",
             (moment_id, moment_id),
         )
+
+    def _claim_intro(self, item_id: int, moment_id: int) -> None:
+        """*moment_id* sole intro moment; previous holder dropped if left empty."""
+        self._conn.execute("UPDATE moments SET is_intro = 1 WHERE id = ?", (moment_id,))
+        prev = [
+            int(r["id"])
+            for r in self._conn.execute("SELECT id FROM moments WHERE item_id = ? AND is_intro = 1 AND id != ?", (item_id, moment_id))
+        ]
+        self._conn.execute("UPDATE moments SET is_intro = 0 WHERE item_id = ? AND id != ?", (item_id, moment_id))
+        for pid in prev:
+            self._drop_if_empty(pid)
+
+    def _clamp_span(self, item_id: int, t: float, length: float) -> tuple[float, float]:
+        """``t >= 0``, ``length >= 0``, ``t + length <= duration`` (when known)."""
+        t = max(0.0, float(t))
+        length = max(0.0, float(length))
+        row = self._conn.execute("SELECT duration FROM items WHERE id = ?", (item_id,)).fetchone()
+        duration = float(row["duration"]) if row and row["duration"] else 0.0
+        if duration > 0:
+            t = min(t, duration)
+            length = min(length, duration - t)
+        return t, length
 
     def _claim_thumb(self, item_id: int, moment_id: int) -> None:
         """*moment_id* sole thumbnail moment; previous holder dropped if left empty."""
@@ -654,29 +695,32 @@ class OrganizerStore:
         *,
         marks: Iterable[str] | None = None,
         is_thumb: bool = False,
+        is_intro: bool = False,
+        length: float = 0.0,
         merge_window: float = 0.0,
     ) -> dict[str, Any] | None:
-        """Add moment; within *merge_window* s of an existing one, marks/note/thumb attach there.
+        """Add moment; within *merge_window* s of an existing one, marks/note/flags attach there.
 
+        *length* > 0 on merge extends target span to cover ``t + length``.
         First moment of an item becomes thumbnail automatically.
         Returned dict carries ``merged`` (True = existing moment extended).
         """
-        t = max(0.0, float(t))
         names = normalize_marks(marks or [])
         note = (note or "").strip()
         with self._lock, self._conn:
             if self._conn.execute("SELECT 1 FROM items WHERE id = ?", (item_id,)).fetchone() is None:
                 return None
+            t, length = self._clamp_span(item_id, t, length)
             target = None
             if merge_window > 0:
                 target = self._conn.execute(
-                    "SELECT id, label FROM moments WHERE item_id = ? AND ABS(t - ?) <= ? ORDER BY ABS(t - ?) LIMIT 1",
+                    "SELECT id, t, length, label FROM moments WHERE item_id = ? AND ABS(t - ?) <= ? ORDER BY ABS(t - ?) LIMIT 1",
                     (item_id, t, merge_window, t),
                 ).fetchone()
             if target is None:
                 cur = self._conn.execute(
-                    "INSERT INTO moments (item_id, t, label, is_thumb, created_at) VALUES (?, ?, ?, 0, ?)",
-                    (item_id, t, note[:NOTE_MAX_LEN], time.time()),
+                    "INSERT INTO moments (item_id, t, length, label, is_thumb, created_at) VALUES (?, ?, ?, ?, 0, ?)",
+                    (item_id, t, length, note[:NOTE_MAX_LEN], time.time()),
                 )
                 mid = int(cur.lastrowid)
                 self._set_marks(mid, names)
@@ -689,8 +733,15 @@ class OrganizerStore:
                     self._conn.execute(
                         "UPDATE moments SET label = ? WHERE id = ?", ((old + "; " + note if old else note)[:NOTE_MAX_LEN], mid)
                     )
+                if length > 0:
+                    t0 = float(target["t"])
+                    end = max(t0 + float(target["length"]), t + length)
+                    _, span = self._clamp_span(item_id, t0, end - t0)
+                    self._conn.execute("UPDATE moments SET length = ? WHERE id = ?", (span, mid))
             if is_thumb:
                 self._claim_thumb(item_id, mid)
+            if is_intro:
+                self._claim_intro(item_id, mid)
             self._ensure_thumb(item_id)
             moment = self._moment(mid)
         if moment is not None:
@@ -706,18 +757,29 @@ class OrganizerStore:
         marks: Iterable[str] | None = None,
         is_thumb: bool | None = None,
         t: float | None = None,
+        length: float | None = None,
+        is_intro: bool | None = None,
     ) -> dict[str, Any] | None:
-        """Patch moment. ``is_thumb=False`` ignored (thumb only moves by claiming another)."""
+        """Patch moment. ``is_thumb=False`` ignored (thumb only moves by claiming another).
+
+        ``is_intro`` True claims (other intro cleared), False clears. Span clamped to duration.
+        """
         with self._lock, self._conn:
             row = self._conn.execute("SELECT * FROM moments WHERE id = ?", (moment_id,)).fetchone()
             if row is None:
                 return None
             item_id = int(row["item_id"])
+            new_t, new_len = self._clamp_span(
+                item_id,
+                row["t"] if t is None else t,
+                row["length"] if length is None else length,
+            )
             self._conn.execute(
-                "UPDATE moments SET label = ?, t = ? WHERE id = ?",
+                "UPDATE moments SET label = ?, t = ?, length = ? WHERE id = ?",
                 (
                     row["label"] if note is None else note.strip()[:NOTE_MAX_LEN],
-                    row["t"] if t is None else max(0.0, float(t)),
+                    new_t,
+                    new_len,
                     moment_id,
                 ),
             )
@@ -725,6 +787,10 @@ class OrganizerStore:
                 self._set_marks(moment_id, normalize_marks(marks))
             if is_thumb:
                 self._claim_thumb(item_id, moment_id)
+            if is_intro:
+                self._claim_intro(item_id, moment_id)
+            elif is_intro is False:
+                self._conn.execute("UPDATE moments SET is_intro = 0 WHERE id = ?", (moment_id,))
             self._ensure_thumb(item_id)
             return self._moment(moment_id)
 
@@ -782,9 +848,11 @@ def _moment_dict(row: sqlite3.Row, marks: list[str] | None = None) -> dict[str, 
         "id": int(row["id"]),
         "item_id": int(row["item_id"]),
         "t": float(row["t"]),
+        "length": float(row["length"] or 0),
         "note": row["label"] or "",
         "marks": list(marks or []),
         "is_thumb": bool(row["is_thumb"]),
+        "is_intro": bool(row["is_intro"]),
     }
 
 

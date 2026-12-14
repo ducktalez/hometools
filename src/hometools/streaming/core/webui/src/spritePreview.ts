@@ -1,15 +1,10 @@
 /**
  * calls `loadSpriteData(relPath)` (via playItem hook) after each item start.
+ * Frame math = core `player/scrubPreview` (single source).
  */
+import { spriteFrameRect, type SpriteMeta } from "./player/scrubPreview";
 
-export interface SpriteMeta {
-  cols: number;
-  rows?: number;
-  frame_w: number;
-  frame_h: number;
-  count: number;
-  interval: number;
-}
+export { spriteFrameRect, type SpriteMeta };
 
 export interface SpritePreviewEls {
   player: HTMLMediaElement;
@@ -24,17 +19,6 @@ export interface SpritePreviewEls {
 let _els: SpritePreviewEls | null = null;
 let _meta: SpriteMeta | null = null;
 let _img: HTMLImageElement | null = null;
-
-/** Source rect of frame `idx` inside the sprite sheet; idx clamped to count-1. */
-export function spriteFrameRect(
-  meta: SpriteMeta,
-  seekTime: number
-): { sx: number; sy: number; sw: number; sh: number } {
-  const idx = Math.max(0, Math.min(Math.floor(seekTime / meta.interval), meta.count - 1));
-  const col = idx % meta.cols;
-  const row = Math.floor(idx / meta.cols);
-  return { sx: col * meta.frame_w, sy: row * meta.frame_h, sw: meta.frame_w, sh: meta.frame_h };
-}
 
 export function loadSpriteData(relativePath: string): void {
   _meta = null;
