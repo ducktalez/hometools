@@ -37,17 +37,24 @@ describe("toolsRowHtml", () => {
 });
 
 describe("favoritesCardHtml", () => {
-  it("0 -> empty", () => expect(favoritesCardHtml(0, "S", "P")).toBe(""));
-  it("count", () => expect(favoritesCardHtml(3, "S", "P")).toContain("3 Titel"));
+  it("0 -> empty", () => expect(favoritesCardHtml(0, "S", "P", "track")).toBe(""));
+  it("count uses itemNoun", () => {
+    expect(favoritesCardHtml(3, "S", "P", "track")).toContain("3 tracks</div>");
+    expect(favoritesCardHtml(1, "S", "P", "video")).toContain("1 video</div>");
+  });
+  it("shared cover slot", () => expect(favoritesCardHtml(1, "S", "P", "track")).toContain('class="thumb-wrap card-cover"'));
 });
 
 describe("playlistCardHtml", () => {
-  const o = { escHtml: (s: unknown) => String(s).replace(/</g, "&lt;"), icPlaylist: "PL", icSmartPlaylist: "SM", icFolderPlay: "FP", icDots: "D" };
+  const o = { escHtml: (s: unknown) => String(s).replace(/</g, "&lt;"), itemNoun: "track", icPlaylist: "PL", icSmartPlaylist: "SM", icFolderPlay: "FP", icDots: "D" };
   it("normal", () => {
     const h = playlistCardHtml({ id: "i<", name: "N" }, 2, o);
     expect(h).toContain('data-playlist-id="i&lt;"');
     expect(h).not.toContain("smart-playlist-card");
-    expect(h).toContain("2 Titel");
+    expect(h).toContain("2 tracks</div>");
+    expect(h).toContain('class="thumb-wrap card-cover"');
+    expect(h).toContain('class="card-cover-play"');
+    expect(h).toContain('class="card-kebab"');
   });
   it("smart", () => {
     const h = playlistCardHtml({ id: "i", name: "N", smart: { rules: [] } }, 0, o);

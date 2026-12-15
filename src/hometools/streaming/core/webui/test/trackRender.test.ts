@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { installState, item } from "./helpers";
-import { renderTracks, renderGuardKey, resetRenderGuard } from "../src/trackRender";
+import { renderTracks, renderGuardKey, resetRenderGuard, toolsGuardKey } from "../src/trackRender";
 import type { RenderTracksHooks } from "../src/trackRender";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -40,7 +40,15 @@ describe("renderGuardKey", () => {
     expect(renderGuardKey("p", "a", "x", "", 3, f, 0, true, null)).not.toBe(base);
     expect(renderGuardKey("p", "a", "", "", 3, { ...f, fav: true }, 0, true, null)).not.toBe(base);
     expect(renderGuardKey("p", "a", "", "", 3, f, 0, true, "x.mp3")).not.toBe(base);
+    expect(renderGuardKey("p", "a", "", "", 3, f, 0, true, null, "1100")).not.toBe(base);
     expect(renderGuardKey("p", "a", "", "", 3, f, 0, true, null)).toBe(base);
+  });
+
+  it("tool state is part of the key (re-activation must re-render rows)", () => {
+    const on = renderGuardKey("p", "a", "", "", 3, f, 0, true, null, "1100");
+    const off = renderGuardKey("p", "a", "", "", 3, f, 0, true, null, "0000");
+    expect(on).not.toBe(off);
+    expect(toolsGuardKey()).toMatch(/^[01]{4}$/);
   });
 });
 

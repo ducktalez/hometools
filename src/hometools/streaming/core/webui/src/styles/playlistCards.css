@@ -1,69 +1,73 @@
 /* Playlist pseudo-folder cards, smart-playlist editor modal, tools-row.
    Ported verbatim from server_utils/css/_playlist_cards.py::render_playlist_cards_css(). */
 .playlist-folder-card { position: relative; }
-/* Accent frame (favorites, user playlists): one inset ring, no border/pseudo-element.
-   Same in grid and list mode; border-bottom stays free for list separators. */
-.fav-folder,
-.playlist-folder-card:not(.smart-playlist-card):not(.playlist-new-card) {
-  box-shadow: inset 0 0 0 1px var(--accent);
-}
 
+/* Playlist/favorites cover = accent-tinted tile with accent icon; folders keep
+   their cover art / grey folder placeholder. Type visible at a glance, no frame. */
 .playlist-folder-icon {
+  --pl-tile: color-mix(in srgb, var(--accent) 14%, var(--surface2));
   width: 100%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
-  background: var(--surface2); border-radius: 8px; color: var(--sub);
+  border-radius: 8px; color: var(--accent);
 }
+.folder-thumb.playlist-folder-icon { background: var(--pl-tile); }
 .playlist-folder-icon svg { width: 36px; height: 36px; }
 .playlist-new-card { opacity: 0.65; border: 2px dashed #444; }
 .playlist-new-card:hover { opacity: 1; border-color: var(--accent); }
 /* Smart playlist badge — small lightning bolt overlay on the IC_PLAYLIST logo. */
 .playlist-folder-icon { position: relative; }
 .smart-pl-badge {
-  position: absolute; right: -4px; bottom: -4px;
+  position: absolute; right: 6px; bottom: 6px;
   width: 18px; height: 18px;
   background: var(--accent); color: #000; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 0 0 2px var(--surface2);
+  box-shadow: 0 0 0 2px var(--pl-tile);
 }
 .smart-pl-badge svg { width: 11px; height: 11px; }
+.folder-grid.list-mode .smart-pl-badge { right: 1px; bottom: 1px; width: 14px; height: 14px; }
+.folder-grid.list-mode .smart-pl-badge svg { width: 9px; height: 9px; }
+.folder-grid.list-mode .playlist-folder-icon > svg { width: 22px; height: 22px; }
 .smart-playlist-card .folder-name::after {
   content: ''; /* badge is on the icon, no extra text */
 }
 .smart-new-card .tools-row-icon { color: var(--accent); }
 
-/* Cover play button — the cover itself is the "Abspielen" affordance:
-   a centered circular overlay on the thumbnail, revealed on hover. */
-.playlist-thumb-wrap {
+/* Card cover (folder, favorites, playlist): thumb + centered play overlay,
+   revealed on card hover. Same slot in grid and list mode. */
+.card-cover {
   position: relative; width: 100%; margin-bottom: 0.4rem;
 }
-.folder-grid.list-mode .playlist-thumb-wrap {
+.card-cover .folder-thumb { margin-bottom: 0; }
+.card-cover img.folder-thumb { display: block; }
+.folder-grid.list-mode .card-cover {
   width: 40px; height: 40px; flex-shrink: 0; margin-bottom: 0;
 }
-.folder-grid.list-mode .playlist-cover-play-btn { width: 30px; height: 30px; }
-.folder-grid.list-mode .playlist-cover-play-btn svg { width: 14px; height: 14px; }
-.playlist-cover-play-btn {
+.folder-grid.list-mode .card-cover-play { width: 30px; height: 30px; }
+.folder-grid.list-mode .card-cover-play svg { width: 14px; height: 14px; }
+.card-cover-play {
   position: absolute; inset: 0; margin: auto;
   width: 44px; height: 44px; border-radius: 50%;
   background: var(--accent); color: #000; border: none;
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; opacity: 0; transition: opacity 0.15s; padding: 0; z-index: 2;
 }
-.playlist-cover-play-btn svg { width: 20px; height: 20px; fill: currentColor; pointer-events: none; }
-@media (hover: none) { .playlist-cover-play-btn { opacity: 0.75; } }
-@media (hover: hover) { .playlist-thumb-wrap:hover .playlist-cover-play-btn { opacity: 1; } }
-.playlist-cover-play-btn:hover { background: #1ed760; }
+.card-cover-play svg { width: 20px; height: 20px; fill: currentColor; pointer-events: none; }
+@media (hover: none) { .card-cover-play { opacity: 0.75; } }
+@media (hover: hover) { .folder-card:hover .card-cover-play { opacity: 1; } }
+.card-cover-play:hover { background: #1ed760; }
 
-/* Kebab menu trigger — always top-right corner, same spot as every other
-   three-dot menu button in the UI (consistent placement rule). */
-.playlist-folder-kebab {
+/* Kebab menu trigger — top-right in grid; in list mode vertically centered
+   in the right slot every card reserves (padding-right), so counts align. */
+.card-kebab {
   position: absolute; top: 6px; right: 6px; z-index: 3;
   background: rgba(0,0,0,0.55); border: 1px solid #555; color: var(--sub);
   border-radius: 50%; width: 26px; height: 26px; cursor: pointer; padding: 0;
   display: flex; align-items: center; justify-content: center;
   opacity: 0.7; transition: opacity 0.15s, color 0.12s, border-color 0.12s;
 }
-.playlist-folder-kebab svg { width: 14px; height: 14px; pointer-events: none; }
-.playlist-folder-card:hover .playlist-folder-kebab { opacity: 1; }
-.playlist-folder-kebab:hover { color: var(--accent); border-color: var(--accent); }
+.folder-grid.list-mode .card-kebab { top: 50%; right: 1rem; transform: translateY(-50%); }
+.card-kebab svg { width: 14px; height: 14px; pointer-events: none; }
+.folder-card:hover .card-kebab { opacity: 1; }
+.card-kebab:hover { color: var(--accent); border-color: var(--accent); }
 
 /* Smart Playlist Editor Modal */
 .smart-editor-backdrop {

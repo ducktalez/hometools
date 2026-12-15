@@ -29,6 +29,12 @@ describe("folderCardHtml", () => {
     expect(folderCardHtml(f({ count: 3 }), o)).toContain("3 tracks</div>");
     expect(folderCardHtml(f(), o)).toContain('src="FP"');
   });
+  it("same cover slot as playlist cards (thumb + play overlay)", () => {
+    const h = folderCardHtml(f(), o);
+    expect(h).toContain('<div class="thumb-wrap card-cover"><img class="folder-thumb"');
+    expect(h).toContain('<button class="card-cover-play" title="Abspielen">></button></div>');
+    expect(h).not.toContain("folder-play-btn");
+  });
   it("thumb choice by view mode", () => {
     const e = f({ thumbnail_url: "s", thumbnail_lg_url: "l" });
     expect(folderCardHtml(e, o)).toContain('src="l"');

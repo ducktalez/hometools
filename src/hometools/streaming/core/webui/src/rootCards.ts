@@ -3,6 +3,8 @@
  * (markup only).
  */
 
+import { cardCoverHtml, countLabel } from "./folderCards";
+
 type Esc = (s: unknown) => string;
 
 export interface ToolsRowOpts {
@@ -89,22 +91,20 @@ export function toolsRowHtml(o: ToolsRowOpts): string {
 }
 
 /** Auto-favorites card; "" when `count` is 0. */
-export function favoritesCardHtml(count: number, icStar: string, icFolderPlay: string): string {
+export function favoritesCardHtml(count: number, icStar: string, icFolderPlay: string, itemNoun: string): string {
   if (count <= 0) return "";
   return (
     '<div class="folder-card playlist-folder-card" data-playlist-id="__favorites__">' +
-    '<div class="thumb-wrap playlist-thumb-wrap">' +
-    '<div class="folder-thumb playlist-folder-icon">' + icStar + "</div>" +
-    '<button class="playlist-cover-play-btn" title="Abspielen">' + icFolderPlay + "</button>" +
-    "</div>" +
+    cardCoverHtml('<div class="folder-thumb playlist-folder-icon">' + icStar + "</div>", icFolderPlay, "Abspielen") +
     '<div class="folder-name">Favoriten</div>' +
-    '<div class="folder-count">' + count + " Titel</div>" +
+    '<div class="folder-count">' + countLabel(count, itemNoun) + "</div>" +
     "</div>"
   );
 }
 
 export interface PlaylistCardOpts {
   escHtml: Esc;
+  itemNoun: string;
   icPlaylist: string;
   icSmartPlaylist: string;
   icFolderPlay: string;
@@ -124,13 +124,10 @@ export function playlistCardHtml(
   return (
     '<div class="folder-card playlist-folder-card' + (isSmart ? " smart-playlist-card" : "") +
     '" data-playlist-id="' + esc(pl.id) + '">' +
-    '<div class="thumb-wrap playlist-thumb-wrap">' +
-    '<div class="folder-thumb playlist-folder-icon">' + iconHtml + "</div>" +
-    '<button class="playlist-cover-play-btn" title="Abspielen">' + o.icFolderPlay + "</button>" +
-    "</div>" +
+    cardCoverHtml('<div class="folder-thumb playlist-folder-icon">' + iconHtml + "</div>", o.icFolderPlay, "Abspielen") +
     '<div class="folder-name">' + esc(pl.name) + "</div>" +
-    '<div class="folder-count">' + count + " Titel</div>" +
-    '<button class="playlist-folder-kebab" title="Mehr Optionen">' + o.icDots + "</button>" +
+    '<div class="folder-count">' + countLabel(count, o.itemNoun) + "</div>" +
+    '<button class="card-kebab" title="Mehr Optionen">' + o.icDots + "</button>" +
     "</div>"
   );
 }

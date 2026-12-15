@@ -2203,11 +2203,10 @@ class TestTrackDetailTableView:
     def test_hover_play_button_on_track_thumbnail(self):
         assert "track-play-btn" in _webui_src("trackRows.ts")
 
-    def test_folder_hover_play_button_moved_over_cover(self):
-        css = _webui_src("styles/videoOverlay.css")
-        assert ".folder-play-btn" in css
-        # Positioned over the left side of the cover, not bottom-right anymore
-        assert "left: 0.6rem" in css
+    def test_folder_play_button_shares_card_cover_overlay(self):
+        css = _webui_src("styles/playlistCards.css")
+        assert ".card-cover-play {" in css
+        assert ".folder-play-btn" not in _webui_src("styles/videoOverlay.css")
 
 
 class TestHtConfigJson:

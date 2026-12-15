@@ -58,7 +58,7 @@ VIDEO_CSS_EXTRA = """
 :root { --accent: #bb86fc; }
 .track-item.active .track-num::before { content: '▶'; color: var(--accent); }
 .ctrl-btn.play-pause:hover { background: #d1a3ff; }
-.folder-play-btn:hover { background: #d1a3ff; }
+.card-cover-play:hover { background: #d1a3ff; }
 .back-btn:hover { color: #d1a3ff; }
 .view-toggle:hover { color: var(--accent); border-color: var(--accent); }
 .breadcrumb a:hover { color: #d1a3ff; }

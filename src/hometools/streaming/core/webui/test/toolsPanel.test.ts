@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { toolFlags, anyToolActive, isToolsPanelOpen, _resetToolsPanelForTest } from "../src/toolsPanel";
 
 beforeEach(() => _resetToolsPanelForTest());
@@ -22,6 +22,13 @@ describe("anyToolActive", () => {
 describe("toolFlags", () => {
   it("defaults to empty without localStorage (node env)", () => {
     expect(toolFlags()).toEqual({});
+  });
+  it("tool mode and sub-options survive a page load", () => {
+    const store: Record<string, string> = { "ht-tools": JSON.stringify({ active: true, inlineRatings: true }) };
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store[k] ?? null });
+    _resetToolsPanelForTest();
+    expect(toolFlags()).toEqual({ active: true, inlineRatings: true });
+    vi.unstubAllGlobals();
   });
 });
 

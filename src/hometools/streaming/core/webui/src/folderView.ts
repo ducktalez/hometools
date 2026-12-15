@@ -83,13 +83,13 @@ export function openPlaylistCtxMenu(btn: HTMLElement, plId: string, h: FolderVie
 function wirePlaylistCards(h: FolderViewHooks): void {
   const grid = h.folderGrid;
   grid.querySelectorAll<HTMLElement>(".playlist-folder-card").forEach((card) => {
-    const playBtn = card.querySelector<HTMLElement>(".playlist-cover-play-btn");
-    const kebabBtn = card.querySelector<HTMLElement>(".playlist-folder-kebab");
+    const playBtn = card.querySelector<HTMLElement>(".card-cover-play");
+    const kebabBtn = card.querySelector<HTMLElement>(".card-kebab");
     const id = (): string => card.dataset.playlistId || "";
     card.addEventListener("click", (e) => {
       if (wasDrag(e)) return;
       const t = e.target as HTMLElement;
-      if (t.closest(".playlist-cover-play-btn") || t.closest(".playlist-folder-kebab")) return;
+      if (t.closest(".card-cover-play") || t.closest(".card-kebab")) return;
       h.showUserPlaylistView(id());
     });
     playBtn?.addEventListener("click", (e) => {
@@ -137,7 +137,7 @@ function wireFolderCards(h: FolderViewHooks): void {
       ".folder-card:not(.file-card):not(.offline-folder-card):not(.playlist-folder-card):not(.playlist-new-card)"
     )
     .forEach((card) => {
-      const playBtn = card.querySelector<HTMLElement>(".folder-play-btn");
+      const playBtn = card.querySelector<HTMLElement>(".card-cover-play");
       const variants: FolderVariant[] | null = card.dataset.variants ? JSON.parse(card.dataset.variants) : null;
       const multi = !!variants && variants.length > 1;
 
@@ -152,7 +152,7 @@ function wireFolderCards(h: FolderViewHooks): void {
       card.addEventListener("click", (e) => {
         if (wasDrag(e)) return;
         const t = e.target as HTMLElement;
-        if (t.closest(".folder-play-btn") || t.closest(".lang-select-btn")) return;
+        if (t.closest(".card-cover-play") || t.closest(".lang-select-btn")) return;
         if (multi) {
           /* default-language variant, else first */
           const def = variants!.find((v) => (v.lang || h.defaultLang) === h.defaultLang);
@@ -226,7 +226,7 @@ export function showFolderView(h: FolderViewHooks): void {
   if (playlistCards) {
     const favs = st.savedFavorites;
     const favCount = st.allItems.filter((t) => !!favs[t.relative_path]).length;
-    html += favoritesCardHtml(favCount, ic.star, ic.folderPlay);
+    html += favoritesCardHtml(favCount, ic.star, ic.folderPlay, h.itemNoun);
     const playlists = st.userPlaylists as UserPlaylist[];
     playlists.forEach((pl) => {
       const isSmart = !!(pl.smart && pl.smart.rules);
@@ -235,6 +235,7 @@ export function showFolderView(h: FolderViewHooks): void {
         : ((pl as { items?: string[] }).items || []).length;
       html += playlistCardHtml(pl as never, cnt, {
         escHtml: h.esc,
+        itemNoun: h.itemNoun,
         icPlaylist: ic.playlist,
         icSmartPlaylist: ic.smartPlaylist,
         icFolderPlay: ic.folderPlay,

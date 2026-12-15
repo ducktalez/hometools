@@ -8,7 +8,7 @@
 
 import { getState } from "./stateBridge";
 import { ensureDupeIndex } from "./dupeState";
-import { toolFlags } from "./toolsPanel";
+import { anyToolActive, toolFlags } from "./toolsPanel";
 import { rebuildShuffleQueue } from "./shuffle";
 import { emptyManualPlaylistId, emptyPlaylistHtml, ADD_BTN_ID } from "./trackPicker";
 
@@ -53,7 +53,8 @@ export function renderGuardKey(
   f: FilterSnapshot,
   threshold: number,
   showHidden: boolean,
-  justRated: string | null
+  justRated: string | null,
+  tools = ""
 ): string {
   return [
     playlistId || "",
@@ -67,7 +68,14 @@ export function renderGuardKey(
     String(threshold),
     showHidden ? "1" : "0",
     justRated || "",
+    tools,
   ].join("\x00");
+}
+
+/** Tool state baked into row HTML (filenames, table edit, BPM calc, dupe badges). */
+export function toolsGuardKey(): string {
+  const t = toolFlags();
+  return [anyToolActive(), !!t.active, !!t.bpmCalc, !!t.duplicates].map((b) => (b ? "1" : "0")).join("");
 }
 
 export function renderTracks(tracks: Track[], force: boolean | undefined, h: RenderTracksHooks): void {
@@ -93,7 +101,8 @@ export function renderTracks(tracks: Track[], force: boolean | undefined, h: Ren
     h.getFilter(),
     h.effectiveThreshold(),
     h.showHidden(),
-    st.justRatedPath
+    st.justRatedPath,
+    toolsGuardKey()
   );
   if (!force && key === _rgKey && h.trackList.children.length > 0) {
     h.markActive(); /* nothing visually changed — refresh highlight only */

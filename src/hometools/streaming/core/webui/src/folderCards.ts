@@ -21,9 +21,22 @@ export interface FolderCardOpts {
   langBadgesHtml: (langs: string[]) => string;
 }
 
+/** "1 track" / "3 tracks" — shared by folder, favorites and playlist cards. */
+export function countLabel(n: number, itemNoun: string): string {
+  return n + " " + (n !== 1 ? itemNoun + "s" : itemNoun);
+}
+
+/** Cover slot shared by folder/playlist cards: thumb + centered play overlay. */
+export function cardCoverHtml(thumbHtml: string, icPlay: string, playTitle: string): string {
+  return (
+    '<div class="thumb-wrap card-cover">' + thumbHtml +
+    '<button class="card-cover-play" title="' + playTitle + '">' + icPlay + "</button>" +
+    "</div>"
+  );
+}
+
 export function folderCardHtml(f: FolderEntry, o: FolderCardOpts): string {
   const esc = o.escHtml;
-  const noun = f.count !== 1 ? o.itemNoun + "s" : o.itemNoun;
   const thumbSrc =
     o.viewMode !== "list"
       ? f.thumbnail_lg_url || f.thumbnail_url || o.folderPlaceholder
@@ -79,9 +92,9 @@ export function folderCardHtml(f: FolderEntry, o: FolderCardOpts): string {
             '">' + flag + '<span class="lang-select-count">' + v.count + "</span></button>"
         );
       });
-    countContent = cols.other || cols.en || cols.main ? langTable(cols) : f.count + " " + noun;
+    countContent = cols.other || cols.en || cols.main ? langTable(cols) : countLabel(f.count, o.itemNoun);
   } else {
-    countContent = f.count + " " + noun;
+    countContent = countLabel(f.count, o.itemNoun);
     // Video, single language: same cell as variants (flag + count) in its table column
     if (o.isVideo && !o.showOrigNames) {
       const lang = (f.languages && f.languages[0]) || mainLang;
@@ -104,10 +117,9 @@ export function folderCardHtml(f: FolderEntry, o: FolderCardOpts): string {
   return (
     '<div class="folder-card' + extraClass + '" data-folder="' + esc(f.name) + '"' + variantsAttr + ">" +
     favBadge +
-    '<img class="folder-thumb" src="' + esc(thumbSrc) + '" alt="" loading="lazy">' +
+    cardCoverHtml('<img class="folder-thumb" src="' + esc(thumbSrc) + '" alt="" loading="lazy">', o.icFolderPlay, "Abspielen") +
     '<div class="folder-name">' + esc(displayLabel) + (langBadges && !hasVariants ? " " + langBadges : "") + "</div>" +
     '<div class="folder-count">' + countContent + "</div>" +
-    '<button class="folder-play-btn" title="Play all">' + o.icFolderPlay + "</button>" +
     "</div>"
   );
 }

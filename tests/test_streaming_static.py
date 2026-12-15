@@ -334,7 +334,7 @@ def test_playlist_cards_css_ported_out_of_python():
     css = render_base_css()
     assert ".playlist-folder-card {" not in css
     assert ".smart-editor-modal {" not in css
-    assert ".playlist-cover-play-btn {" not in css
+    assert ".card-cover-play {" not in css
 
     ported = (
         Path(__file__).resolve().parent.parent
@@ -350,7 +350,7 @@ def test_playlist_cards_css_ported_out_of_python():
     text = ported.read_text(encoding="utf-8")
     assert ".playlist-folder-card {" in text
     assert ".smart-editor-modal {" in text
-    assert ".playlist-cover-play-btn {" in text
+    assert ".card-cover-play {" in text
 
 
 def test_player_bar_css_ported_out_of_python():

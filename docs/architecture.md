@@ -311,7 +311,7 @@ see `docs/IMPLEMENTATION_PLAN.md` "Core-Player-Migration" · kebab menu `_openCt
 (`ctxMenu.ts`) · playlists `playlists.py` +
 `playlistWiring.ts` · smart playlists `smart_playlists.py` +
 `smartPlaylist.ts` · queue `queue.ts` · tools panel `localStorage['ht-tools']`
-+ `body.tool-*` · duplicate detection `dupeUtils.ts` · file mover
+(tool mode + sub-options persist across reload) + `body.tool-*` · duplicate detection `dupeUtils.ts` · file mover
 `POST /api/audio/move-file` · windowed rendering `trackRenderWindow.ts` ·
 catalog cache `localStorage` (`webui/src/catalogCache.ts`, TTL `CATALOG_MAX_AGE_MS`) · skip-intro
 `GET/POST/DELETE /api/video/intro` · video extra folders (outside library;
@@ -319,7 +319,9 @@ virtual top-level folder `<alias>/…`, stored `<cache>/extra_folders/video.json
 `core/extra_folders.py` + `GET/POST/DELETE /api/video/folders` +
 `video/catalog.py::_collect_video_entries` + `resolve_video_path_extra` +
 tools-row buttons `rootCards.ts` / `extraFolders.ts` (no YAML overrides
-for extra folders) · BPM `audio/metadata.py` +
+for extra folders) · root cards (folder/favorites/playlist) share one layout:
+`cardCoverHtml` + `countLabel(n, itemNoun)` `folderCards.ts`, `.card-cover`/`.card-cover-play`/`.card-kebab`
+`styles/playlistCards.css`; playlists/favorites marked by accent-tinted cover tile (`.playlist-folder-icon`) · BPM `audio/metadata.py` +
 `audio/bpm.py` + `bpm_hints.py` + `metricPill.ts` · video hover preview
 (sprite frames on thumbnail hover) `webui/src/hoverPreview.ts` +
 `thumbnailer.generate_sprite_sheet` + `GET /api/video/sprites`.
