@@ -5,6 +5,7 @@
  */
 
 import { getState } from "./stateBridge";
+import { apiBase, apiUrl } from "./apiPaths";
 import { getDom } from "./dom";
 import { invalidateDupeIndex, ensureDupeIndex } from "./dupeState";
 import { openDupePanel, closeDupePanel, playDupeItem, playDuplicates } from "./dupePanel";
@@ -13,6 +14,7 @@ import {
   deleteDuplicateFile,
   removeGoneTrack,
   moveFileToFolder,
+  renameFile,
   type LibraryOpsHooks,
 } from "./libraryOps";
 import { getAllFolders, invalidateFolderCache } from "./folderCache";
@@ -43,16 +45,8 @@ import { rebuildShuffleQueue } from "./shuffle";
 
 export interface LibraryCfg {
   filePlaceholder: string;
-  deleteApiPath: string;
-  moveApiPath: string;
-  revealApiPath: string;
-  ratingApiPath: string;
-  auditUndoPath: string;
-  folderOrderApiPath: string;
-  apiBase: string;
   ratingWriteEnabled: boolean;
   metadataEditEnabled: boolean;
-  metadataEditPath: string;
   icPlay: string;
   icDuplicate: string;
   icTrash: string;
@@ -92,8 +86,6 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
   const opsHooks = (): LibraryOpsHooks => {
     const d = deps();
     return {
-      deleteApiPath: cfg.deleteApiPath,
-      moveApiPath: cfg.moveApiPath,
       toast: d.toast,
       invalidateCaches: () => {
         invalidateDupeMap();
@@ -117,8 +109,6 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
     const d = deps();
     return {
       writeEnabled: cfg.ratingWriteEnabled,
-      ratingApiPath: cfg.ratingApiPath,
-      auditUndoPath: cfg.auditUndoPath,
       icStarFilled: cfg.icStarFilled,
       icStarEmpty: cfg.icStarEmpty,
       toast: d.toast,
@@ -130,7 +120,7 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
 
   const favHooks = (): FavoritesHooks => {
     const d = deps();
-    return { apiBase: cfg.apiBase, toast: d.toast, applyFilter: d.applyFilter, filterFavActive: d.filterFavActive };
+    return { apiBase: apiBase(), toast: d.toast, applyFilter: d.applyFilter, filterFavActive: d.filterFavActive };
   };
 
   const editHooks = (): EditModalHooks => {
@@ -138,8 +128,6 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
     return {
       metadataEditEnabled: cfg.metadataEditEnabled,
       ratingWriteEnabled: cfg.ratingWriteEnabled,
-      metadataEditPath: cfg.metadataEditPath,
-      ratingApiPath: cfg.ratingApiPath,
       icStarFilled: cfg.icStarFilled,
       icStarEmpty: cfg.icStarEmpty,
       toast: d.toast,
@@ -174,7 +162,7 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
 
   const openCtx = (btn: HTMLElement, items: CtxItem[]): void => openCtxMenu(btn, items, deps().esc);
   const reveal = (relativePath: string | undefined): void => {
-    void revealInExplorer(relativePath ?? "", { apiPath: cfg.revealApiPath, toast: deps().toast });
+    void revealInExplorer(relativePath ?? "", { apiPath: apiUrl("reveal"), toast: deps().toast });
   };
 
   const orderKey = (p: string): string => folderOrderKey(p);
@@ -197,6 +185,7 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
     removeGoneTrack: (rp: string) => removeGoneTrack(rp, opsHooks()),
     deleteTrackFromList: (i: number) => deleteTrackFromList(i, opsHooks()),
     moveFileToFolder: (i: number, target: string) => moveFileToFolder(i, target, opsHooks()),
+    renameFile: (rp: string, newName: string) => renameFile(rp, newName, opsHooks()),
     getAllFolders: allFolders,
     renderMoveWidget: (t: { relative_path?: string }, idx: number) =>
       moveWidgetHtml(idx, currentFolderOf(t), getRecentMoveTargets(), allFolders(), deps().esc, cfg.icTrash),
@@ -230,17 +219,17 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
     submitEditModal: () => submitEditModal(editHooks()),
     loadFavoritesOrder: () => loadOrder(FAVORITES_ORDER_KEY),
     saveFavoritesOrder: (paths: string[]) =>
-      saveOrder(cfg.folderOrderApiPath, FAVORITES_ORDER_KEY, "__favorites__", paths),
+      saveOrder(apiUrl("folderOrder"), FAVORITES_ORDER_KEY, "__favorites__", paths),
     loadFavoritesOrderAsync: (cb: (o: string[]) => void) =>
-      loadOrderAsync(cfg.folderOrderApiPath, FAVORITES_ORDER_KEY, "__favorites__", cb),
+      loadOrderAsync(apiUrl("folderOrder"), FAVORITES_ORDER_KEY, "__favorites__", cb),
     sortFavoritesByOrder: <T extends { relative_path: string }>(items: T[]) =>
       sortByOrder(items, loadOrder(FAVORITES_ORDER_KEY)),
     folderOrderKey: orderKey,
     loadFolderOrder: (p: string) => loadOrder(orderKey(p)),
     saveFolderOrder: (p: string, paths: string[]) =>
-      saveOrder(cfg.folderOrderApiPath, orderKey(p), p || "__root__", paths),
+      saveOrder(apiUrl("folderOrder"), orderKey(p), p || "__root__", paths),
     loadFolderOrderAsync: (p: string, cb: (o: string[]) => void) =>
-      loadOrderAsync(cfg.folderOrderApiPath, orderKey(p), p || "__root__", cb),
+      loadOrderAsync(apiUrl("folderOrder"), orderKey(p), p || "__root__", cb),
     sortByFolderOrder: <T extends { relative_path: string }>(p: string, items: T[]) =>
       sortByOrder(items, loadOrder(orderKey(p))),
   };

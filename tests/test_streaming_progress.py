@@ -269,7 +269,7 @@ def test_recent_section_starts_hidden():
 
 
 def test_recent_api_path_injected_in_js():
-    """RECENT_API_PATH is derived at runtime via _apiBase() (Phase 3);
+    """RECENT_API_PATH is derived at runtime via apiUrl("recent");
     verify the derivation expression + the actual value via a live server."""
     import re
 
@@ -278,7 +278,7 @@ def test_recent_api_path_injected_in_js():
     from hometools.streaming.audio.server import create_app
 
     js = all_ts()
-    assert "RECENT_API_PATH = _apiBase() + '/recent'" in js
+    assert "RECENT_API_PATH = apiUrl('recent')" in js
 
     client = TestClient(create_app())
     html = client.get("/").text

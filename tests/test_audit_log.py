@@ -558,13 +558,12 @@ def test_ts_has_undo_rating_function():
     ts = _webui_src("rating.ts")
     assert "undoRating" in ts
     assert "showRatingToastWithUndo" in ts
-    assert "AUDIT_UNDO_PATH" in all_ts()
+    assert 'fetch(apiUrl("auditUndo")' in ts
 
 
 def test_ts_audit_undo_path_injected():
-    """AUDIT_UNDO_PATH is now derived at runtime from CFG.apiPath via
-    _apiBase() (Vite/TS migration Phase 3) instead of a Python-interpolated
-    literal path. Verify the derivation expression is present, and that a
+    """Audit undo URL derived at runtime from CFG.apiPath via
+    apiPaths.ts (`apiUrl("auditUndo")`), not a Python-interpolated literal. Verify the derivation expression is present, and that a
     real render with a concrete api_path resolves to the expected path via
     the live audio server (end-to-end check)."""
     import json
@@ -575,7 +574,7 @@ def test_ts_audit_undo_path_injected():
     from hometools.streaming.audio.server import create_app
 
     js = all_ts()
-    assert "AUDIT_UNDO_PATH = _apiBase() + '/audit/undo'" in js
+    assert 'auditUndo: "/audit/undo"' in js
 
     client = TestClient(create_app())
     html = client.get("/").text

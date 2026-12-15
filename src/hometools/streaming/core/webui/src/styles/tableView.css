@@ -44,18 +44,12 @@
 .track-list.table-mode .track-move-widget { display: none; }
 .track-list.table-mode .track-reveal-btn { order: 8; }
 .track-list.table-mode .track-kebab-btn { order: 9; }
-/* Inline-editable title/artist cells (tools mode active) */
-.track-title-text[contenteditable="true"],
-.track-artist[contenteditable="true"] {
-  cursor: text; border-radius: 3px; outline: none;
-  box-shadow: 0 0 0 1px transparent; transition: box-shadow 0.12s;
+/* Inline-editable title/artist cells (tools mode): locked until slow second click */
+.track-list.table-mode .track-item.row-selected .inline-editable:hover {
+  cursor: text; border-radius: 3px; box-shadow: 0 0 0 1px #444;
 }
-.track-title-text[contenteditable="true"]:hover,
-.track-artist[contenteditable="true"]:hover {
-  box-shadow: 0 0 0 1px #444;
-}
-.track-title-text[contenteditable="true"]:focus,
-.track-artist[contenteditable="true"]:focus {
+.inline-editable[contenteditable="true"] {
+  cursor: text; border-radius: 3px; outline: none; user-select: text;
   box-shadow: 0 0 0 1px var(--accent); background: rgba(255,255,255,0.04);
 }
 .track-meta {

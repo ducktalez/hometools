@@ -440,6 +440,33 @@ def log_file_move(
     return entry
 
 
+def log_file_rename(
+    audit_dir: Path,
+    *,
+    server: str,
+    old_path: str,
+    new_path: str,
+) -> AuditEntry:
+    """Audit entry for in-place file rename. Undo payload same shape as ``file_move``."""
+    entry = new_entry(
+        action="file_rename",
+        server=server,
+        path=new_path,
+        field="name",
+        old_value=old_path,
+        new_value=new_path,
+        undo_payload={
+            "entry_id": "",
+            "old_path": old_path,
+            "new_path": new_path,
+        },
+    )
+    entry = AuditEntry(**{**asdict(entry), "undo_payload": {**entry.undo_payload, "entry_id": entry.entry_id}})
+    append_entry(audit_dir, entry)
+    logger.info("audit: file_rename %s \u2192 %s (entry %s)", old_path, new_path, entry.entry_id)
+    return entry
+
+
 def log_file_delete(
     audit_dir: Path,
     *,

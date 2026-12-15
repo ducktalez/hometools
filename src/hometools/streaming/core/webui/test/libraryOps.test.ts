@@ -7,8 +7,6 @@ afterEach(() => vi.unstubAllGlobals());
 
 function hooks(over: Partial<LibraryOpsHooks> = {}): LibraryOpsHooks {
   return {
-    deleteApiPath: "/del",
-    moveApiPath: "/mv",
     toast: vi.fn(),
     invalidateCaches: vi.fn(),
     saveCatalogCache: vi.fn(),

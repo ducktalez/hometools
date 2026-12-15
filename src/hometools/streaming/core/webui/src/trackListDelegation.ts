@@ -10,6 +10,7 @@
 import { getState } from "./stateBridge";
 import { wasDrag } from "./clickGuard";
 import { queueIndexOf } from "./queue";
+import { SLOW_CLICK_MS } from "./inlineEdit";
 
 export interface TrackListHooks {
   metadataEditEnabled: boolean;
@@ -33,11 +34,12 @@ export interface TrackListHooks {
   revealInExplorer(relativePath: string | undefined, title: string | undefined): void;
   playTrack(index: number): void;
   selectTrackRow(index: number): void;
+  beginInlineEdit(cell: HTMLElement): void;
   saveInlineTableEdit(editable: HTMLElement): void;
 }
 
 const ROW_SEL = ".track-item:not(.missing-episode):not(.debug-filtered)";
-const EDITABLE_SEL = '.track-title-text[contenteditable="true"], .track-artist[contenteditable="true"]';
+const EDITABLE_SEL = '.inline-editable[contenteditable="true"]';
 
 let _click: ((e: Event) => void) | null = null;
 let _change: ((e: Event) => void) | null = null;
@@ -45,8 +47,28 @@ let _focusout: ((e: Event) => void) | null = null;
 let _keydown: ((e: Event) => void) | null = null;
 let _dblclick: ((e: Event) => void) | null = null;
 let _wiredList: HTMLElement | null = null;
+let _slowTimer: ReturnType<typeof setTimeout> | null = null;
+let _lastRowClick = { idx: -1, at: 0 };
+
+function cancelSlowEdit(): void {
+  if (_slowTimer) clearTimeout(_slowTimer);
+  _slowTimer = null;
+}
+
+/** Explorer rule: single click on already-selected row, not part of a double click. */
+export function isSlowSecondClick(
+  wasSelected: boolean,
+  detail: number,
+  idx: number,
+  last: { idx: number; at: number },
+  now: number
+): boolean {
+  if (!wasSelected || detail > 1) return false;
+  return last.idx !== idx || now - last.at >= SLOW_CLICK_MS;
+}
 
 function unwire(): void {
+  cancelSlowEdit();
   const tl = _wiredList;
   if (!tl) return;
   if (_click) tl.removeEventListener("click", _click);
@@ -171,12 +193,26 @@ export function wireTrackListDelegation(trackList: HTMLElement, h: TrackListHook
     }
     // Caret placement in inline-editable cells must not select/play the row.
     if (target.closest('[contenteditable="true"]')) return;
+    cancelSlowEdit();
     // Row click: hover devices only select; touch devices play directly.
     const trackItem = target.closest<HTMLElement>(ROW_SEL);
     if (trackItem && !wasDrag(e) && !window.getSelection()?.toString()) {
       const idx = Number(trackItem.dataset.index);
-      if (window.matchMedia && window.matchMedia("(hover: hover)").matches) h.selectTrackRow(idx);
-      else h.playTrack(idx);
+      if (window.matchMedia && window.matchMedia("(hover: hover)").matches) {
+        const cell = target.closest<HTMLElement>(".inline-editable");
+        const now = Date.now();
+        const slow =
+          !!cell && isSlowSecondClick(trackItem.classList.contains("row-selected"), e.detail, idx, _lastRowClick, now);
+        _lastRowClick = { idx, at: now };
+        h.selectTrackRow(idx);
+        if (slow && cell) {
+          // Delay = dblclick window; dblclick/any other click cancels.
+          _slowTimer = setTimeout(() => {
+            _slowTimer = null;
+            if (cell.isConnected) h.beginInlineEdit(cell);
+          }, SLOW_CLICK_MS);
+        }
+      } else h.playTrack(idx);
     }
   };
 
@@ -210,6 +246,7 @@ export function wireTrackListDelegation(trackList: HTMLElement, h: TrackListHook
   };
 
   _dblclick = (ev: Event): void => {
+    cancelSlowEdit();
     const target = ev.target as Element;
     if (target.closest('[contenteditable="true"]')) return;
     const row = target.closest<HTMLElement>(ROW_SEL);

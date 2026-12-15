@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { installState, item } from "./helpers";
-import { wireTrackListDelegation, unwireTrackListDelegation } from "../src/trackListDelegation";
+import { wireTrackListDelegation, unwireTrackListDelegation, isSlowSecondClick } from "../src/trackListDelegation";
 import type { TrackListHooks } from "../src/trackListDelegation";
 
 afterEach(() => {
@@ -31,6 +31,7 @@ function hooks(over: Partial<TrackListHooks> = {}): TrackListHooks {
     revealInExplorer: fn(),
     playTrack: fn(),
     selectTrackRow: fn(),
+    beginInlineEdit: fn(),
     saveInlineTableEdit: fn(),
     ...over,
   };
@@ -143,6 +144,68 @@ describe("wireTrackListDelegation", () => {
     expect(editable.dataset.cancelled).toBe("1");
     expect(editable.blur).toHaveBeenCalledTimes(2);
   });
+
+  describe("slow second click (Explorer-style edit)", () => {
+    afterEach(() => vi.useRealTimers());
+    const hover = () =>
+      vi.stubGlobal("window", { getSelection: () => ({ toString: () => "" }), matchMedia: () => ({ matches: true }) });
+    const rowTarget = (selected: boolean, cell: unknown) => ({
+      closest: (sel: string) => {
+        if (sel === ".inline-editable") return cell;
+        if (sel.includes(".track-item")) return { dataset: { index: "3" }, classList: { contains: () => selected } };
+        return null;
+      },
+    });
+
+    it("selected row + single click on cell starts edit after delay", () => {
+      vi.useFakeTimers();
+      installState();
+      hover();
+      const h = hooks();
+      const { l } = setup(h);
+      const cell = { isConnected: true };
+      l.click({ ...ev(rowTarget(true, cell)), detail: 1 });
+      expect(h.beginInlineEdit).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(500);
+      expect(h.beginInlineEdit).toHaveBeenCalledWith(cell);
+    });
+
+    it("unselected row: click only selects", () => {
+      vi.useFakeTimers();
+      installState();
+      hover();
+      const h = hooks();
+      const { l } = setup(h);
+      l.click({ ...ev(rowTarget(false, { isConnected: true })), detail: 1 });
+      vi.advanceTimersByTime(1000);
+      expect(h.selectTrackRow).toHaveBeenCalledWith(3);
+      expect(h.beginInlineEdit).not.toHaveBeenCalled();
+    });
+
+    it("double click cancels pending edit", () => {
+      vi.useFakeTimers();
+      installState();
+      hover();
+      const h = hooks();
+      const { l } = setup(h);
+      const t = rowTarget(true, { isConnected: true });
+      l.click({ ...ev(t), detail: 1 });
+      l.click({ ...ev(t), detail: 2 });
+      l.dblclick({ target: t });
+      vi.advanceTimersByTime(1000);
+      expect(h.beginInlineEdit).not.toHaveBeenCalled();
+      expect(h.playTrack).toHaveBeenCalledWith(3);
+    });
+  });
+});
+
+describe("isSlowSecondClick", () => {
+  const last = { idx: 1, at: 1000 };
+  it("needs selected row", () => expect(isSlowSecondClick(false, 1, 1, last, 5000)).toBe(false));
+  it("rejects dblclick part", () => expect(isSlowSecondClick(true, 2, 1, last, 5000)).toBe(false));
+  it("rejects fast repeat on same row", () => expect(isSlowSecondClick(true, 1, 1, last, 1200)).toBe(false));
+  it("accepts slow repeat", () => expect(isSlowSecondClick(true, 1, 1, last, 1600)).toBe(true));
+  it("accepts row selected otherwise", () => expect(isSlowSecondClick(true, 1, 2, last, 1100)).toBe(true));
 });
 
 

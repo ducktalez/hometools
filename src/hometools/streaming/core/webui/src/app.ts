@@ -1,5 +1,6 @@
 import { applyLocalMutations, clearCatalogCache, loadCatalogCache, loadLastPlayedLocal, saveCatalogCache, saveLastPlayedLocal } from "./catalogCache";
 import { readConfig } from "./config";
+import { apiBase, apiUrl, initApiPaths } from "./apiPaths";
 import { initBackgroundPlayback, wasPlaying } from "./bgPlayback";
 import { bootstrapApp } from "./bootstrap";
 import { cleanFolderName, renderBreadcrumb as renderBreadcrumbImpl } from "./breadcrumb";
@@ -58,7 +59,7 @@ export function startApp(): void {
   var ICONS: Record<string, string> = CFG.icons || {};
   var ITEM_NOUN = CFG.itemNoun || 'track';
   var API_PATH = CFG.apiPath || '';
-  function _apiBase(): any { return API_PATH.split('/').slice(0, -1).join('/'); }
+  initApiPaths(API_PATH);
   var OFFLINE_ENABLED = !!CFG.enableOffline;
   var FOLDER_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='6' fill='%232a2a2a'/%3E%3Cpath d='M30 45h25l7-10h28l0 0H90v40H30z' fill='%23444'/%3E%3C/svg%3E";
   var FILE_PLACEHOLDER  = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='6' fill='%232a2a2a'/%3E%3Ccircle cx='54' cy='72' r='12' fill='none' stroke='%23444' stroke-width='3'/%3E%3Crect x='63' y='38' width='3' height='34' fill='%23444'/%3E%3Crect x='57' y='38' width='12' height='4' rx='1' fill='%23444'/%3E%3C/svg%3E";
@@ -78,30 +79,23 @@ export function startApp(): void {
   var SHUFFLE_ENABLED = !!CFG.enableShuffle;
   var REPEAT_ENABLED = !!CFG.enableRepeat;
   var SKIP_INTRO_ENABLED = !!CFG.enableSkipIntro;
-  var INTRO_API_PATH = _apiBase() + '/intro';
+  var INTRO_API_PATH = apiUrl('intro');
   var RATING_WRITE_ENABLED = !!CFG.enableRatingWrite;
   var MIN_RATING_THRESHOLD = CFG.minRating || 0;
   var _effectiveThreshold = computeEffectiveThreshold(MIN_RATING_THRESHOLD, RATING_WRITE_ENABLED);
   var DEBUG_FILTER = !!CFG.debugFilter;
-  var RATING_API_PATH = _apiBase() + '/rating';
-  var AUDIT_UNDO_PATH = _apiBase() + '/audit/undo';
   var RECENT_ENABLED = !!CFG.enableRecent;
-  var RECENT_API_PATH = _apiBase() + '/recent';
+  var RECENT_API_PATH = apiUrl('recent');
   var AUTO_RESUME_ENABLED = !!CFG.enableAutoResume;
   var CROSSFADE_DURATION = CFG.crossfadeDuration || 0;
   var METADATA_EDIT_ENABLED = !!CFG.enableMetadataEdit;
-  var METADATA_EDIT_PATH = _apiBase() + '/metadata/edit';
   var IC_EDIT = ICONS.EDIT;
   var LYRICS_ENABLED = !!CFG.enableLyrics;
-  var LYRICS_API_PATH = _apiBase() + '/lyrics';
+  var LYRICS_API_PATH = apiUrl('lyrics');
   var PLAYLISTS_ENABLED = !!CFG.enablePlaylists;
-  var PLAYLISTS_API_PATH = _apiBase() + '/playlists';
-  var PLAYLISTS_VERSION_PATH = _apiBase() + '/playlists/version';
-  var PLAYLISTS_SMART_PATH = _apiBase() + '/playlists/smart';
-  var FOLDER_ORDER_API_PATH = _apiBase() + '/folder-order';
-  var MOVE_API_PATH = _apiBase() + '/move-file';
-  var DELETE_API_PATH = _apiBase() + '/delete-file';
-  var REVEAL_API_PATH = _apiBase() + '/reveal';
+  var PLAYLISTS_API_PATH = apiUrl('playlists');
+  var PLAYLISTS_VERSION_PATH = apiUrl('playlistsVersion');
+  var PLAYLISTS_SMART_PATH = apiUrl('playlistsSmart');
   var IC_PLAYLIST = ICONS.PLAYLIST;
   var IC_SMART_PLAYLIST = ICONS.SMART_PLAYLIST;
   var IC_QUEUE = ICONS.QUEUE;
@@ -126,9 +120,9 @@ export function startApp(): void {
   var DEFAULT_LANG = CFG.defaultLanguage || 'de';
   var BPM_MIN = CFG.bpmMin || 0;
   var BPM_MAX = CFG.bpmMax || 180;
-  var BPM_CALC_API_PATH = _apiBase() + '/bpm/calculate';
-  var BPM_ADJUST_API_PATH = _apiBase() + '/bpm/adjust';
-  var BPM_SET_API_PATH = _apiBase() + '/bpm/set';
+  var BPM_CALC_API_PATH = apiUrl('bpmCalc');
+  var BPM_ADJUST_API_PATH = apiUrl('bpmAdjust');
+  var BPM_SET_API_PATH = apiUrl('bpmSet');
   var IC_CHEVRONS_DOWN = ICONS.CHEVRONS_DOWN;
   var IC_CHEVRONS_UP = ICONS.CHEVRONS_UP;
 
@@ -295,7 +289,7 @@ export function startApp(): void {
   
   
   var _cw = createCatalogWiring({
-    apiPath: API_PATH, apiBase: API_PATH.substring(0, API_PATH.lastIndexOf('/')),
+    apiPath: API_PATH, apiBase: apiBase(),
     isVideo: ITEM_NOUN === 'video', ratingWriteEnabled: !!RATING_WRITE_ENABLED, icPlay: IC_PLAY
   }, function() {
     return {
@@ -330,7 +324,7 @@ export function startApp(): void {
   initWaveform({
     canvas: document.getElementById('waveform-canvas') as HTMLCanvasElement | null,
     isAudioMode: isAudioMode,
-    apiPath: _apiBase() + '/waveform',
+    apiPath: apiUrl('waveform'),
     currentFraction: function() { return player.duration > 0 ? player.currentTime / player.duration : 0; },
     resizeFraction: function() { return progressBar && progressBar.max > 0 ? progressBar.value / progressBar.max : 0; }
   });
@@ -482,7 +476,7 @@ export function startApp(): void {
     },
     debugFilter: DEBUG_FILTER, batchSize: _RENDER_BATCH_SIZE, isVideoMode: isVideoMode,
     metadataEditEnabled: !!METADATA_EDIT_ENABLED, playlistsEnabled: !!PLAYLISTS_ENABLED,
-    metadataEditPath: METADATA_EDIT_PATH, bpmMin: BPM_MIN, bpmMax: BPM_MAX
+    bpmMin: BPM_MIN, bpmMax: BPM_MAX
   }, function() {
     return {
       effectiveThreshold: function() { return _effectiveThreshold; },
@@ -513,7 +507,8 @@ export function startApp(): void {
       downloadTrack: downloadTrack, toggleFavorite: toggleFavorite, openEditModal: openEditModal,
       loadUserPlaylists: loadUserPlaylists, openPlaylistModal: openPlaylistModal,
       removeFromQueue: removeFromQueue, addToQueue: addToQueue,
-      revealInExplorer: _revealInExplorer, playTrack: playTrack
+      revealInExplorer: _revealInExplorer, playTrack: playTrack,
+      renameFile: function(rp: string, newName: string) { return _lw.renameFile(rp, newName); }
     };
   });
   function globalSearch(needle?: any): any { _sfw.globalSearch(needle); }
@@ -578,11 +573,9 @@ export function startApp(): void {
 
   
   var _lw = createLibraryWiring({
-    filePlaceholder: FILE_PLACEHOLDER, deleteApiPath: DELETE_API_PATH, moveApiPath: MOVE_API_PATH,
-    revealApiPath: REVEAL_API_PATH, ratingApiPath: RATING_API_PATH, auditUndoPath: AUDIT_UNDO_PATH,
-    folderOrderApiPath: FOLDER_ORDER_API_PATH, apiBase: API_PATH.substring(0, API_PATH.lastIndexOf('/')),
+    filePlaceholder: FILE_PLACEHOLDER,
     ratingWriteEnabled: !!RATING_WRITE_ENABLED, metadataEditEnabled: !!METADATA_EDIT_ENABLED,
-    metadataEditPath: METADATA_EDIT_PATH, icPlay: IC_PLAY, icDuplicate: IC_DUPLICATE, icTrash: IC_TRASH,
+    icPlay: IC_PLAY, icDuplicate: IC_DUPLICATE, icTrash: IC_TRASH,
     icFolderOpen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
     icStarFilled: IC_STAR_FILLED, icStarEmpty: IC_STAR_EMPTY
   }, function() {

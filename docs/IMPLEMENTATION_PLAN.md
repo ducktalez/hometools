@@ -9,6 +9,8 @@ in `git log`.
 
 `app.ts` nutzt noch viele `any` + late-bound `var`-Wrapper. Schrittweise typisieren, Wrapper durch direkte Wiring-Deps ersetzen. Vite 6+/vitest 4+ Update wegen npm-audit-Hinweisen (siehe `webui/README.md`).
 
+Restliche Endpoint-Pfade (intro, recent, lyrics, playlists, bpm, waveform) noch per cfg durchgereicht — auf `apiUrl()` aus `apiPaths.ts` umstellen, `*_API_PATH`-Konstanten in `app.ts` entfernen.
+
 ### Streaming UI
 - „Ähnliche Titel" vorschlagen (Artist/Genre/Album/TMDB) — zurückgestellt
 

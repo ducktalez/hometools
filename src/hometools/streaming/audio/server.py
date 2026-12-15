@@ -763,6 +763,65 @@ def create_app(
 
         return {"ok": True, "new_path": new_relative, "entry_id": entry.entry_id}
 
+    @app.post("/api/audio/rename-file")
+    def audio_rename_file(payload: dict[str, object]) -> dict[str, object]:
+        """Rename an audio file in place (same folder, same extension).
+
+        Body: ``{"path": "A/old.mp3", "new_name": "new.mp3"}``
+        Returns ``{"ok": true, "new_path": "A/new.mp3", "entry_id": "..."}``
+        """
+        from hometools.streaming.core.audit_log import log_file_rename
+
+        path = str(payload.get("path") or "").strip()
+        new_name = str(payload.get("new_name") or "").strip()
+        if not path:
+            raise HTTPException(status_code=400, detail="path is required")
+        if not new_name:
+            raise HTTPException(status_code=400, detail="new_name is required")
+        if (
+            new_name in (".", "..")
+            or any(c in new_name for c in '/\\<>:"|?*')
+            or any(ord(c) < 32 for c in new_name)
+            or new_name.endswith((".", " "))
+        ):
+            raise HTTPException(status_code=400, detail="Ung\u00fcltiger Dateiname.")
+
+        try:
+            file_path = resolve_audio_path(resolved_library_dir, path)
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        if Path(new_name).suffix.lower() != file_path.suffix.lower() or not Path(new_name).stem:
+            raise HTTPException(status_code=400, detail="Dateiendung darf nicht ge\u00e4ndert werden.")
+        if new_name == file_path.name:
+            return {"ok": True, "new_path": path, "entry_id": None}
+
+        target_file = file_path.with_name(new_name)
+        try:
+            safe_resolve(target_file).relative_to(safe_resolve(resolved_library_dir))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Target path escapes the library.") from exc
+
+        # Case-only rename on case-insensitive FS: target "exists" but is same file.
+        if target_file.exists() and not target_file.samefile(file_path):
+            raise HTTPException(status_code=409, detail=f"Datei existiert bereits: {new_name}")
+
+        try:
+            file_path.rename(target_file)
+        except PermissionError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail="Datei kann nicht umbenannt werden (in Verwendung oder Zugriff verweigert).",
+            ) from exc
+        except OSError as exc:
+            logger.exception("Failed to rename %s \u2192 %s", file_path, target_file)
+            raise HTTPException(status_code=500, detail=f"Rename failed: {exc}") from exc
+
+        new_relative = safe_resolve(target_file).relative_to(safe_resolve(resolved_library_dir)).as_posix()
+        entry = log_file_rename(resolved_audit_dir, server="audio", old_path=path, new_path=new_relative)
+        _audio_index_cache.invalidate()
+        return {"ok": True, "new_path": new_relative, "entry_id": entry.entry_id}
+
     @app.get("/api/audio/recent")
     def audio_recent(limit: int = 10) -> dict[str, object]:
         """No recently-played section for audio.
@@ -855,7 +914,7 @@ def create_app(
                 return {"ok": True, "action": action, "restored_field": field, "restored_value": value}
             raise HTTPException(status_code=500, detail="Failed to restore tag")
 
-        if action == "file_move":
+        if action in ("file_move", "file_rename"):
             import shutil
 
             old_path = str(undo.get("old_path") or "").strip()

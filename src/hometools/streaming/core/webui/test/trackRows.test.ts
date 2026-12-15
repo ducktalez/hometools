@@ -63,11 +63,13 @@ describe("trackRowHtml", () => {
     expect(trackRowHtml(item(), 0, ctx({ ...base, dupeSafety: { "a/b.mp4": true } }))).toContain("track-delete-btn--safe");
     expect(trackRowHtml(item(), 0, ctx({ ...base, dupeSafety: {} }))).toContain("track-delete-btn--warn");
   });
-  it("table editable only when tools active", () => {
+  it("table cells editable-marked only when tools active, locked by default", () => {
     const h = trackRowHtml(item(), 0, ctx({ trackViewMode: "table", showOrig: true }));
-    expect(h).toContain('contenteditable="true"');
-    expect(h).toContain('data-field="title"');
-    expect(trackRowHtml(item(), 0, ctx({ trackViewMode: "table" }))).not.toContain("contenteditable");
+    expect(h).toContain("inline-editable");
+    expect(h).toContain('data-field="name"');
+    expect(h).toContain('data-field="artist"');
+    expect(h).not.toContain("contenteditable");
+    expect(trackRowHtml(item(), 0, ctx({ trackViewMode: "table" }))).not.toContain("inline-editable");
   });
   it("convert badge for non-native ext", () => {
     expect(trackRowHtml(item({ relative_path: "x.avi" }), 0, ctx())).toContain("convert-badge");

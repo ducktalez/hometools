@@ -24,8 +24,13 @@ export function indexingToastHtml(msg: string | null | undefined, prog: unknown,
 
 export const TRACK_TABLE_HEADER_HTML =
   "<span></span><span></span>" +
-  "<span>Titel</span><span>Interpret</span>" +
+  '<span id="ht-col-title">Titel</span><span>Interpret</span>' +
   "<span>Dauer</span><span>Genre</span><span>BPM</span><span>\u2605</span><span></span><span></span>";
+
+/** First column shows filename (not tag) while tools active. */
+export function tableTitleLabel(toolsActive: boolean): string {
+  return toolsActive ? "Name" : "Titel";
+}
 
 export interface ViewToggleView {
   useListIcon: boolean;

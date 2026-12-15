@@ -1,4 +1,4 @@
-﻿import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { installState, item } from "./helpers";
 import { submitEditModal } from "../src/editModal";
 import type { EditModalHooks } from "../src/editModal";
@@ -7,8 +7,6 @@ function hooks(): EditModalHooks {
   return {
     metadataEditEnabled: true,
     ratingWriteEnabled: false,
-    metadataEditPath: "/api/audio/metadata/edit",
-    ratingApiPath: "/api/audio/rating",
     icStarFilled: "F",
     icStarEmpty: "E",
     toast: vi.fn(),

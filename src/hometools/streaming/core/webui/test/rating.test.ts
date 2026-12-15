@@ -8,8 +8,6 @@ afterEach(() => vi.unstubAllGlobals());
 function hooks(over: Partial<RatingHooks> = {}): RatingHooks {
   return {
     writeEnabled: true,
-    ratingApiPath: "/api/audio/rating",
-    auditUndoPath: "/api/audit/undo",
     icStarFilled: "F",
     icStarEmpty: "E",
     toast: vi.fn(),

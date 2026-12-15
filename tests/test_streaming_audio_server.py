@@ -397,6 +397,52 @@ def test_metadata_edit_writes_tags(tmp_path):
     mock_write.assert_called_once()
 
 
+# ---------------------------------------------------------------------------
+# rename-file endpoint
+# ---------------------------------------------------------------------------
+
+
+def test_rename_file_renames_in_place_and_logs_audit(tmp_path):
+    (tmp_path / "A").mkdir()
+    (tmp_path / "A" / "old.mp3").write_bytes(b"ID3")
+    client = TestClient(create_app(tmp_path, cache_dir=tmp_path / "cache", audit_dir=tmp_path / "audit"))
+    resp = client.post("/api/audio/rename-file", json={"path": "A/old.mp3", "new_name": "new name.mp3"})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["ok"] is True
+    assert data["new_path"] == "A/new name.mp3"
+    assert data["entry_id"]
+    assert (tmp_path / "A" / "new name.mp3").exists()
+    assert not (tmp_path / "A" / "old.mp3").exists()
+
+    undo = client.post("/api/audio/audit/undo", json={"entry_id": data["entry_id"]})
+    assert undo.status_code == 200
+    assert (tmp_path / "A" / "old.mp3").exists()
+
+
+@pytest.mark.parametrize("new_name", ["x.flac", "../x.mp3", "a/b.mp3", "bad?.mp3", ".mp3", "x.mp3."])
+def test_rename_file_rejects_invalid_names(tmp_path, new_name):
+    (tmp_path / "old.mp3").write_bytes(b"ID3")
+    client = TestClient(create_app(tmp_path, cache_dir=tmp_path / "cache", audit_dir=tmp_path / "audit"))
+    resp = client.post("/api/audio/rename-file", json={"path": "old.mp3", "new_name": new_name})
+    assert resp.status_code == 400
+    assert (tmp_path / "old.mp3").exists()
+
+
+def test_rename_file_conflict_returns_409(tmp_path):
+    (tmp_path / "old.mp3").write_bytes(b"ID3")
+    (tmp_path / "other.mp3").write_bytes(b"ID3")
+    client = TestClient(create_app(tmp_path, cache_dir=tmp_path / "cache", audit_dir=tmp_path / "audit"))
+    resp = client.post("/api/audio/rename-file", json={"path": "old.mp3", "new_name": "other.mp3"})
+    assert resp.status_code == 409
+
+
+def test_rename_file_missing_source_returns_404(tmp_path):
+    client = TestClient(create_app(tmp_path, cache_dir=tmp_path / "cache", audit_dir=tmp_path / "audit"))
+    resp = client.post("/api/audio/rename-file", json={"path": "ghost.mp3", "new_name": "x.mp3"})
+    assert resp.status_code == 404
+
+
 def test_metadata_edit_render_includes_edit_button(tmp_path):
     """The rendered audio page must contain the edit modal markup."""
     from hometools.streaming.audio.server import render_audio_index_html

@@ -231,7 +231,8 @@ def test_classic_js_has_no_waveform_data():
     assert "_abort" in ts
     assert "AbortController" in ts
     # Waveform comes from the server API, not the audio file itself
-    assert "'/waveform'" in js
+    assert "apiUrl('waveform')" in js
+    assert 'waveform: "/waveform"' in js
 
 
 def test_classic_js_has_stub_functions():
@@ -898,9 +899,9 @@ def test_rating_write_js_flag_false_by_default():
 
 
 def test_rating_api_path_injected():
-    """RATING_API_PATH is derived at runtime via _apiBase() (Phase 3)."""
+    """Rating URL derived at runtime via apiPaths.ts."""
     js = all_ts()
-    assert "RATING_API_PATH = _apiBase() + '/rating'" in js
+    assert 'rating: "/rating"' in js
 
 
 def test_rating_js_has_render_and_set_functions():
@@ -911,11 +912,10 @@ def test_rating_js_has_render_and_set_functions():
 
 
 def test_rating_js_calls_fetch_rating_api():
-    """setRating must call fetch with RATING_API_PATH and POST method."""
+    """setRating must call fetch with apiUrl("rating") and POST method."""
     ts = _webui_src("rating.ts")
-    assert "fetch(h.ratingApiPath" in ts
+    assert 'fetch(apiUrl("rating")' in ts
     assert '"POST"' in ts
-    assert "ratingApiPath: RATING_API_PATH" in all_ts()
 
 
 def test_rating_js_calls_render_on_play():
@@ -1024,8 +1024,8 @@ def test_edit_modal_rating_js_render_function():
 
 def test_edit_modal_rating_submit_sends_rating():
     """submitEditModal must include rating API call when rating changes."""
-    assert "RATING_API_PATH" in all_ts()
     ts = _webui_src("editModal.ts")
+    assert 'apiUrl("rating")' in ts
     assert "ratingChanged" in ts
     assert "Promise.all" in ts
 

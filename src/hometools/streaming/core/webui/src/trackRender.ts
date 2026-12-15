@@ -11,6 +11,7 @@ import { ensureDupeIndex } from "./dupeState";
 import { anyToolActive, toolFlags } from "./toolsPanel";
 import { rebuildShuffleQueue } from "./shuffle";
 import { emptyManualPlaylistId, emptyPlaylistHtml, ADD_BTN_ID } from "./trackPicker";
+import { tableTitleLabel } from "./chromeHtml";
 
 export interface FilterSnapshot {
   rating: number;
@@ -109,6 +110,9 @@ export function renderTracks(tracks: Track[], force: boolean | undefined, h: Ren
     return;
   }
   _rgKey = key;
+
+  const colTitle = typeof document !== "undefined" ? document.getElementById("ht-col-title") : null;
+  if (colTitle) colTitle.textContent = tableTitleLabel(anyToolActive());
 
   h.stopRenderObserver();
   h.trackList.innerHTML = "";

@@ -261,6 +261,10 @@ Details + usage: `webui/README.md`.
   `startApp()` in `src/app.ts`, the composition root: reads `#ht-config`
   (`config.ts::readConfig`), builds the `create*Wiring` factories and hands
   them thunk-style deps (late-bound, so cross-wiring cycles resolve per call).
+- **API URLs:** `apiPaths.ts` = single endpoint map. `app.ts` calls
+  `initApiPaths(apiPath)` once; modules import `apiUrl(key)` directly, no path
+  fields in cfg/hook interfaces (library ops, rating, edit modal, inline edit,
+  folder order, reveal).
 - **Wiring factories** (`*Wiring.ts`): `playlistWiring`, `folderWiring`,
   `searchFilterWiring`, `trackRenderWiring`, `libraryWiring`, `catalogWiring`,
   `playbackWiring`. `cfg` = eager constants; `deps` = callbacks resolved per
@@ -312,7 +316,11 @@ see `docs/IMPLEMENTATION_PLAN.md` "Core-Player-Migration" · kebab menu `_openCt
 `playlistWiring.ts` · smart playlists `smart_playlists.py` +
 `smartPlaylist.ts` · queue `queue.ts` · tools panel `localStorage['ht-tools']`
 (tool mode + sub-options persist across reload) + `body.tool-*` · duplicate detection `dupeUtils.ts` · file mover
-`POST /api/audio/move-file` · windowed rendering `trackRenderWindow.ts` ·
+`POST /api/audio/move-file` · file rename `POST /api/audio/rename-file`
+(same folder, extension fixed, audit `file_rename` + undo) · table inline edit
+(tools mode, audio) `inlineEdit.ts` + `trackListDelegation.ts::isSlowSecondClick`:
+cells locked, Explorer-style slow second click on selected row unlocks; first
+column = `Name` (filename stem, rename), `Interpret` = tag write · windowed rendering `trackRenderWindow.ts` ·
 catalog cache `localStorage` (`webui/src/catalogCache.ts`, TTL `CATALOG_MAX_AGE_MS`) · skip-intro
 `GET/POST/DELETE /api/video/intro` · video extra folders (outside library;
 virtual top-level folder `<alias>/…`, stored `<cache>/extra_folders/video.json`)

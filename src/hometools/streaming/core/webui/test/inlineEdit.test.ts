@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { installState, item } from "./helpers";
-import { saveInlineTableEdit, normalizeCellText } from "../src/inlineEdit";
+import { saveInlineTableEdit, normalizeCellText, fileExt, editValue } from "../src/inlineEdit";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -15,7 +15,7 @@ describe("normalizeCellText", () => {
 });
 
 describe("saveInlineTableEdit", () => {
-  const h = () => ({ editPath: "/edit", toast: vi.fn() });
+  const h = () => ({ toast: vi.fn() });
 
   it("cancel / unchanged reverts to old value without fetch", () => {
     const t = item("a.mp3", { title: "Old" });
@@ -64,6 +64,47 @@ describe("saveInlineTableEdit", () => {
     await flush();
     expect(c.textContent).toBe("Old");
     expect(hh.toast).toHaveBeenCalledWith("Fehler beim Speichern");
+  });
+
+  it("name field: unchanged stem -> no rename", () => {
+    installState({ filteredItems: [item("A/song.mp3", { title: "Tag" })] });
+    const renameFile = vi.fn();
+    const c = cell({ field: "name", relativePath: "A/song.mp3" }, "song");
+    saveInlineTableEdit(c as never, { ...h(), renameFile });
+    expect(renameFile).not.toHaveBeenCalled();
+    expect(c.textContent).toBe("song");
+  });
+
+  it("name field: renames with original extension, never writes title tag", async () => {
+    installState({ filteredItems: [item("A/song.mp3", { title: "Tag" })] });
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    const renameFile = vi.fn(() => Promise.resolve("A/new name.mp3"));
+    const c = cell({ field: "name", relativePath: "A/song.mp3" }, " new  name ");
+    saveInlineTableEdit(c as never, { ...h(), renameFile });
+    await flush();
+    expect(renameFile).toHaveBeenCalledWith("A/song.mp3", "new name.mp3");
+    expect(f).not.toHaveBeenCalled();
+    expect(c.textContent).toBe("new name");
+  });
+
+  it("name field: failed rename reverts to old stem", async () => {
+    installState({ filteredItems: [item("A/song.mp3")] });
+    const c = cell({ field: "name", relativePath: "A/song.mp3" }, "x");
+    saveInlineTableEdit(c as never, { ...h(), renameFile: vi.fn(() => Promise.resolve(null)) });
+    await flush();
+    expect(c.textContent).toBe("song");
+  });
+});
+
+describe("fileExt / editValue", () => {
+  it("ext incl dot", () => {
+    expect(fileExt("A/b.c/song.MP3")).toBe(".MP3");
+    expect(fileExt("A/noext")).toBe("");
+  });
+  it("name = stem, other = tag", () => {
+    expect(editValue("name", undefined, "A/song.mp3")).toBe("song");
+    expect(editValue("artist", { artist: "X" }, "A/song.mp3")).toBe("X");
   });
 });
 

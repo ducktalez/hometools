@@ -432,6 +432,49 @@
         }
       }
     },
+    "/api/audio/rename-file": {
+      "post": {
+        "summary": "Audio Rename File",
+        "description": "Rename an audio file in place (same folder, same extension).\n\nBody: ``{\"path\": \"A/old.mp3\", \"new_name\": \"new.mp3\"}``\nReturns ``{\"ok\": true, \"new_path\": \"A/new.mp3\", \"entry_id\": \"...\"}``",
+        "operationId": "audio_rename_file_api_audio_rename_file_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "type": "object",
+                "title": "Payload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Audio Rename File Api Audio Rename File Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/audio/recent": {
       "get": {
         "summary": "Audio Recent",

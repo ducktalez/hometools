@@ -26,7 +26,7 @@ import {
 import { selectTrackRow } from "./rowSelect";
 import { jumpToCurrentTrack, updatePlayerBarActions, type JumpHooks, type PlayerBarActionsHooks } from "./playerNav";
 import { wireTrackListDelegation, type TrackListHooks } from "./trackListDelegation";
-import { saveInlineTableEdit } from "./inlineEdit";
+import { beginInlineEdit, saveInlineTableEdit } from "./inlineEdit";
 import { collectGenres } from "./catalogQuery";
 
 type Fn = (...a: never[]) => unknown;
@@ -53,7 +53,6 @@ export interface SearchFilterCfg {
   isVideoMode: boolean;
   metadataEditEnabled: boolean;
   playlistsEnabled: boolean;
-  metadataEditPath: string;
   bpmMin: number;
   bpmMax: number;
 }
@@ -106,6 +105,7 @@ export interface SearchFilterDeps {
   addToQueue: TrackListHooks["addToQueue"];
   revealInExplorer: TrackListHooks["revealInExplorer"];
   playTrack: TrackListHooks["playTrack"];
+  renameFile(relativePath: string, newName: string): Promise<string | null>;
 }
 
 export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => SearchFilterDeps) {
@@ -253,9 +253,15 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
       revealInExplorer: d.revealInExplorer,
       playTrack: d.playTrack,
       selectTrackRow: (idx) => selectTrackRow(el("trackList"), idx),
-      saveInlineTableEdit: (e) => saveInlineTableEdit(e, { editPath: cfg.metadataEditPath, toast: d.toast }),
+      beginInlineEdit: (e) => beginInlineEdit(e),
+      saveInlineTableEdit: (e) => saveInlineTableEdit(e, inlineHooks()),
     });
   }
+
+  const inlineHooks = () => {
+    const d = deps();
+    return { toast: d.toast, renameFile: d.renameFile };
+  };
 
   const updatePlayerBarActionsW = (): void => {
     const d = deps();
@@ -292,10 +298,7 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
     },
     updatePlayerBarActions: updatePlayerBarActionsW,
     wireTrackListDelegation: wireDelegation,
-    saveInlineTableEdit: (e: HTMLElement) => {
-      const d = deps();
-      saveInlineTableEdit(e, { editPath: cfg.metadataEditPath, toast: d.toast });
-    },
+    saveInlineTableEdit: (e: HTMLElement) => saveInlineTableEdit(e, inlineHooks()),
   };
 }
 

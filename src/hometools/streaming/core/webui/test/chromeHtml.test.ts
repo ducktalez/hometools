@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { indexProgressPercent, indexingToastHtml, TRACK_TABLE_HEADER_HTML, viewToggleView } from "../src/chromeHtml";
+import { indexProgressPercent, indexingToastHtml, TRACK_TABLE_HEADER_HTML, viewToggleView, tableTitleLabel } from "../src/chromeHtml";
 
 const esc = (s: unknown) => String(s).replace(/</g, "&lt;");
 
@@ -29,6 +29,11 @@ describe("indexingToastHtml", () => {
 
 describe("table header / viewToggleView", () => {
   it("header has 10 columns (matches row cells)", () => expect(TRACK_TABLE_HEADER_HTML.match(/<span/g)).toHaveLength(10));
+  it("title column = Name while tools active", () => {
+    expect(TRACK_TABLE_HEADER_HTML).toContain('id="ht-col-title"');
+    expect(tableTitleLabel(true)).toBe("Name");
+    expect(tableTitleLabel(false)).toBe("Titel");
+  });
   it("toggle view", () => {
     expect(viewToggleView(true, false)).toMatchObject({ useListIcon: true, locked: false });
     expect(viewToggleView(false, true)).toMatchObject({ useListIcon: false, locked: true });

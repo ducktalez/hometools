@@ -6,13 +6,12 @@
  */
 
 import { getState } from "./stateBridge";
+import { apiUrl } from "./apiPaths";
 import { editModalRatingStars, toggleEditRating } from "./playerControls";
 
 export interface EditModalHooks {
   metadataEditEnabled: boolean;
   ratingWriteEnabled: boolean;
-  metadataEditPath: string;
-  ratingApiPath: string;
   icStarFilled: string;
   icStarEmpty: string;
   toast(msg: string): void;
@@ -121,9 +120,9 @@ export function submitEditModal(h: EditModalHooks): void {
   const post = (url: string, body: unknown) =>
     fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-  const metaPromise = post(h.metadataEditPath, { path, title, artist, album: album || null }).then((r) => r.json());
+  const metaPromise = post(apiUrl("metadataEdit"), { path, title, artist, album: album || null }).then((r) => r.json());
   const ratingPromise = ratingChanged
-    ? post(h.ratingApiPath, { path, rating: newRating }).then((r) => (r.ok ? r.json() : null))
+    ? post(apiUrl("rating"), { path, rating: newRating }).then((r) => (r.ok ? r.json() : null))
     : Promise.resolve(null);
 
   Promise.all([metaPromise, ratingPromise])

@@ -8,13 +8,12 @@
  */
 
 import { getState } from "./stateBridge";
+import { apiUrl } from "./apiPaths";
 import { withoutPath, isBeforeIndex } from "./catalogQuery";
 import { currentFolderOf } from "./pathUtils";
 import { saveRecentMoveTarget } from "./recentMoveTargets";
 
 export interface LibraryOpsHooks {
-  deleteApiPath: string;
-  moveApiPath: string;
   toast(msg: string): void;
   /** Dupe map + folder cache invalidation (app). */
   invalidateCaches(): void;
@@ -84,7 +83,7 @@ export function deleteTrackFromList(filteredIdx: number, h: LibraryOpsHooks): vo
   const wasCurrentlyPlaying = filteredIdx === s.currentIndex;
   locallyDeleted()[t.relative_path] = true;
   deletePending = t.relative_path;
-  postJson(h.deleteApiPath, { path: t.relative_path }, "Fehler")
+  postJson(apiUrl("delete"), { path: t.relative_path }, "Fehler")
     .then(() => {
       s.allItems = withoutPath(s.allItems, t.relative_path);
       h.invalidateCaches();
@@ -124,7 +123,7 @@ export function deleteDuplicateFile(allIndex: number, h: LibraryOpsHooks): void 
     s.currentIndex < s.filteredItems.length &&
     s.filteredItems[s.currentIndex].relative_path === t.relative_path;
   const wasBefore = !playing && isBeforeIndex(s.filteredItems, t.relative_path, s.currentIndex);
-  postJson(h.deleteApiPath, { path: t.relative_path }, "Fehler")
+  postJson(apiUrl("delete"), { path: t.relative_path }, "Fehler")
     .then(() => {
       s.allItems.splice(allIndex, 1);
       s.playlistItems = withoutPath(s.playlistItems, t.relative_path);
@@ -177,7 +176,7 @@ export function moveFileToFolder(idx: number, targetFolder: string, h: LibraryOp
     return;
   }
   locallyDeleted()[t.relative_path] = true;
-  postJson(h.moveApiPath, { path: t.relative_path, target_folder: targetFolder }, "Move failed")
+  postJson(apiUrl("move"), { path: t.relative_path, target_folder: targetFolder }, "Move failed")
     .then((d) => {
       if (!d || !d.ok) return;
       saveRecentMoveTarget(targetFolder);
@@ -205,6 +204,43 @@ export function moveFileToFolder(idx: number, targetFolder: string, h: LibraryOp
     .catch((err) => {
       delete locallyDeleted()[t.relative_path];
       h.toast("Fehler: " + ((err as Error)?.message || "Verschieben fehlgeschlagen"));
+    });
+}
+
+/** Rewrite path-bearing fields of `t` after rename/move to `newPath`. */
+export function withNewPath<T extends CatalogItem>(t: T, newPath: string): T {
+  return Object.assign({}, t, {
+    relative_path: newPath,
+    stream_url: String(t.stream_url).replace(encodeURIComponent(t.relative_path), encodeURIComponent(newPath)),
+  });
+}
+
+/** Rename file in place (`newName` = full filename incl. extension). Resolves new path or null. */
+export function renameFile(relativePath: string, newName: string, h: LibraryOpsHooks): Promise<string | null> {
+  const s = getState();
+  if (!s) return Promise.resolve(null);
+  locallyDeleted()[relativePath] = true;
+  return postJson(apiUrl("rename"), { path: relativePath, new_name: newName }, "Umbenennen fehlgeschlagen")
+    .then((d) => {
+      if (!d || !d.ok) throw new Error("Umbenennen fehlgeschlagen");
+      const newPath = String(d.new_path);
+      const patch = (arr: CatalogItem[]) => {
+        for (let i = 0; i < arr.length; i++) {
+          if (arr[i].relative_path === relativePath) arr[i] = withNewPath(arr[i], newPath);
+        }
+      };
+      patch(s.allItems);
+      patch(s.playlistItems);
+      patch(s.filteredItems);
+      h.invalidateCaches();
+      h.saveCatalogCache(s.allItems);
+      h.toast("Umbenannt: " + newName);
+      return newPath;
+    })
+    .catch((err) => {
+      delete locallyDeleted()[relativePath];
+      h.toast("Fehler: " + errMsg(err));
+      return null;
     });
 }
 

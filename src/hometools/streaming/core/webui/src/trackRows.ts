@@ -92,9 +92,9 @@ export function trackRowHtml(t: RowItem, idx: number, c: TrackRowCtx): string {
       '" title="' + esc(dupeDeleteTitle) + '">' + c.ic.trash + "</button></span>"
     : "";
   const tableEditable = c.trackViewMode === "table" && !c.isVideoMode && c.metadataEditEnabled && c.showOrig;
-  const editAttrs = tableEditable
-    ? ' contenteditable="true" spellcheck="false" data-relative-path="' + esc(t.relative_path || "") + '"'
-    : "";
+  // Locked until slow second click (trackListDelegation); title cell shows filename, so field = name.
+  const editAttrs = tableEditable ? ' data-relative-path="' + esc(t.relative_path || "") + '"' : "";
+  const editCls = tableEditable ? " inline-editable" : "";
   const bpmPillHtml =
     c.isVideoMode || typeof c.renderBpmPill !== "function"
       ? ""
@@ -112,9 +112,9 @@ export function trackRowHtml(t: RowItem, idx: number, c: TrackRowCtx): string {
     '<button class="track-play-btn" data-index="' + idx + '" title="Abspielen">' + c.ic.folderPlay + "</button>" +
     ratingBarHtml(t.rating) + "</div>" +
     '<div class="track-info">' +
-    '<div class="track-title"><span class="track-title-text"' + (tableEditable ? editAttrs + ' data-field="title"' : "") + ">" +
+    '<div class="track-title"><span class="track-title-text' + editCls + '"' + (tableEditable ? editAttrs + ' data-field="name"' : "") + ">" +
     esc(displayTitle) + "</span>" + convertBadge + dupeBadge + "</div>" +
-    '<div class="track-artist"' + (tableEditable ? editAttrs + ' data-field="artist"' : "") + ">" + esc(subtitle) + "</div>" +
+    '<div class="track-artist' + editCls + '"' + (tableEditable ? editAttrs + ' data-field="artist"' : "") + ">" + esc(subtitle) + "</div>" +
     "</div>" +
     bpmPillHtml +
     '<span class="track-duration-cell">' + (t.duration ? c.fmtTime(t.duration) : "") + "</span>" +

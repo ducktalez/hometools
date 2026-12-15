@@ -6,13 +6,12 @@
  */
 
 import { getState } from "./stateBridge";
+import { apiUrl } from "./apiPaths";
 import { playerRatingStars, ratingBarWidthPct } from "./playerControls";
 import { replaceItemFields, indexOfPath, ratingToastLabel } from "./catalogQuery";
 
 export interface RatingHooks {
   writeEnabled: boolean;
-  ratingApiPath: string;
-  auditUndoPath: string;
   icStarFilled: string;
   icStarEmpty: string;
   toast(msg: string): void;
@@ -96,7 +95,7 @@ export function setRating(stars: number, h: RatingHooks): void {
   if (!t) return;
   const prevRating = t.rating || 0;
   const ratedPath = t.relative_path;
-  fetch(h.ratingApiPath, {
+  fetch(apiUrl("rating"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ path: ratedPath, rating: stars }),
@@ -133,7 +132,7 @@ export function setInlineRating(idx: number, stars: number, h: RatingHooks): voi
   const prevRating = t.rating || 0;
   const playing = s.currentIndex >= 0 ? s.filteredItems[s.currentIndex] : null;
   const playingPath = playing ? playing.relative_path : null;
-  fetch(h.ratingApiPath, {
+  fetch(apiUrl("rating"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ path: t.relative_path, rating: stars }),
@@ -191,7 +190,7 @@ export function undoRating(btn: HTMLButtonElement, entryId: string, prevStars: n
   if (!s) return;
   btn.disabled = true;
   btn.textContent = "…";
-  fetch(h.auditUndoPath, {
+  fetch(apiUrl("auditUndo"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ entry_id: entryId }),
