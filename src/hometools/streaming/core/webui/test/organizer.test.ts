@@ -194,8 +194,17 @@ describe("filters", () => {
     expect(withoutTag(st, "FOLDER:urlaub").tags).toEqual([]);
   });
   it("cardHtml shows only confirmed tags", () => {
-    const tag = (name: string, score: number) => ({ kind: "manual", name, source: "manual" as const, score, my_vote: 0, count: 1 });
-    const html = cardHtml(item({ tags: [tag("Top", 1), tag("Meh", 0), tag("Falsch", -1)] }), icons);
+    const tag = (name: string, rating: number | null) => ({
+      kind: "manual",
+      name,
+      source: "manual" as const,
+      rating,
+      effective: rating ?? 60,
+      stars: 0,
+      scene_rating: null,
+      count: 1,
+    });
+    const html = cardHtml(item({ tags: [tag("Top", 80), tag("Meh", null), tag("Falsch", 0)] }), icons);
     expect(html).toContain("tag-line");
     expect(html).toContain(">Top<");
     expect(html).not.toContain("Meh");

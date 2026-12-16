@@ -11,7 +11,7 @@
  * button), "overlay" (F). Document listeners bound only while needed (rule 14).
  */
 import { api, streamUrl, type Moment, type MomentPatch, type OrgItem } from "./api";
-import { tagPillHtml, type Tag } from "../tags";
+import { pctToStars, tagPillHtml, type Tag } from "../tags";
 import { esc, fmtTime, neighbour, parseMarks, starsHtml, type Icons } from "./format";
 import { createSeekbar, seekbarHtml } from "../player/seekbar";
 import { createScrubPreview, scrubHtml } from "../player/scrubPreview";
@@ -19,7 +19,7 @@ import { controlsHtml, createControls } from "../player/controls";
 import { createMomentLane, LANE_NO_SEEK } from "../player/moments/lane";
 import { createMomentEditor, editorHtml } from "../player/moments/editor";
 import { createIntroSkip } from "../player/introSkip";
-import { introOf, spanLen } from "../player/moments/model";
+import { introOf, markNames, rankByMark, spanLen } from "../player/moments/model";
 
 export type PlayerMode = "float" | "pip" | "inline" | "overlay";
 
@@ -135,6 +135,7 @@ export function playerHtml(icons: Icons): string {
     "</div>" +
     '<div class="org-pl-momrow">' +
     btn("org-pl-moment", icons.bookmark, "Moment setzen (M) - erster Moment wird Thumbnail", "<span>Moment</span>") +
+    '<select class="org-pl-momfocus" aria-label="Szenen nach Marke" title="Szenen einer Marke nach Bewertung ordnen" hidden></select>' +
     '<div class="org-pl-moments"></div></div>' +
     "</div>" +
     controlsHtml(icons, { introSkip: true }) +
@@ -179,6 +180,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   const timeline = q(".org-pl-timeline");
   const laneEl = q(".org-pl-lane");
   const momentsEl = q(".org-pl-moments");
+  const focusSel = q<HTMLSelectElement>(".org-pl-momfocus");
   const tagPills = q(".org-pl-tagpills");
   const tagIn = q<HTMLInputElement>(".org-pl-tagin");
   const tagDl = q("#org-tags-dl");
@@ -372,6 +374,9 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
 
   const duration = () => (current && current.duration) || (isFinite(video.duration) ? video.duration : null);
   const moments = (): Moment[] => (current ? current.moments : []);
+  // focused mark: lane/chips show only its scenes, best rated first
+  let focusMark: string | null = null;
+  const shown = (): Moment[] => (focusMark ? rankByMark(moments(), focusMark) : moments());
 
   function seek(t: number): void {
     video.currentTime = Math.max(0, t);
@@ -384,7 +389,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   const hint = (text: string) => controls.hint(text);
   const seekbar = createSeekbar(timeline, { duration, onSeek: seek, onHover: onSeekHover, onLeave: () => scrub.hide(), ignore: LANE_NO_SEEK });
   const scrub = createScrubPreview(timeline);
-  const actions = { patch: patchMoment, remove: deleteMoment, seek };
+  const actions = { patch: patchMoment, remove: deleteMoment, seek, rateMark };
   const lane = createMomentLane<Moment>(
     { scope: box, track: timeline, marks: seekbar.marks, lane: laneEl, chips: momentsEl },
     {
@@ -395,6 +400,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
       editing: () => editor.editing(),
       onEdit: (id) => (editor.editing() === id ? editor.close() : editor.open(id)),
       onPinMove,
+      focus: () => focusMark,
     }
   );
   const editor = createMomentEditor<Moment>(q(".ht-mom-ed"), {
@@ -404,7 +410,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     now: () => video.currentTime || 0,
     focusBack: () => box.focus(),
     onState: () => {
-      lane.render(moments());
+      lane.render(shown());
       lane.setTime(video.currentTime || 0);
     },
   });
@@ -457,9 +463,24 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
       });
   }
 
+  function renderFocus(): void {
+    const names = markNames(moments());
+    if (focusMark && !names.some((n) => n.toLowerCase() === (focusMark as string).toLowerCase())) focusMark = null;
+    focusSel.hidden = !names.length;
+    focusSel.innerHTML =
+      '<option value="">Alle Szenen</option>' +
+      names.map((n) => '<option value="' + esc(n) + '"' + (focusMark && n.toLowerCase() === focusMark.toLowerCase() ? " selected" : "") + ">" + esc(n) + "</option>").join("");
+  }
+
+  function onFocusChange(): void {
+    focusMark = focusSel.value || null;
+    renderMoments();
+  }
+
   function renderMoments(): void {
     if (!current) return;
-    lane.render(current.moments);
+    renderFocus();
+    lane.render(shown());
     onTime();
     editor.render();
   }
@@ -482,6 +503,16 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     } catch (err) {
       hint("Fehler: " + (err as Error).message);
       renderMoments(); // drop pin preview
+    }
+  }
+
+  async function rateMark(id: number, name: string, stars: number | null): Promise<void> {
+    try {
+      const r = await api.rateMark(id, name, stars);
+      setMoments(r.moments, r.tags);
+      marksDirty();
+    } catch (err) {
+      hint("Fehler: " + (err as Error).message);
     }
   }
 
@@ -509,7 +540,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
 
   function renderTags(): void {
     const tags = (current && current.tags) || [];
-    tagPills.innerHTML = tags.map((t) => tagPillHtml(t, icons, { vote: true, remove: t.source === "manual" })).join("");
+    tagPills.innerHTML = tags.map((t) => tagPillHtml(t, icons, { rate: true, remove: t.source === "manual" })).join("");
   }
 
   function renderHead(): void {
@@ -552,9 +583,16 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
       void tagCall(api.removeTag(current.id, name));
       return true;
     }
-    if (b.classList.contains("tag-vote")) {
-      const tag = (current.tags || []).find((t) => t.kind === kind && t.name === name);
-      void tagCall(api.voteTag(current.id, kind, name, tag && tag.my_vote > 0 ? 0 : 1));
+    const tag = (current.tags || []).find((t) => t.kind === kind && t.name === name);
+    const own = tag ? tag.rating : null;
+    if (b.classList.contains("tag-star")) {
+      const star = Number(b.dataset.star);
+      // same star again = reset to default
+      void tagCall(api.rateTag(current.id, kind, name, own !== null && pctToStars(own) === star ? null : star));
+      return true;
+    }
+    if (b.classList.contains("tag-ban")) {
+      void tagCall(api.rateTag(current.id, kind, name, own === 0 ? null : 0));
       return true;
     }
     return false;
@@ -710,7 +748,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   function onKey(e: KeyboardEvent): void {
     if (mode === "float" && !floatActive) return;
     const target = e.target as HTMLElement;
-    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     let handled = true;
@@ -755,6 +793,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
   video.addEventListener("dblclick", toggleFullscreen);
   box.addEventListener("fullscreenchange", onFsChange);
   tagIn.addEventListener("keydown", onTagKey);
+  focusSel.addEventListener("change", onFocusChange);
   if (resizeObs) {
     resizeObs.observe(laneEl);
     resizeObs.observe(box);
@@ -817,6 +856,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
       video.removeEventListener("dblclick", toggleFullscreen);
       box.removeEventListener("fullscreenchange", onFsChange);
       tagIn.removeEventListener("keydown", onTagKey);
+      focusSel.removeEventListener("change", onFocusChange);
       introSkip.destroy();
       editor.destroy();
       lane.destroy();

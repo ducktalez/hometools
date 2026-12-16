@@ -1,14 +1,18 @@
-"""Generic item tags: derived (providers) + manual, with per-tag votes.
+"""Generic item tags: derived (providers) + manual, with per-tag ratings.
 
 Storage-agnostic pure logic. Each area (organizer, later audio/video) stores
-manual tags + votes itself and calls :meth:`TagResolver.resolve` per item.
+manual tags + ratings itself and calls :meth:`TagResolver.resolve` per item.
 
 - **Kinds:** ``manual``, ``mark`` (moment marks), ``folder`` (every parent
   folder segment), ``type`` (Video/Audio/Bild by suffix). More via
   :func:`register_kind` + own provider.
-- **Votes:** ``(voter, value in {-1, +1})`` per item tag. ``score`` = sum.
-  ``score < 0`` = inactive (filters/cards ignore it). ``score > 0`` = confirmed.
-  Single-user now (:data:`LOCAL_VOTER`).
+- **Ratings:** percent ``0..100`` per (item tag, voter); ``None`` = unrated.
+  Stars = display scale (:data:`RATING_SCALE`, later 10 / 100 possible).
+  Moment marks carry own rating (``moments[*].mark_ratings``) -> ``scene_rating``
+  (max explicit, rating-0 occurrences dropped).
+- **Effective:** item rating 0 = veto (inactive); else max of explicit item +
+  scene rating; nothing explicit -> :data:`RATING_DEFAULT`. ``effective == 0``
+  = inactive (filters/cards ignore it). Single-user now (:data:`LOCAL_VOTER`).
 - **Refs:** ``"kind:name"`` (kind optional, only known kinds count as prefix).
 """
 
@@ -26,6 +30,10 @@ logger = logging.getLogger(__name__)
 
 TAG_MAX_LEN = 60
 LOCAL_VOTER = "local"
+
+RATING_MAX = 100
+RATING_DEFAULT = 60
+RATING_SCALE = 5
 
 KIND_MANUAL = "manual"
 KIND_MARK = "mark"
@@ -59,9 +67,10 @@ class Tag:
     kind: str
     name: str
     source: str = "derived"  # "derived" | "manual"
-    score: int = 0
-    my_vote: int = 0
+    rating: int | None = None  # own explicit item rating (pct)
+    effective: int = RATING_DEFAULT
     count: int = 1  # occurrences on the item (marks repeat)
+    scene_rating: int | None = None  # max explicit moment-mark rating
 
     @property
     def key(self) -> tuple[str, str]:
@@ -69,28 +78,67 @@ class Tag:
 
     @property
     def active(self) -> bool:
-        return self.score >= 0
+        return self.effective > 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "kind": self.kind,
             "name": self.name,
             "source": self.source,
-            "score": self.score,
-            "my_vote": self.my_vote,
+            "rating": self.rating,
+            "effective": self.effective,
+            "stars": pct_to_stars(self.effective),
+            "scene_rating": self.scene_rating,
             "count": self.count,
         }
 
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> Tag:
+        """Inverse of :meth:`to_dict` (derived ``stars`` ignored)."""
+        return cls(**{k: data[k] for k in cls.__dataclass_fields__ if k in data})
+
 
 @dataclass(frozen=True)
-class Vote:
+class Rating:
     kind: str
     name: str
-    value: int
+    pct: int
     voter: str = LOCAL_VOTER
 
 
 TagProvider = Callable[[Mapping[str, Any]], Iterable[Tag]]
+
+
+# -- rating scale ---------------------------------------------------------------
+
+
+def clamp_pct(value: Any) -> int | None:
+    """``0..100`` int, ``None`` for junk/None."""
+    try:
+        return max(0, min(RATING_MAX, round(float(value))))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def pct_to_stars(pct: Any, scale: int = RATING_SCALE) -> int:
+    """Percent -> 0..*scale* (half up)."""
+    p = clamp_pct(pct)
+    return 0 if p is None or scale <= 0 else int(p * scale / RATING_MAX + 0.5)
+
+
+def stars_to_pct(value: Any, scale: int = RATING_SCALE) -> int | None:
+    """0..*scale* -> percent; ``None`` for junk / out of range / bad scale."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    if scale <= 0 or v < 0 or v > scale:
+        return None
+    return clamp_pct(v * RATING_MAX / scale)
+
+
+def _max_opt(a: int | None, b: int | None) -> int | None:
+    return b if a is None else a if b is None else max(a, b)
 
 
 # -- normalization --------------------------------------------------------------
@@ -151,10 +199,19 @@ def type_provider(item: Mapping[str, Any]) -> list[Tag]:
 
 
 def marks_provider(item: Mapping[str, Any]) -> list[Tag]:
-    """Marks of all moments (``item["moments"][*]["marks"]``); repeats counted."""
+    """Marks of all moments (``item["moments"][*]["marks"]``); repeats counted.
+
+    ``mark_ratings`` (name -> pct) per moment: 0 drops that occurrence, explicit
+    values become ``scene_rating`` (max merged in resolver).
+    """
     out: list[Tag] = []
     for m in item.get("moments") or []:
-        out.extend(Tag(KIND_MARK, n) for n in normalize_tag_names(m.get("marks") or []))
+        rated = {str(k).casefold(): clamp_pct(v) for k, v in (m.get("mark_ratings") or {}).items() if v is not None}
+        for n in normalize_tag_names(m.get("marks") or []):
+            pct = rated.get(n.casefold())
+            if pct == 0:
+                continue
+            out.append(Tag(KIND_MARK, n, scene_rating=pct))
     return out
 
 
@@ -164,19 +221,30 @@ DEFAULT_PROVIDERS: tuple[TagProvider, ...] = (marks_provider, folder_provider, t
 # -- resolver -------------------------------------------------------------------
 
 
-def tally(votes: Iterable[Vote], voter: str = LOCAL_VOTER) -> tuple[int, int]:
-    """(score, my_vote) of *votes*; values clamped to -1/+1."""
-    score = mine = 0
-    for v in votes:
-        val = 1 if v.value > 0 else -1 if v.value < 0 else 0
-        score += val
-        if v.voter == voter:
-            mine = val
-    return score, mine
+def aggregate(ratings: Iterable[Rating], voter: str = LOCAL_VOTER) -> tuple[int | None, int | None]:
+    """(aggregate pct, own pct) of *ratings*; aggregate = rounded mean, ``None`` if none."""
+    vals: list[int] = []
+    mine: int | None = None
+    for r in ratings:
+        p = clamp_pct(r.pct)
+        if p is None:
+            continue
+        vals.append(p)
+        if r.voter == voter:
+            mine = p
+    return (int(sum(vals) / len(vals) + 0.5) if vals else None), mine
+
+
+def effective_rating(item_rating: int | None, scene_rating: int | None) -> int:
+    """Item 0 = veto; else max of explicit; nothing explicit = default."""
+    if item_rating == 0:
+        return 0
+    best = _max_opt(item_rating, scene_rating)
+    return RATING_DEFAULT if best is None else best
 
 
 class TagResolver:
-    """Derived tags from providers + manual names, votes applied."""
+    """Derived tags from providers + manual names, ratings applied."""
 
     def __init__(self, providers: Iterable[TagProvider] = DEFAULT_PROVIDERS) -> None:
         self._providers: list[TagProvider] = list(providers)
@@ -189,7 +257,7 @@ class TagResolver:
         item: Mapping[str, Any],
         *,
         manual: Iterable[str] = (),
-        votes: Iterable[Vote] = (),
+        ratings: Iterable[Rating] = (),
         voter: str = LOCAL_VOTER,
     ) -> list[Tag]:
         merged: dict[tuple[str, str], Tag] = {}
@@ -201,17 +269,27 @@ class TagResolver:
                 continue
             for tag in produced:
                 prev = merged.get(tag.key)
-                merged[tag.key] = tag if prev is None else Tag(prev.kind, prev.name, prev.source, count=prev.count + tag.count)
+                merged[tag.key] = (
+                    tag
+                    if prev is None
+                    else Tag(
+                        prev.kind,
+                        prev.name,
+                        prev.source,
+                        count=prev.count + tag.count,
+                        scene_rating=_max_opt(prev.scene_rating, tag.scene_rating),
+                    )
+                )
         for name in normalize_tag_names(manual):
             tag = Tag(KIND_MANUAL, name, "manual")
             merged.setdefault(tag.key, tag)
-        by_key: dict[tuple[str, str], list[Vote]] = {}
-        for v in votes or []:
-            by_key.setdefault((v.kind, normalize_tag_name(v.name).casefold()), []).append(v)
+        by_key: dict[tuple[str, str], list[Rating]] = {}
+        for r in ratings or []:
+            by_key.setdefault((r.kind, normalize_tag_name(r.name).casefold()), []).append(r)
         out: list[Tag] = []
         for key, tag in merged.items():
-            score, mine = tally(by_key.get(key, []), voter)
-            out.append(Tag(tag.kind, tag.name, tag.source, score, mine, tag.count))
+            agg, mine = aggregate(by_key.get(key, []), voter)
+            out.append(Tag(tag.kind, tag.name, tag.source, mine, effective_rating(agg, tag.scene_rating), tag.count, tag.scene_rating))
         out.sort(key=lambda t: (_kind_rank(t.kind), t.name.casefold()))
         return out
 
@@ -244,6 +322,15 @@ def matches_all(tags: Iterable[Tag], refs: Iterable[str]) -> bool:
     """Every ref hit by an active tag (AND)."""
     tags = list(tags)
     return all(matches_ref(tags, r) for r in refs or [])
+
+
+def best_rating(tags: Iterable[Tag], refs: Iterable[str] = ()) -> int:
+    """Max ``effective`` of active tags hit by *refs* (all active tags when no refs); 0 if none."""
+    tags = [t for t in tags if t.active]
+    refs = [r for r in refs or [] if parse_tag_ref(r)[1]]
+    if refs:
+        tags = [t for t in tags if any(matches_ref([t], r) for r in refs)]
+    return max((t.effective for t in tags), default=0)
 
 
 def vocabulary(tag_lists: Iterable[Iterable[Tag]]) -> list[dict[str, Any]]:

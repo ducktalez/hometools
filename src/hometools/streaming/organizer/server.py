@@ -14,11 +14,12 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from hometools.config import get_organizer_dirs, get_organizer_state_dir
 from hometools.streaming.core.preview_clip import read_preview_meta
 from hometools.streaming.core.server_utils import (
+    SVG_BAN,
     SVG_BOOKMARK,
     SVG_CHECK,
     SVG_CLOSE_X,
@@ -49,6 +50,7 @@ from hometools.streaming.core.server_utils import (
     get_organizer_bundle_tags,
     mount_static_assets,
 )
+from hometools.streaming.core.tags import KIND_MARK, RATING_MAX, RATING_SCALE, stars_to_pct
 from hometools.streaming.organizer.file_rating import RatingSync, supports_file_rating
 from hometools.streaming.organizer.jobs import (
     PRI_BACKGROUND,
@@ -84,6 +86,7 @@ ICONS = {
     "close": SVG_CLOSE_X,
     "star": SVG_STAR,
     "starEmpty": SVG_STAR_EMPTY,
+    "ban": SVG_BAN,
     "bookmark": SVG_BOOKMARK,
     "image": SVG_IMAGE,
     "check": SVG_CHECK,
@@ -137,10 +140,22 @@ class TagBody(BaseModel):
     name: str = Field(min_length=1, max_length=200)
 
 
-class VoteBody(BaseModel):
-    kind: str
+class RateBody(BaseModel):
+    """Tag/mark rating on display scale; ``rating`` None = unrated (default)."""
+
+    kind: str = KIND_MARK
     name: str = Field(min_length=1, max_length=200)
-    value: int = Field(ge=-1, le=1)
+    rating: float | None = Field(default=None, ge=0)
+    scale: int = Field(default=RATING_SCALE, ge=1, le=RATING_MAX)
+
+    @model_validator(mode="after")
+    def _in_scale(self) -> RateBody:
+        if self.rating is not None and self.rating > self.scale:
+            raise ValueError(f"rating must be 0..{self.scale}")
+        return self
+
+    def pct(self) -> int | None:
+        return None if self.rating is None else stars_to_pct(self.rating, self.scale)
 
 
 class RootBody(BaseModel):
@@ -337,10 +352,10 @@ def create_app(
         _item_or_404(item_id)
         return {"ok": True, "tags": store.remove_manual_tag(item_id, name) or []}
 
-    @app.put("/api/organizer/items/{item_id}/tags/vote")
-    def vote_tag(item_id: int, body: VoteBody) -> dict[str, Any]:
+    @app.put("/api/organizer/items/{item_id}/tags/rating")
+    def rate_tag(item_id: int, body: RateBody) -> dict[str, Any]:
         _item_or_404(item_id)
-        tags = store.vote_tag(item_id, body.kind, body.name, body.value)
+        tags = store.rate_tag(item_id, body.kind, body.name, body.pct())
         if tags is None:
             raise HTTPException(status_code=404, detail="tag not found on item")
         return {"ok": True, "tags": tags}
@@ -395,6 +410,16 @@ def create_app(
             )
         if moment is None:
             raise HTTPException(status_code=404, detail="moment not found")
+        iid = moment["item_id"]
+        return {"ok": True, "moment": moment, "moments": store.moments_for(iid), "tags": store.tags_for(iid)}
+
+    @app.put("/api/organizer/moments/{moment_id}/marks/rating")
+    def rate_mark(moment_id: int, body: RateBody) -> dict[str, Any]:
+        if store.get_moment(moment_id) is None:
+            raise HTTPException(status_code=404, detail="moment not found")
+        moment = store.rate_mark(moment_id, body.name, body.pct())
+        if moment is None:
+            raise HTTPException(status_code=404, detail="mark not found on moment")
         iid = moment["item_id"]
         return {"ok": True, "moment": moment, "moments": store.moments_for(iid), "tags": store.tags_for(iid)}
 

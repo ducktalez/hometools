@@ -259,6 +259,12 @@ svg { width: 18px; height: 18px; flex: none; }
   border-radius: 999px; font-size: 0.8rem; line-height: 1;
 }
 .org-pl-momrow .org-pl-moment svg { width: 14px; height: 14px; }
+/* mark focus: scenes of one mark, best rated first */
+.org-pl-momfocus {
+  flex: none; max-width: 9rem; height: 22px; padding: 0 0.3rem; border-radius: 999px; font: inherit; font-size: 0.78rem;
+  color: var(--text, #f1f3f7); background: var(--surface2, #232733); border: 1px solid var(--line, #2c313d);
+}
+.org-pl-momfocus[hidden] { display: none; }
 /* padding-right: room for edit tab of last chip in line */
 .org-pl-moments { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; padding-right: 1.9rem; }
 

@@ -158,6 +158,8 @@
 .ht-mom-chip.thumb .ht-mom-chip-t svg, .ht-mom-chip.intro .ht-mom-chip-t svg { color: var(--chip-c); }
 .ht-mom-chip-marks { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ht-mom-chip-note { color: var(--sub, #9aa3b5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ht-mom-chip-r { display: inline-flex; align-items: center; gap: 0.1rem; color: var(--ht-star, #f5c518); font-weight: 600; }
+.ht-mom-chip-t .ht-mom-chip-r svg { width: 11px; height: 11px; color: var(--ht-star, #f5c518); }
 .ht-mom-chip-edit { color: var(--sub, #9aa3b5) !important; }
 .ht-mom-chip.hl { box-shadow: inset 0 0 0 1px var(--chip-c), 0 0 8px var(--chip-c); }
 .ht-mom-chip.hl .ht-mom-chip-x { box-shadow: var(--ring), 4px 0 8px -2px var(--chip-c); }

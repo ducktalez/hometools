@@ -5,9 +5,10 @@ Tables: ``roots`` (watched folders), ``items`` (one row per video file),
 in ``label``, ``is_thumb`` — exactly one per item while it has moments;
 ``is_intro`` — max one, range skipped by player; ``is_best`` unused since v5),
 ``moment_marks`` (free
-marks per moment, e.g. "Explosion"; repeatable across moments), ``item_tags``
-(manual tags per item) + ``tag_votes`` (votes on any item tag, see
-:mod:`hometools.streaming.core.tags`; derived tags computed, not stored). Schema
+marks per moment, e.g. "Explosion"; repeatable across moments; ``rating`` pct
+or NULL), ``item_tags`` (manual tags per item) + ``tag_ratings`` (pct per
+item tag + voter, see :mod:`hometools.streaming.core.tags`; derived tags
+computed, not stored). Schema
 versioned via ``PRAGMA user_version`` + ordered ``MIGRATIONS``; append new
 entries, never edit old ones.
 
@@ -32,9 +33,11 @@ from hometools.streaming.core.tags import (
     KIND_MANUAL,
     LOCAL_VOTER,
     TAG_MAX_LEN,
+    Rating,
     Tag,
     TagResolver,
-    Vote,
+    best_rating,
+    clamp_pct,
     known_kinds,
     matches_all,
     normalize_tag_name,
@@ -171,6 +174,26 @@ MIGRATIONS: list[str] = [
     ALTER TABLE moments ADD COLUMN is_intro INTEGER NOT NULL DEFAULT 0;
     UPDATE items SET sprite_rev = 0, sprite_fail = 0;
     """,
+    # v8: tag ratings (pct 0..100, NULL = unrated) replace +-1 votes
+    # (+1 -> 80, -1 -> 0 = veto). Moment marks get own rating.
+    """
+    CREATE TABLE tag_ratings (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL COLLATE NOCASE,
+        voter TEXT NOT NULL,
+        pct INTEGER NOT NULL,
+        created_at REAL NOT NULL,
+        UNIQUE(item_id, kind, name, voter)
+    );
+    CREATE INDEX idx_tag_ratings_item ON tag_ratings(item_id);
+    INSERT OR IGNORE INTO tag_ratings (item_id, kind, name, voter, pct, created_at)
+        SELECT item_id, kind, name, voter, CASE WHEN value > 0 THEN 80 ELSE 0 END, created_at
+        FROM tag_votes WHERE value != 0;
+    DROP TABLE tag_votes;
+    ALTER TABLE moment_marks ADD COLUMN rating INTEGER;
+    """,
 ]
 
 MERGE_WINDOW = 2.0
@@ -181,7 +204,7 @@ _RESOLVER = TagResolver()
 NOTE_MAX_LEN = 500
 _MOMENT_COLS = "id, item_id, t, length, label, is_thumb, is_intro"
 
-SORTS = ("date", "rating", "duration", "name", "random")
+SORTS = ("date", "rating", "duration", "name", "random", "tag_rating")
 MAX_FAIL = 2
 
 # Columns the generic updater may touch.
@@ -364,8 +387,8 @@ class OrganizerStore:
             if with_moments:
                 item["moments"] = self._moments_for(item_id)
                 item["thumb_at"] = _thumb_t(item["moments"])
-                manual, votes = self._tag_inputs(item_id)
-                item["tags"] = [t.to_dict() for t in _resolve(item, manual, votes)]
+                manual, ratings = self._tag_inputs(item_id)
+                item["tags"] = [t.to_dict() for t in _resolve(item, manual, ratings)]
         return item
 
     @staticmethod
@@ -423,6 +446,7 @@ class OrganizerStore:
         order = {
             "date": "i.mtime DESC",
             "rating": "i.rating DESC, i.mtime DESC",
+            "tag_rating": "i.rating DESC, i.mtime DESC",
             "duration": "COALESCE(i.duration, 0) DESC",
             "name": "LOWER(i.rel_path)",
         }.get(sort, "i.mtime DESC")
@@ -430,25 +454,32 @@ class OrganizerStore:
         with self._lock:
             rows = [self._decorate(dict(r)) for r in self._conn.execute(sql, params).fetchall()]
             live = "EXISTS (SELECT 1 FROM items i WHERE i.id = m.item_id AND i.missing_since IS NULL)"
-            marks = self._marks_map(f"SELECT mm.moment_id, mm.name FROM moment_marks mm JOIN moments m ON m.id = mm.moment_id WHERE {live}")
+            marks = self._marks_map(
+                f"SELECT mm.moment_id, mm.name, mm.rating FROM moment_marks mm JOIN moments m ON m.id = mm.moment_id WHERE {live}"
+            )
             moments: dict[int, list[dict[str, Any]]] = {}
             for m in self._conn.execute(f"SELECT {_MOMENT_COLS} FROM moments m WHERE {live} ORDER BY t").fetchall():
                 moments.setdefault(m["item_id"], []).append(_moment_dict(m, marks.get(m["id"], [])))
-            manual, votes = self._tag_inputs()
+            manual, ratings = self._tag_inputs()
         out: list[dict[str, Any]] = []
+        best: dict[int, int] = {}
         for item in rows:
             item["moments"] = moments.get(item["id"], [])
             item["thumb_at"] = _thumb_t(item["moments"])
-            resolved = _resolve(item, manual, votes)
+            resolved = _resolve(item, manual, ratings)
             if refs and not matches_all(resolved, refs):
                 continue
             item["tags"] = [t.to_dict() for t in resolved]
+            if sort == "tag_rating":
+                best[item["id"]] = best_rating(resolved, refs)
             out.append(item)
         rows = out
         if sort == "name":
             rows.sort(key=lambda it: (it["title"].lower(), it["rel_path"].lower()))
         elif sort == "random":
             random.Random(seed).shuffle(rows)
+        elif sort == "tag_rating":
+            rows.sort(key=lambda it: -best.get(it["id"], 0))
         return rows
 
     @_safe(list)
@@ -515,16 +546,16 @@ class OrganizerStore:
 
     # -- tags -----------------------------------------------------------------
 
-    def _tag_inputs(self, item_id: int | None = None) -> tuple[dict[int, list[str]], dict[int, list[Vote]]]:
-        """Manual tag names + votes per item (all items when *item_id* is None)."""
+    def _tag_inputs(self, item_id: int | None = None) -> tuple[dict[int, list[str]], dict[int, list[Rating]]]:
+        """Manual tag names + ratings per item (all items when *item_id* is None)."""
         cond, params = ("WHERE item_id = ?", (item_id,)) if item_id is not None else ("", ())
         manual: dict[int, list[str]] = {}
         for r in self._conn.execute(f"SELECT item_id, name FROM item_tags {cond} ORDER BY id", params):
             manual.setdefault(int(r["item_id"]), []).append(r["name"])
-        votes: dict[int, list[Vote]] = {}
-        for r in self._conn.execute(f"SELECT item_id, kind, name, voter, value FROM tag_votes {cond}", params):
-            votes.setdefault(int(r["item_id"]), []).append(Vote(r["kind"], r["name"], int(r["value"]), r["voter"]))
-        return manual, votes
+        ratings: dict[int, list[Rating]] = {}
+        for r in self._conn.execute(f"SELECT item_id, kind, name, voter, pct FROM tag_ratings {cond}", params):
+            ratings.setdefault(int(r["item_id"]), []).append(Rating(r["kind"], r["name"], int(r["pct"]), r["voter"]))
+        return manual, ratings
 
     def _live(self, item_id: int) -> bool:
         return self._conn.execute("SELECT 1 FROM items WHERE id = ? AND missing_since IS NULL", (item_id,)).fetchone() is not None
@@ -553,7 +584,7 @@ class OrganizerStore:
 
     @_safe(None)
     def remove_manual_tag(self, item_id: int, name: str) -> list[dict[str, Any]] | None:
-        """Remove manual tag + its votes. ``None`` = unknown item."""
+        """Remove manual tag + its ratings. ``None`` = unknown item."""
         key = normalize_tag_name(name).casefold()
         with self._lock, self._conn:
             if not self._live(item_id):
@@ -561,21 +592,22 @@ class OrganizerStore:
             for r in self._conn.execute("SELECT id, name FROM item_tags WHERE item_id = ?", (item_id,)).fetchall():
                 if r["name"].casefold() == key:
                     self._conn.execute("DELETE FROM item_tags WHERE id = ?", (r["id"],))
-            self._delete_votes(item_id, KIND_MANUAL, key)
+            self._delete_ratings(item_id, KIND_MANUAL, key)
         return self.tags_for(item_id)
 
-    def _delete_votes(self, item_id: int, kind: str, key: str, voter: str | None = None) -> None:
-        sql = "SELECT id, name FROM tag_votes WHERE item_id = ? AND kind = ?" + (" AND voter = ?" if voter else "")
+    def _delete_ratings(self, item_id: int, kind: str, key: str, voter: str | None = None) -> None:
+        sql = "SELECT id, name FROM tag_ratings WHERE item_id = ? AND kind = ?" + (" AND voter = ?" if voter else "")
         params = (item_id, kind, voter) if voter else (item_id, kind)
         for r in self._conn.execute(sql, params).fetchall():
             if r["name"].casefold() == key:
-                self._conn.execute("DELETE FROM tag_votes WHERE id = ?", (r["id"],))
+                self._conn.execute("DELETE FROM tag_ratings WHERE id = ?", (r["id"],))
 
     @_safe(None)
-    def vote_tag(self, item_id: int, kind: str, name: str, value: int, *, voter: str = LOCAL_VOTER) -> list[dict[str, Any]] | None:
-        """Set *voter*'s vote (-1/+1; 0 = withdraw) on an existing item tag. ``None`` = unknown item/tag."""
+    def rate_tag(self, item_id: int, kind: str, name: str, pct: int | None, *, voter: str = LOCAL_VOTER) -> list[dict[str, Any]] | None:
+        """Set *voter*'s rating (pct 0..100; ``None`` = unrated) on an existing item tag. ``None`` = unknown item/tag/bad value."""
         name = normalize_tag_name(name)
-        if kind not in known_kinds() or not name or value not in (-1, 0, 1):
+        value = None if pct is None else clamp_pct(pct)
+        if kind not in known_kinds() or not name or (pct is not None and (value is None or value != pct)):
             return None
         item = self.get_item(item_id)
         if item is None or item.get("missing_since") is not None:
@@ -584,10 +616,10 @@ class OrganizerStore:
         if not any(t["kind"] == kind and t["name"].casefold() == key for t in item["tags"]):
             return None
         with self._lock, self._conn:
-            self._delete_votes(item_id, kind, key, voter)
-            if value:
+            self._delete_ratings(item_id, kind, key, voter)
+            if value is not None:
                 self._conn.execute(
-                    "INSERT INTO tag_votes (item_id, kind, name, voter, value, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO tag_ratings (item_id, kind, name, voter, pct, created_at) VALUES (?, ?, ?, ?, ?, ?)",
                     (item_id, kind, name, voter, value, time.time()),
                 )
         return self.tags_for(item_id)
@@ -595,36 +627,43 @@ class OrganizerStore:
     @_safe(list)
     def tag_vocabulary(self) -> list[dict[str, Any]]:
         """``[{kind, name, count}]`` over live items (active tags only), most used first."""
-        return vocabulary([Tag(**t) for t in it["tags"]] for it in self.list_items())
+        return vocabulary([Tag.from_dict(t) for t in it["tags"]] for it in self.list_items())
 
     # -- moments --------------------------------------------------------------
 
-    def _marks_map(self, sql: str, params: tuple[Any, ...] = ()) -> dict[int, list[str]]:
-        out: dict[int, list[str]] = {}
+    def _marks_map(self, sql: str, params: tuple[Any, ...] = ()) -> dict[int, list[tuple[str, int | None]]]:
+        """moment_id -> [(name, rating)]; *sql* selects ``moment_id, name, rating``."""
+        out: dict[int, list[tuple[str, int | None]]] = {}
         for r in self._conn.execute(sql + " ORDER BY mm.moment_id, mm.pos, mm.id", params).fetchall():
-            out.setdefault(int(r["moment_id"]), []).append(r["name"])
+            out.setdefault(int(r["moment_id"]), []).append((r["name"], r["rating"]))
         return out
+
+    def _moment_marks(self, moment_id: int) -> list[tuple[str, int | None]]:
+        return self._marks_map("SELECT mm.moment_id, mm.name, mm.rating FROM moment_marks mm WHERE mm.moment_id = ?", (moment_id,)).get(
+            moment_id, []
+        )
 
     def _moment(self, moment_id: int) -> dict[str, Any] | None:
         row = self._conn.execute(f"SELECT {_MOMENT_COLS} FROM moments WHERE id = ?", (moment_id,)).fetchone()
         if row is None:
             return None
-        marks = self._marks_map("SELECT mm.moment_id, mm.name FROM moment_marks mm WHERE mm.moment_id = ?", (moment_id,))
-        return _moment_dict(row, marks.get(moment_id, []))
+        return _moment_dict(row, self._moment_marks(moment_id))
 
     def _moments_for(self, item_id: int) -> list[dict[str, Any]]:
         marks = self._marks_map(
-            "SELECT mm.moment_id, mm.name FROM moment_marks mm JOIN moments m ON m.id = mm.moment_id WHERE m.item_id = ?",
+            "SELECT mm.moment_id, mm.name, mm.rating FROM moment_marks mm JOIN moments m ON m.id = mm.moment_id WHERE m.item_id = ?",
             (item_id,),
         )
         rows = self._conn.execute(f"SELECT {_MOMENT_COLS} FROM moments WHERE item_id = ? ORDER BY t", (item_id,)).fetchall()
         return [_moment_dict(r, marks.get(r["id"], [])) for r in rows]
 
     def _set_marks(self, moment_id: int, names: list[str]) -> None:
+        """Replace marks; ratings of kept names (case-insensitive) survive."""
+        kept = {n.casefold(): r for n, r in self._moment_marks(moment_id)}
         self._conn.execute("DELETE FROM moment_marks WHERE moment_id = ?", (moment_id,))
         self._conn.executemany(
-            "INSERT INTO moment_marks (moment_id, name, pos) VALUES (?, ?, ?)",
-            [(moment_id, n, i) for i, n in enumerate(names)],
+            "INSERT INTO moment_marks (moment_id, name, pos, rating) VALUES (?, ?, ?, ?)",
+            [(moment_id, n, i, kept.get(n.casefold())) for i, n in enumerate(names)],
         )
 
     def _drop_if_empty(self, moment_id: int) -> None:
@@ -726,7 +765,7 @@ class OrganizerStore:
                 self._set_marks(mid, names)
             else:
                 mid = int(target["id"])
-                existing = self._marks_map("SELECT mm.moment_id, mm.name FROM moment_marks mm WHERE mm.moment_id = ?", (mid,)).get(mid, [])
+                existing = [n for n, _ in self._moment_marks(mid)]
                 self._set_marks(mid, normalize_marks(existing + names))
                 if note:
                     old = target["label"] or ""
@@ -811,6 +850,24 @@ class OrganizerStore:
         return self.add_moment(item_id, t, is_thumb=True, merge_window=MERGE_WINDOW)
 
     @_safe(None)
+    def rate_mark(self, moment_id: int, name: str, pct: int | None) -> dict[str, Any] | None:
+        """Rate mark *name* (case-insensitive) on moment (pct 0..100, ``None`` = unrated). ``None`` = unknown moment/mark/bad value."""
+        value = None if pct is None else clamp_pct(pct)
+        if pct is not None and (value is None or value != pct):
+            return None
+        key = normalize_tag_name(name).casefold()
+        if not key:
+            return None
+        with self._lock, self._conn:
+            cur = self._conn.execute(
+                "UPDATE moment_marks SET rating = ? WHERE moment_id = ? AND name = ? COLLATE NOCASE",
+                (value, moment_id, normalize_tag_name(name)),
+            )
+            if cur.rowcount == 0:
+                return None
+            return self._moment(moment_id)
+
+    @_safe(None)
     def thumb_moment_t(self, item_id: int) -> float | None:
         with self._lock:
             row = self._conn.execute("SELECT t FROM moments WHERE item_id = ? AND is_thumb = 1", (item_id,)).fetchone()
@@ -834,23 +891,25 @@ def normalize_marks(names: Iterable[str]) -> list[str]:
     return normalize_tag_names(names, limit=MARKS_MAX)
 
 
-def _resolve(item: dict[str, Any], manual: dict[int, list[str]], votes: dict[int, list[Vote]]) -> list[Tag]:
+def _resolve(item: dict[str, Any], manual: dict[int, list[str]], ratings: dict[int, list[Rating]]) -> list[Tag]:
     iid = int(item["id"])
-    return _RESOLVER.resolve(item, manual=manual.get(iid, []), votes=votes.get(iid, []))
+    return _RESOLVER.resolve(item, manual=manual.get(iid, []), ratings=ratings.get(iid, []))
 
 
 def _thumb_t(moments: list[dict[str, Any]]) -> float | None:
     return next((m["t"] for m in moments if m["is_thumb"]), None)
 
 
-def _moment_dict(row: sqlite3.Row, marks: list[str] | None = None) -> dict[str, Any]:
+def _moment_dict(row: sqlite3.Row, marks: list[tuple[str, int | None]] | None = None) -> dict[str, Any]:
+    marks = list(marks or [])
     return {
         "id": int(row["id"]),
         "item_id": int(row["item_id"]),
         "t": float(row["t"]),
         "length": float(row["length"] or 0),
         "note": row["label"] or "",
-        "marks": list(marks or []),
+        "marks": [n for n, _ in marks],
+        "mark_ratings": {n: int(r) for n, r in marks if r is not None},
         "is_thumb": bool(row["is_thumb"]),
         "is_intro": bool(row["is_intro"]),
     }

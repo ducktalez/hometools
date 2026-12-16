@@ -3,7 +3,11 @@ import {
   cardTagsHtml,
   groupVocabulary,
   isActive,
+  isConfirmed,
   parseTagRef,
+  pctToStars,
+  starBarHtml,
+  starsToPct,
   suggestTags,
   tagIcon,
   tagPillHtml,
@@ -12,10 +16,22 @@ import {
   type Tag,
 } from "../src/tags";
 
-const icons = { tag: "<tag/>", bookmark: "<bm/>", folder: "<f/>", film: "<film/>", music: "<mus/>", image: "<img/>", plus: "<p/>", close: "<x/>" };
+const icons = {
+  tag: "<tag/>",
+  bookmark: "<bm/>",
+  folder: "<f/>",
+  film: "<film/>",
+  music: "<mus/>",
+  image: "<img/>",
+  plus: "<p/>",
+  close: "<x/>",
+  star: "<s/>",
+  starEmpty: "<e/>",
+  ban: "<ban/>",
+};
 
 function tag(over: Partial<Tag> = {}): Tag {
-  return { kind: "manual", name: "Urlaub", source: "manual", score: 0, my_vote: 0, count: 1, ...over };
+  return { kind: "manual", name: "Urlaub", source: "manual", rating: null, effective: 60, stars: 3, scene_rating: null, count: 1, ...over };
 }
 
 describe("tag refs", () => {
@@ -25,9 +41,22 @@ describe("tag refs", () => {
     expect(parseTagRef("Film: Teil 2")).toEqual({ kind: null, name: "Film: Teil 2" });
     expect(tagRef("type", "Video")).toBe("type:Video");
   });
-  it("isActive: score >= 0", () => {
-    expect(isActive({ score: 0 })).toBe(true);
-    expect(isActive({ score: -1 })).toBe(false);
+  it("isActive: effective > 0; confirmed from 4/5", () => {
+    expect(isActive({ effective: 60 })).toBe(true);
+    expect(isActive({ effective: 0 })).toBe(false);
+    expect(isConfirmed({ rating: 80, scene_rating: null })).toBe(true);
+    expect(isConfirmed({ rating: null, scene_rating: 100 })).toBe(true);
+    expect(isConfirmed({ rating: 60, scene_rating: null })).toBe(false);
+  });
+  it("star scale helpers (half up, clamp)", () => {
+    expect(pctToStars(60)).toBe(3);
+    expect(pctToStars(50)).toBe(3);
+    expect(pctToStars(49)).toBe(2);
+    expect(pctToStars(70, 10)).toBe(7);
+    expect(pctToStars(150)).toBe(5);
+    expect(starsToPct(4)).toBe(80);
+    expect(starsToPct(7, 10)).toBe(70);
+    expect(starsToPct(9)).toBe(100);
   });
   it("tagIcon per kind / media type", () => {
     expect(tagIcon("type", "Audio", icons)).toBe("<mus/>");
@@ -38,21 +67,36 @@ describe("tag refs", () => {
 });
 
 describe("tagPillHtml", () => {
-  it("escapes, marks state, vote + remove buttons", () => {
-    const html = tagPillHtml(tag({ name: "<b>", score: 2, my_vote: 1, count: 3 }), icons, { vote: true, remove: true });
+  it("escapes, marks state, stars + ban + remove buttons", () => {
+    const html = tagPillHtml(tag({ name: "<b>", rating: 80, effective: 80, stars: 4, count: 3 }), icons, { rate: true, remove: true });
     expect(html).toContain("k-manual");
     expect(html).toContain(" up");
     expect(html).toContain("&lt;b&gt;");
     expect(html).not.toContain("<b>");
-    expect(html).toContain('class="tag-vote on"');
+    expect(html.match(/class="tag-star on"/g)?.length).toBe(4);
+    expect(html).toContain('data-star="5"');
+    expect(html).not.toContain("tag-stars dim");
+    expect(html).toContain('class="tag-ban"');
     expect(html).toContain("tag-x");
     expect(html).toContain('class="tag-n">3<');
   });
-  it("inactive greyed; button mode has no nested buttons", () => {
-    expect(tagPillHtml(tag({ score: -1 }), icons)).toContain(" off");
-    const btn = tagPillHtml(tag(), icons, { button: true, vote: true, remove: true, ref: "manual:Urlaub", cls: "sel" });
+  it("unrated = dim default stars; veto greyed + ban on", () => {
+    expect(tagPillHtml(tag(), icons, { rate: true })).toContain("tag-stars dim");
+    const off = tagPillHtml(tag({ rating: 0, effective: 0, stars: 0 }), icons, { rate: true });
+    expect(off).toContain(" off");
+    expect(off).toContain('class="tag-ban on"');
+    expect(off).not.toContain("tag-star on");
+  });
+  it("button mode has no nested buttons", () => {
+    const btn = tagPillHtml(tag(), icons, { button: true, rate: true, remove: true, ref: "manual:Urlaub", cls: "sel" });
     expect(btn.startsWith('<button type="button" class="tag-pill k-manual sel" data-ref="manual:Urlaub"')).toBe(true);
     expect(btn.match(/<button/g)?.length).toBe(1);
+  });
+  it("starBarHtml: filled count + custom class", () => {
+    const bar = starBarHtml(2, icons, "x-star", { scale: 3 });
+    expect(bar.match(/<button/g)?.length).toBe(3);
+    expect(bar.match(/x-star on/g)?.length).toBe(2);
+    expect(bar).toContain("<e/>");
   });
 });
 
@@ -78,16 +122,21 @@ describe("vocabulary helpers", () => {
 });
 
 describe("card tags", () => {
-  it("only confirmed, max + rest count", () => {
-    expect(cardTagsHtml([tag({ score: 0 })])).toBe("");
-    const html = cardTagsHtml([tag({ name: "A", score: 1 }), tag({ name: "B", score: 2 }), tag({ name: "C", score: 1 })], 2);
+  it("only confirmed (>= 4/5, item or scene), best first, max + rest count", () => {
+    expect(cardTagsHtml([tag()])).toBe("");
+    expect(cardTagsHtml([tag({ rating: 0, effective: 0, scene_rating: 100 })])).toBe("");
+    const html = cardTagsHtml(
+      [tag({ name: "A", rating: 80, effective: 80 }), tag({ name: "B", rating: 100, effective: 100 }), tag({ name: "C", scene_rating: 80, effective: 80 })],
+      2
+    );
+    expect(html.indexOf(">B<")).toBeLessThan(html.indexOf(">A<"));
     expect(html).toContain(">A<");
-    expect(html).toContain(">B<");
     expect(html).not.toContain(">C<");
     expect(html).toContain(">+1<");
   });
-  it("fingerprint changes with votes", () => {
-    expect(tagsFingerprint([tag()])).not.toBe(tagsFingerprint([tag({ score: 1, my_vote: 1 })]));
+  it("fingerprint changes with ratings", () => {
+    expect(tagsFingerprint([tag()])).not.toBe(tagsFingerprint([tag({ rating: 80, effective: 80 })]));
+    expect(tagsFingerprint([tag()])).not.toBe(tagsFingerprint([tag({ scene_rating: 100, effective: 100 })]));
     expect(tagsFingerprint(undefined)).toBe("");
   });
 });

@@ -10,6 +10,7 @@
  * pointerup via `actions.patch(id, {t, length})`.
  */
 import { esc, fmtTime, type Icons } from "../time";
+import { pctToStars } from "../../tags";
 import {
   activeMoment,
   dragPin,
@@ -17,6 +18,7 @@ import {
   layoutBubbles,
   markClass,
   markerStyle,
+  markScore,
   momentRange,
   momentTitle,
   spanLen,
@@ -66,6 +68,8 @@ export interface LaneOpts<M extends MomentLike> {
   onPinMove?(t: number | null, m: M): void;
   /** Span editing allowed (pins shown). */
   editable?: boolean;
+  /** Focused mark (chips show its stars). */
+  focus?(): string | null;
 }
 
 export interface Lane<M extends MomentLike> {
@@ -100,8 +104,9 @@ export function bubbleHtml(m: MomentLike): string {
   );
 }
 
-export function chipHtml(m: MomentLike, icons: Icons, state: { editing: number | null; open: number | null }): string {
+export function chipHtml(m: MomentLike, icons: Icons, state: { editing: number | null; open: number | null; focus?: string | null }): string {
   const text = (m.marks || []).join(", ");
+  const focus = state.focus ? pctToStars(markScore(m, state.focus)) : null;
   return (
     '<span class="ht-mom-chip' +
     (m.is_thumb ? " thumb" : "") +
@@ -119,6 +124,7 @@ export function chipHtml(m: MomentLike, icons: Icons, state: { editing: number |
     momentRange(m) +
     (m.is_intro ? icons.skipIntro || "" : "") +
     (m.is_thumb ? icons.image || "" : "") +
+    (focus !== null ? ' <span class="ht-mom-chip-r" title="' + esc(state.focus + ": " + focus + "/5") + '">' + (icons.star || "") + focus + "</span>" : "") +
     (text ? ' <b class="ht-mom-chip-marks">' + esc(text) + "</b>" : "") +
     (m.note ? ' <i class="ht-mom-chip-note">' + esc(m.note) + "</i>" : "") +
     "</button>" +
@@ -191,7 +197,10 @@ export function createMomentLane<M extends MomentLike>(els: LaneEls, opts: LaneO
     const d = opts.duration();
     marks.innerHTML = moments.map((m) => markHtml(m, d)).join("");
     lane.innerHTML = d ? moments.map((m) => bubbleHtml(m)).join("") : "";
-    if (chips) chips.innerHTML = moments.map((m) => chipHtml(m, icons, { editing: opts.editing(), open: openMid })).join("");
+    if (chips) {
+      const state = { editing: opts.editing(), open: openMid, focus: opts.focus ? opts.focus() : null };
+      chips.innerHTML = moments.map((m) => chipHtml(m, icons, state)).join("");
+    }
     activeMid = null;
     hlMid = null;
     if (pillMid !== null && !byId(pillMid)) hidePill();

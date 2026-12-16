@@ -11,6 +11,11 @@ import {
   markerStyle,
   momentRange,
   momentTitle,
+  hasMark,
+  markNames,
+  markRating,
+  markScore,
+  rankByMark,
   INTRO_RUN_STEP,
 } from "../src/player/moments/model";
 import { asSpriteMeta, scrubLeft, spriteFrameRect } from "../src/player/scrubPreview";
@@ -201,5 +206,35 @@ describe("lane + editor markup", () => {
     const bare = editorHtml(icons);
     expect(bare).not.toContain("ht-mom-ed-thumb");
     expect(bare).not.toContain("ht-mom-ed-intro");
+  });
+});
+
+describe("mark ratings (scene ranking)", () => {
+  const ms = [
+    { id: 1, t: 30, marks: ["Ski"], mark_ratings: { Ski: 100 } },
+    { id: 2, t: 10, marks: ["ski", "Berg"] },
+    { id: 3, t: 50, marks: ["Ski"], mark_ratings: { Ski: 0 } },
+    { id: 4, t: 5, marks: ["Berg"], mark_ratings: { Berg: 80 } },
+    { id: 5, t: 20, marks: ["SKI"] },
+  ];
+  it("markRating / markScore case-insensitive, default 60", () => {
+    expect(markRating(ms[0], "ski")).toBe(100);
+    expect(markRating(ms[1], "Ski")).toBeNull();
+    expect(markScore(ms[1], "Ski")).toBe(60);
+    expect(hasMark(ms[4], "ski")).toBe(true);
+  });
+  it("rankByMark: best first, ties by time, 0 dropped", () => {
+    expect(rankByMark(ms, "Ski").map((m) => m.id)).toEqual([1, 2, 5]);
+    expect(rankByMark(ms, "berg").map((m) => m.id)).toEqual([4, 2]);
+    expect(rankByMark(ms, "nix")).toEqual([]);
+  });
+  it("markNames: first spelling, most frequent first", () => {
+    expect(markNames(ms)).toEqual(["Ski", "Berg"]);
+  });
+  it("chipHtml shows focused mark stars", () => {
+    const html = chipHtml(ms[0], { ...icons, star: "<s/>" }, { editing: null, open: null, focus: "ski" });
+    expect(html).toContain('class="ht-mom-chip-r"');
+    expect(html).toContain("<s/>5");
+    expect(chipHtml(ms[0], icons, { editing: null, open: null })).not.toContain("ht-mom-chip-r");
   });
 });

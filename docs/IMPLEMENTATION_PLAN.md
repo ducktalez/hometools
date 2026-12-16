@@ -33,7 +33,9 @@ Restliche Endpoint-Pfade (intro, recent, lyrics, playlists, bpm, waveform) noch 
 ### Organizer
 - Tag-/Marken-Vokabular verwalten (umbenennen/zusammenführen über alle Videos)
 - Tags: NOT-Filter (`-kind:name`), eigene Tag-Arten (Personen/Orte) als weitere `kind`s
-- Tags: Mehrbenutzer-Abstimmung (Voter = User statt fix `local`) + „-"-Button im UI, falsche Tags ausblenden
+- Tags: Mehrbenutzer-Bewertung (Voter = User statt fix `local`; `aggregate` = gerundeter Mittelwert, Veto-Regel bei mehreren Usern klären)
+- Tags: Bewertungsskala wählbar im UI (0–10, Prozent) — API kann schon `scale`, UI fix 5 Sterne
+- Tags: Marke umbenennen/zusammenführen muss `moment_marks.rating` mitnehmen; Ordner umbenennen verliert Ordner-Tag-Bewertungen (`tag_ratings` per Name)
 - Tags: Bild-Typ greift erst mit Fotos als Medientyp (Scanner nur Video)
 - Soft-Filter (z. B. „unbewertet zuerst", Ähnlichkeit) und gespeicherte Ansichten
 - Clips/Szenen-Export (Start/Ende pro Moment, ffmpeg-Schnitt ins Schattenverzeichnis)
@@ -50,7 +52,7 @@ Restliche Endpoint-Pfade (intro, recent, lyrics, playlists, bpm, waveform) noch 
 - Intro-Skip: nur ein Intro-Moment pro Video; ggf. Outro/Recap als weitere Flags
 
 ### Tags (core) in Audio/Video
-- `core/tags.py` an Audio-/Video-Server anbinden: Provider für Genre/Artist/Sprache/Serie, manuelle Tags + Votes (Speicher pro Server), Tag-Filter + Wolke in `app.ts`, `?tag=` in Catalog-API
+- `core/tags.py` an Audio-/Video-Server anbinden: Provider für Genre/Artist/Sprache/Serie, manuelle Tags + Bewertungen (Speicher pro Server), Tag-Filter + Wolke in `app.ts`, `?tag=` in Catalog-API
 - Tag-Speicher teilen? (Organizer-DB vs. Shadow-Cache-JSON) — vor Umsetzung klären
 
 ### Infrastruktur
@@ -76,6 +78,14 @@ Restliche Endpoint-Pfade (intro, recent, lyrics, playlists, bpm, waveform) noch 
 - Native iOS Apps (WebView-Wrapper) → [plans/native_app_plan.md](plans/native_app_plan.md)
 
 ## Design Discussions
+
+### Tag-Bewertung: Index-/Schattentabelle bei großen Bibliotheken
+
+`sort=tag_rating` + `?tag=` laufen in Python über alle Items (`list_items`
+löst Tags pro Item auf). Bei vielen Tausend Items ggf. langsam. Option:
+materialisierte Tabelle `item_tag_index(item_id, kind, name, effective)`,
+aktualisiert bei Moment-/Tag-/Rating-Änderung + Scan → Filter/Sort in SQL.
+Erst messen, dann bauen (Invalidierung bei Ordner-Moves beachten).
 
 ### Große Video-Derivate außerhalb des Shadow-Cache
 

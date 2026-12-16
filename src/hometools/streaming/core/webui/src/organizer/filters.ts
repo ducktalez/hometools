@@ -13,11 +13,13 @@ export interface FilterState {
   seed: number;
 }
 
-export const SORTS = ["date", "rating", "duration", "name", "random"];
+export const SORTS = ["date", "rating", "tag_rating", "duration", "name", "random"];
 
 export const SORT_LABELS: Record<string, string> = {
   date: "Neueste",
   rating: "Bewertung",
+  /** Best rating of filter tags (no tag filter: best of all tags). */
+  tag_rating: "Tag-Bewertung",
   duration: "Länge",
   name: "Name",
   random: "Zufall",

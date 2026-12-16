@@ -14,6 +14,8 @@ export interface MomentLike {
   note?: string;
   is_thumb?: boolean;
   is_intro?: boolean;
+  /** Explicit per-mark scene ratings (pct 0..100; missing = default). */
+  mark_ratings?: Record<string, number>;
 }
 
 export interface Span {
@@ -35,7 +37,12 @@ export interface MomentActions {
   patch(id: number, patch: MomentPatchLike): Promise<void> | void;
   remove(id: number): Promise<void> | void;
   seek(t: number): void;
+  /** Rate mark *name* on moment (stars of 5; null = reset, 0 = wrong here). Optional: editor shows stars only if set. */
+  rateMark?(id: number, name: string, stars: number | null): Promise<void> | void;
 }
+
+/** Mark rating default (pct) = 3/5 stars; mirror of core tags RATING_DEFAULT. */
+export const MARK_RATING_DEFAULT = 60;
 
 export const MERGE_WINDOW = 2;
 export const ACTIVE_WINDOW = 3;
@@ -226,6 +233,46 @@ export function parseMarks(input: string): string[] {
 /** Merge marks lists keeping first spelling. */
 export function mergeMarks(a: string[], b: string[]): string[] {
   return parseMarks(a.concat(b).join(","));
+}
+
+/** Moment has mark *name* (case-insensitive). */
+export function hasMark(m: MomentLike, name: string): boolean {
+  const key = name.toLowerCase();
+  return (m.marks || []).some((x) => x.toLowerCase() === key);
+}
+
+/** Explicit rating (pct) of mark *name* on *m* (case-insensitive), null = unrated. */
+export function markRating(m: MomentLike, name: string): number | null {
+  const key = name.toLowerCase();
+  for (const [k, v] of Object.entries(m.mark_ratings || {})) if (k.toLowerCase() === key) return v;
+  return null;
+}
+
+/** Effective mark rating (pct): explicit or default. */
+export function markScore(m: MomentLike, name: string): number {
+  const r = markRating(m, name);
+  return r === null ? MARK_RATING_DEFAULT : r;
+}
+
+/** Distinct free marks over moments (first spelling), most frequent first, then name. */
+export function markNames(moments: MomentLike[]): string[] {
+  const by = new Map<string, { name: string; n: number }>();
+  for (const m of moments)
+    for (const name of m.marks || []) {
+      const e = by.get(name.toLowerCase());
+      if (e) e.n++;
+      else by.set(name.toLowerCase(), { name, n: 1 });
+    }
+  return Array.from(by.values())
+    .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
+    .map((e) => e.name);
+}
+
+/** Scenes with mark *name* ranked by that mark's rating (desc), then time. Rated 0 (wrong) dropped. */
+export function rankByMark<M extends MomentLike>(moments: M[], name: string): M[] {
+  return moments
+    .filter((m) => hasMark(m, name) && markScore(m, name) > 0)
+    .sort((a, b) => markScore(b, name) - markScore(a, name) || a.t - b.t);
 }
 
 /** Marker class list (prefix per consumer: `ht-mom-mark`, `org-mark`). */

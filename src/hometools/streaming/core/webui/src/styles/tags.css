@@ -19,7 +19,14 @@
 }
 .tag-pill button svg { width: 11px; height: 11px; }
 .tag-pill button:hover { background: rgba(255, 255, 255, 0.12); color: var(--text, #f1f3f7); }
-.tag-pill .tag-vote.on { color: #000; background: var(--tag-c); }
+.tag-pill .tag-ban.on { color: #000; background: #e5484d; }
+.tag-stars { display: inline-flex; align-items: center; gap: 0; }
+.tag-stars button.tag-star, .tag-stars button.ht-mom-star {
+  width: 14px; height: 18px; margin: 0; border-radius: 3px; color: var(--sub, #9aa3b5); background: transparent;
+}
+.tag-stars .on { color: #f5c518; }
+.tag-stars.dim .on { color: color-mix(in srgb, #f5c518 45%, transparent); }
+.tag-stars button svg { width: 11px; height: 11px; }
 .tag-pill.k-manual { --tag-c: #1db954; }
 .tag-pill.k-mark { --tag-c: #f5c518; }
 .tag-pill.k-folder { --tag-c: #4aa3ff; }

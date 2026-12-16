@@ -73,14 +73,18 @@ src/hometools/
   bundled into `todos`, exposed for monitoring/CLI only, never in the
   browser UI.
 - **Tags** (`streaming/core/tags.py` + `webui/src/tags.ts`) — storage-agnostic
-  tag model: `Tag(kind, name, source, score, my_vote, count)`. Derived tags come
+  tag model: `Tag(kind, name, source, rating, effective, count, scene_rating)`. Derived tags come
   from pluggable providers (`TagResolver.register`; defaults: `folder` = every
   path segment, `type` = Video/Audio/Bild, `mark` = moment marks), never stored;
-  `manual` tags + votes are stored by the consumer. Votes (`-1/0/1` per voter,
-  currently fixed `local`): score = sum; `< 0` inactive (filters/vocabulary skip),
-  `> 0` confirmed. Refs `kind:name` (no known kind prefix = any kind), filters
-  AND (`matches_all`). TS side: pills, kind groups, card line. Used by the
-  organizer (§5a); audio/video servers planned.
+  `manual` tags + ratings are stored by the consumer. Ratings = percent `0..100`
+  (`RATING_SCALE` 5 stars in UI/API, other scales via `scale`; `pct_to_stars`
+  half up), per voter (fixed `local`; several voters → rounded mean).
+  `effective_rating`: explicit item rating 0 = veto (inactive, filters/vocabulary
+  skip); else max of explicit item rating + best scene (mark) rating; none = 60
+  (3/5). Mark rated 0 on a moment = occurrence dropped. `best_rating(tags, refs)`
+  = ranking key for "best items for X". Refs `kind:name` (no known kind prefix =
+  any kind), filters AND (`matches_all`). TS side: pills + star bar, kind groups,
+  card line (confirmed = rated >= 4/5). Used by the organizer (§5a); audio/video servers planned.
 
 ---
 
@@ -150,7 +154,7 @@ video folders (not the video library). Folders = one pool; folders only filter.
 ``
 roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
         <cache>/organizer/organizer.db: roots, items, moments,
-        item_tags, tag_votes)
+        item_tags, tag_ratings)
       → scanner.py (background walk; fingerprint.py = size + head/tail hash
                      → moved/renamed files relink, keep rating/moments)
       → jobs.py   (GenerationQueue: 1 worker, priority visible > background,
@@ -181,11 +185,15 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
 - **Marks:** `GET /api/organizer/marks` = vocabulary `[{name, count, items}]`
   (moment editor autocomplete); `q` also matches marks, notes, manual tags.
 - **Tags:** core tags (§3) via `store.py::_RESOLVER`; migration v6 adds
-  `item_tags` (manual) + `tag_votes`. Every item carries `tags`; moment
-  add/patch/delete responses too. `GET /api/organizer/tags` = vocabulary
+  `item_tags` (manual); v8 replaces `tag_votes` by `tag_ratings` (pct, +1 → 80,
+  −1 → 0) + `moment_marks.rating` (scene rating per mark, kept across mark edits).
+  Every item carries `tags`; moment add/patch/delete responses too; moments carry
+  `mark_ratings` (explicit only). `GET /api/organizer/tags` = vocabulary
   `[{kind, name, count}]`; `POST/DELETE items/{id}/tags` (manual, max 50),
-  `PUT items/{id}/tags/vote` (`{kind, name, value}`; UI only "+" toggle 1/0).
-  Items filter `?tag=` repeatable (AND, in Python); legacy `?mark=X` = `mark:X`.
+  `PUT items/{id}/tags/rating` + `PUT moments/{mid}/marks/rating`
+  (`{kind?, name, rating: stars|null, scale=5}`; null = reset to default).
+  Items filter `?tag=` repeatable (AND, in Python); legacy `?mark=X` = `mark:X`;
+  `sort=tag_rating` = `best_rating` over filter refs (all tags without filter).
 - **Prioritizing:** grid reports visible cards (`POST /api/organizer/prioritize`);
   missing thumb/preview request → 404 + prioritized.
 - **Hover preview clip:** `core/preview_clip.py` = one ffmpeg call, N inputs
@@ -197,7 +205,7 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
   while missing; UI retries), image `/organizer/sprite/{id}`.
 - **Endpoints:** `/`, `/sw.js` (kill switch), `/health`,
   `/api/organizer/{items,items/{id},items/{id}/rating|thumbnail|preview|sprites|moments,
-  items/{id}/tags[/vote],moments/{mid},marks,tags,roots,folders,scan,status,prioritize}`,
+  items/{id}/tags[/rating],moments/{mid}[/marks/rating],marks,tags,roots,folders,scan,status,prioritize}`,
   `/organizer/thumb/{id}`, `/organizer/preview/{id}`, `/organizer/sprite/{id}`, `/organizer/stream/{id}`
   (`core/video_serve.py::build_video_response(cache=False)`, shared with video server).
 - **UI:** flat grid (chunked render), hover clip preview (looping muted
@@ -223,14 +231,17 @@ roots (--dir / HOMETOOLS_ORGANIZER_DIRS / UI) → store.py (SQLite
   Drag only at the stem part above the track (`.ht-mom-hit`): start stem → start (span: end
   fixed; point moves), end stem or grip in start pill → end (extends point moments). Start head = pill (time, click → editor); end head
   same size, span opacity, end time; span moments = wide bar), chip row below timeline ("Moment" add pill left; chip click seeks +
-  edit tab), editor inside box (works in PiP): mark pills + datalist, note,
+  edit tab; mark select left of chips = focus: only that mark's scenes, best rated first, chip
+  shows its stars), editor inside box (works in PiP): mark pills (+ scene stars, same star again =
+  reset) + datalist, note,
   "Ende hier" (length = now − t), thumb (set only), intro toggle, delete.
   `data-mid` links mark ↔ bubble ↔ chip (`.hl`), playing moment `.active`.
   New moment (`M`/pill, merge ≤ 2 s) opens editor. Player starts at thumb moment;
   intro moment auto-skipped (toggle global). Keys `M`, `T` thumbnail, `N`/`P`, Esc. Tag row
-  under player head: all tags as pills (inactive greyed), "+" vote toggle, `x` for manual,
-  input + datalist adds manual tags (comma-separated). Cards show confirmed tags (score > 0)
-  as subtle line. Roots dialog, filter state in URL (`tag=` repeatable): tag filter = pills +
+  under player head: all tags as pills (inactive greyed) with star bar (unrated = dim default
+  3/5; same star again = reset) + ban toggle (veto), `x` for manual,
+  input + datalist adds manual tags (comma-separated). Cards show confirmed tags (rated >= 4/5)
+  as subtle line; sort "Tag-Bewertung". Roots dialog, filter state in URL (`tag=` repeatable): tag filter = pills +
   input (datalist of `kind:name`, Enter, Backspace removes last) + toggleable tag cloud
   grouped by kind (top 12, "mehr").
 
@@ -367,11 +378,12 @@ moment span/intro storage `organizer/store.py` (migration v7) · scrub sprites
 `organizer/jobs.py` + `GET /api/organizer/items/{id}/sprites` · tests
 `webui/test/player.test.ts`.
 
-**Tags (core)**: model/providers/votes/refs `core/tags.py` · TS helpers
-`webui/src/tags.ts` + `webui/src/styles/tags.css` · organizer storage
-`organizer/store.py` (tags section, migration v6) + endpoints `organizer/server.py`
-· icons `SVG_TAG`/`SVG_FILM`/`SVG_MUSIC` (`_svg.py`) · tests `tests/test_core_tags.py`,
-`webui/test/tags.test.ts`.
+**Tags (core)**: model/providers/ratings/refs `core/tags.py` · TS helpers
+`webui/src/tags.ts` (`starBarHtml`, `pctToStars`) + `webui/src/styles/tags.css` · scene
+ranking `player/moments/model.ts::rankByMark` · organizer storage
+`organizer/store.py` (tags section, migrations v6/v8, `rate_tag`, `rate_mark`) + endpoints `organizer/server.py`
+(`RateBody`) · icons `SVG_TAG`/`SVG_FILM`/`SVG_MUSIC`/`SVG_BAN` (`_svg.py`) · tests `tests/test_core_tags.py`,
+`tests/test_organizer.py`, `webui/test/tags.test.ts`, `webui/test/player.test.ts`.
 
 **Ops**: Docker `Dockerfile` (multi-stage incl. `webui-builder`) +
 `docker-compose.yml` (services `audio`/`video`/`channel`, `organizer` commented) · PWA `_pwa.py`

@@ -1,11 +1,24 @@
 /**
  * Core moment editor panel: start time (seek), span length + "Ende hier",
- * flag buttons (thumbnail / intro per capability), marks pills + input
- * (datalist autocomplete), note, delete. Opens on moment creation.
+ * flag buttons (thumbnail / intro per capability), marks pills (+ scene
+ * stars when `actions.rateMark` set) + input (datalist autocomplete), note,
+ * delete. Opens on moment creation.
  * Markup via `editorHtml()`, behaviour via `createMomentEditor(el, opts)`.
  */
 import { esc, fmtTime, type Icons } from "../time";
-import { INTRO_LABEL, THUMB_LABEL, lengthLabel, mergeMarks, parseMarks, spanLen, type MomentActions, type MomentLike } from "./model";
+import { pctToStars, starBarHtml } from "../../tags";
+import {
+  INTRO_LABEL,
+  MARK_RATING_DEFAULT,
+  THUMB_LABEL,
+  lengthLabel,
+  markRating,
+  mergeMarks,
+  parseMarks,
+  spanLen,
+  type MomentActions,
+  type MomentLike,
+} from "./model";
 
 export interface EditorCaps {
   thumb?: boolean;
@@ -99,17 +112,29 @@ export function createMomentEditor<M extends MomentLike>(el: HTMLElement, opts: 
           : "Intro ohne Länge - rechten Pin ziehen oder 'Ende hier'"
         : "Als Intro markieren (wird übersprungen, max. 1 pro Video)";
     }
+    const rate = !!opts.actions.rateMark;
     edPills.innerHTML = (m.marks || [])
-      .map(
-        (name, i) =>
-          '<span class="ht-mom-pill-tag">' +
+      .map((name, i) => {
+        const own = markRating(m, name);
+        const stars = rate
+          ? starBarHtml(pctToStars(own === null ? MARK_RATING_DEFAULT : own), opts.icons, "ht-mom-star", {
+              dim: own === null,
+              label: own === null ? "Szene bewerten (Standard 3/5)" : "Gleichen Stern erneut: zurücksetzen",
+            })
+          : "";
+        return (
+          '<span class="ht-mom-pill-tag" data-i="' +
+          i +
+          '">' +
           esc(name) +
+          stars +
           '<button type="button" class="ht-mom-pill-x" data-i="' +
           i +
           '" aria-label="Entfernen" title="Entfernen">' +
           (opts.icons.close || "") +
           "</button></span>"
-      )
+        );
+      })
       .join("");
     if (edNote.ownerDocument.activeElement !== edNote) edNote.value = m.note || "";
   }
@@ -150,6 +175,17 @@ export function createMomentEditor<M extends MomentLike>(el: HTMLElement, opts: 
     patch({ marks: m.marks.filter((_, j) => j !== i) });
   }
 
+  /** Star click on mark pill: same star as own rating = reset. */
+  function rateMark(b: HTMLElement): void {
+    const m = editing();
+    const pill = b.closest<HTMLElement>(".ht-mom-pill-tag");
+    const name = m && pill && m.marks ? m.marks[Number(pill.dataset.i)] : undefined;
+    if (!m || name === undefined || !opts.actions.rateMark) return;
+    const star = Number(b.dataset.star);
+    const own = markRating(m, name);
+    void opts.actions.rateMark(m.id, name, own !== null && pctToStars(own) === star ? null : star);
+  }
+
   function setEndHere(): void {
     const m = editing();
     if (!m) return;
@@ -169,6 +205,7 @@ export function createMomentEditor<M extends MomentLike>(el: HTMLElement, opts: 
     if (b === edThumb) return void (!m.is_thumb && patch({ is_thumb: true }));
     if (b === edIntro) return patch({ is_intro: !m.is_intro });
     if (b.classList.contains("ht-mom-pill-x")) return removeMark(Number(b.dataset.i));
+    if (b.classList.contains("ht-mom-star")) return rateMark(b);
     if (b.classList.contains("ht-mom-ed-del")) {
       const id = m.id;
       close();

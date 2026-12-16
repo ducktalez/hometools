@@ -1,5 +1,5 @@
 /** Organizer API client + shared types (server: streaming/organizer/server.py). */
-import type { Tag, TagVocab } from "../tags";
+import { RATING_SCALE, type Tag, type TagVocab } from "../tags";
 
 export interface Moment {
   id: number;
@@ -11,6 +11,8 @@ export interface Moment {
   note: string;
   /** Free marks ("Explosion", "Schuss"), repeatable across moments. */
   marks: string[];
+  /** Explicit per-mark scene ratings (pct 0..100), keyed by stored mark spelling. Missing = default. */
+  mark_ratings?: Record<string, number>;
   /** Special marks, each max once per item. */
   is_thumb: boolean;
   /** Intro span (auto-skip), max 1 per item. */
@@ -171,8 +173,12 @@ export const api = {
   addTag: (id: number, name: string) => send<{ tags: Tag[] }>("POST", BASE + "/items/" + id + "/tags", { name }),
   removeTag: (id: number, name: string) =>
     send<{ tags: Tag[] }>("DELETE", BASE + "/items/" + id + "/tags?name=" + encodeURIComponent(name)),
-  voteTag: (id: number, kind: string, name: string, value: number) =>
-    send<{ tags: Tag[] }>("PUT", BASE + "/items/" + id + "/tags/vote", { kind, name, value }),
+  /** rating in stars of *scale* (default 5); null = reset to default; 0 = veto. */
+  rateTag: (id: number, kind: string, name: string, rating: number | null, scale = RATING_SCALE) =>
+    send<{ tags: Tag[] }>("PUT", BASE + "/items/" + id + "/tags/rating", { kind, name, rating, scale }),
+  /** Mark rating on one moment (scene); null = reset; 0 = mark wrong here. */
+  rateMark: (mid: number, name: string, rating: number | null, scale = RATING_SCALE) =>
+    send<{ moment: Moment; moments: Moment[]; tags: Tag[] }>("PUT", BASE + "/moments/" + mid + "/marks/rating", { name, rating, scale }),
   roots: () =>
     fetch(BASE + "/roots")
       .then((r) => json<{ items: Root[] }>(r))

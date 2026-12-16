@@ -1,18 +1,59 @@
 /**
  * Shared tag helpers (pure, no DOM). Mirror of streaming/core/tags.py.
- * Tag = (kind, name); derived (mark/folder/type) or manual; score = vote sum,
- * score < 0 inactive, score > 0 confirmed. Styles: styles/tags.css.
+ * Tag = (kind, name); derived (mark/folder/type) or manual. Rating = percent
+ * 0..100 (null = unrated, default 60 = 3/5 stars); 0 = veto/inactive.
+ * Styles: styles/tags.css.
  */
+
+export const RATING_MAX = 100;
+export const RATING_DEFAULT = 60;
+export const RATING_SCALE = 5;
+/** Stars from which a tag counts as "confirmed" (card line, pill highlight). */
+export const RATING_UP = 80;
 
 export interface Tag {
   kind: string;
   name: string;
   source: "derived" | "manual";
-  score: number;
-  /** Own vote (-1/0/1). */
-  my_vote: number;
+  /** Own explicit item rating (pct) or null. */
+  rating: number | null;
+  /** Effective pct: veto 0 / max(explicit) / default. */
+  effective: number;
+  /** effective in stars (RATING_SCALE). */
+  stars: number;
+  /** Best explicit scene (mark) rating pct or null. */
+  scene_rating: number | null;
   /** Occurrences on item (marks repeat). */
   count: number;
+}
+
+export function pctToStars(pct: number, scale = RATING_SCALE): number {
+  return Math.floor((Math.max(0, Math.min(RATING_MAX, pct)) * scale) / RATING_MAX + 0.5);
+}
+
+export function starsToPct(stars: number, scale = RATING_SCALE): number {
+  return Math.round((Math.max(0, Math.min(scale, stars)) * RATING_MAX) / scale);
+}
+
+/** Star bar: *value* stars filled, buttons carry data-star 1..scale (cls = button class). */
+export function starBarHtml(value: number, icons: Icons, cls: string, opts: { scale?: number; dim?: boolean; label?: string } = {}): string {
+  const scale = opts.scale || RATING_SCALE;
+  let out = '<span class="tag-stars' + (opts.dim ? " dim" : "") + '"' + (opts.label ? ' title="' + esc(opts.label) + '"' : "") + ">";
+  for (let i = 1; i <= scale; i++)
+    out +=
+      '<button type="button" class="' +
+      cls +
+      (i <= value ? " on" : "") +
+      '" data-star="' +
+      i +
+      '" aria-label="' +
+      i +
+      " von " +
+      scale +
+      '">' +
+      ((i <= value ? icons.star : icons.starEmpty) || "") +
+      "</button>";
+  return out + "</span>";
 }
 
 export interface TagVocab {
@@ -64,8 +105,13 @@ export function parseTagRef(ref: string): { kind: string | null; name: string } 
   return { kind: null, name: text };
 }
 
-export function isActive(tag: Pick<Tag, "score">): boolean {
-  return tag.score >= 0;
+export function isActive(tag: Pick<Tag, "effective">): boolean {
+  return tag.effective > 0;
+}
+
+/** Confirmed = explicit item or scene rating >= RATING_UP. */
+export function isConfirmed(tag: Partial<Pick<Tag, "rating" | "scene_rating">>): boolean {
+  return (tag.rating ?? -1) >= RATING_UP || (tag.scene_rating ?? -1) >= RATING_UP;
 }
 
 export function tagIcon(kind: string, name: string, icons: Icons): string {
@@ -74,8 +120,8 @@ export function tagIcon(kind: string, name: string, icons: Icons): string {
 }
 
 export interface PillOpts {
-  /** "+" toggle (own vote 1/0). */
-  vote?: boolean;
+  /** Star bar (.tag-star, data-star) + veto toggle (.tag-ban). */
+  rate?: boolean;
   /** "x" button (manual tags / filter pills). */
   remove?: boolean;
   /** Whole pill is a button (no inner buttons). */
@@ -86,18 +132,23 @@ export interface PillOpts {
   ref?: string;
 }
 
-/** Pill: icon + name (+ count) + optional vote/remove buttons. data-kind/data-name for delegation. */
+/** Pill: icon + name (+ count) + optional stars/remove buttons. data-kind/data-name for delegation. */
 export function tagPillHtml(tag: Pick<Tag, "kind" | "name"> & Partial<Tag>, icons: Icons, opts: PillOpts = {}): string {
-  const score = tag.score || 0;
+  const effective = tag.effective ?? RATING_DEFAULT;
+  const off = effective <= 0;
   const cls =
     "tag-pill k-" +
     (TAG_KINDS[tag.kind] ? tag.kind : "other") +
-    (score < 0 ? " off" : "") +
-    (score > 0 ? " up" : "") +
+    (off ? " off" : "") +
+    (!off && isConfirmed(tag) ? " up" : "") +
     (opts.cls ? " " + opts.cls : "");
   const el = opts.button ? "button" : "span";
   const kind = TAG_KINDS[tag.kind];
-  const title = (kind ? kind.label + ": " : "") + tag.name + (score ? " (" + (score > 0 ? "+" : "") + score + ")" : "");
+  const stars = tag.stars ?? pctToStars(effective);
+  const title =
+    (kind ? kind.label + ": " : "") +
+    tag.name +
+    (tag.effective === undefined ? "" : off ? " (falsch)" : " (" + stars + "/" + RATING_SCALE + (tag.rating == null ? ", Standard" : "") + ")");
   let out =
     "<" +
     el +
@@ -119,17 +170,21 @@ export function tagPillHtml(tag: Pick<Tag, "kind" | "name"> & Partial<Tag>, icon
     esc(tag.name) +
     "</span>" +
     (tag.count && tag.count > 1 ? '<span class="tag-n">' + tag.count + "</span>" : "");
-  if (opts.vote && !opts.button) {
-    const on = (tag.my_vote || 0) > 0;
+  if (opts.rate && !opts.button) {
+    out += starBarHtml(off ? 0 : stars, icons, "tag-star", {
+      dim: tag.rating == null,
+      label: tag.rating == null ? "Standard " + stars + "/" + RATING_SCALE + " - Stern setzen" : "Gleichen Stern erneut: zurücksetzen",
+    });
+    const banned = tag.rating === 0;
     out +=
-      '<button type="button" class="tag-vote' +
-      (on ? " on" : "") +
+      '<button type="button" class="tag-ban' +
+      (banned ? " on" : "") +
       '" aria-pressed="' +
-      on +
-      '" aria-label="Passt" title="' +
-      (on ? "Bestätigt (zurücknehmen)" : "Bestätigen: passt gut") +
+      banned +
+      '" aria-label="Falsch" title="' +
+      (banned ? "Als falsch markiert (zurücknehmen)" : "Falsch: Tag passt nicht") +
       '">' +
-      (icons.plus || "") +
+      (icons.ban || icons.close || "") +
       "</button>";
   }
   if (opts.remove && !opts.button)
@@ -174,9 +229,9 @@ export function suggestTags(vocab: TagVocab[], text: string, skip: string[] = []
   return hits.slice(0, limit);
 }
 
-/** Subtle card line: confirmed (score > 0) tags, max *max*, rest "+n". "" if none. */
+/** Subtle card line: confirmed (rated >= 4/5) active tags, best first, max *max*, rest "+n". "" if none. */
 export function cardTagsHtml(tags: Tag[] | undefined, max = 3): string {
-  const up = (tags || []).filter((t) => t.score > 0);
+  const up = (tags || []).filter((t) => t.effective > 0 && isConfirmed(t)).sort((a, b) => b.effective - a.effective);
   if (!up.length) return "";
   const shown = up.slice(0, max);
   const rest = up.length - shown.length;
@@ -192,5 +247,5 @@ export function cardTagsHtml(tags: Tag[] | undefined, max = 3): string {
 
 /** Stable signature for change detection. */
 export function tagsFingerprint(tags: Tag[] | undefined): string {
-  return (tags || []).map((t) => t.kind + ":" + t.name + "=" + t.score + "/" + t.my_vote).join(",");
+  return (tags || []).map((t) => t.kind + ":" + t.name + "=" + t.rating + "/" + t.effective + "/" + t.scene_rating).join(",");
 }

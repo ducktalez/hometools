@@ -139,7 +139,7 @@ def test_store_moment_marks_merge_and_search(store, tmp_path):
     assert store.update_moment(m1["id"], t=12.0)["marks"] == ["Neu"]  # marks untouched
 
 
-def test_store_tags_derived_manual_votes_filter(store, tmp_path):
+def test_store_tags_derived_manual_ratings_filter(store, tmp_path):
     rid = store.add_root(tmp_path)["id"]
     a = store.insert_item(rid, "Filme/Action/a.mp4", size=1, mtime=2, fingerprint="a")
     b = store.insert_item(rid, "Filme/b.mkv", size=1, mtime=1, fingerprint="b")
@@ -147,17 +147,26 @@ def test_store_tags_derived_manual_votes_filter(store, tmp_path):
     store.add_moment(a, 50.0, marks=["schuss"])
 
     def keys(tags):
-        return [(t["kind"], t["name"], t["score"], t["count"]) for t in tags]
+        return [(t["kind"], t["name"], t["effective"], t["count"]) for t in tags]
 
     assert keys(store.tags_for(a)) == [
-        ("mark", "Explosion", 0, 1),
-        ("mark", "Schuss", 0, 2),
-        ("folder", "Action", 0, 1),
-        ("folder", "Filme", 0, 1),
-        ("type", "Video", 0, 1),
+        ("mark", "Explosion", 60, 1),
+        ("mark", "Schuss", 60, 2),
+        ("folder", "Action", 60, 1),
+        ("folder", "Filme", 60, 1),
+        ("type", "Video", 60, 1),
     ]
     tags = store.add_manual_tag(b, " Lieblinge ")
-    assert tags[0] == {"kind": "manual", "name": "Lieblinge", "source": "manual", "score": 0, "my_vote": 0, "count": 1}
+    assert tags[0] == {
+        "kind": "manual",
+        "name": "Lieblinge",
+        "source": "manual",
+        "rating": None,
+        "effective": 60,
+        "stars": 3,
+        "scene_rating": None,
+        "count": 1,
+    }
     assert len(store.add_manual_tag(b, "LIEBLINGE")) == len(tags)  # dedupe
     assert store.add_manual_tag(b, "  ") is None
     assert store.add_manual_tag(9999, "x") is None
@@ -169,25 +178,86 @@ def test_store_tags_derived_manual_votes_filter(store, tmp_path):
     assert [i["id"] for i in store.list_items(q="liebl")] == [b]  # q hits manual tags
     assert store.list_items(tags=["nope"]) == []
 
-    up = store.vote_tag(a, "folder", "action", 1)
+    up = store.rate_tag(a, "folder", "action", 80)
     action = next(t for t in up if t["name"] == "Action")
-    assert action["score"] == 1 and action["my_vote"] == 1
-    store.vote_tag(a, "folder", "Filme", -1)  # wrong tag: inactive
+    assert action["rating"] == 80 and action["effective"] == 80 and action["stars"] == 4
+    store.rate_tag(a, "folder", "Filme", 0)  # wrong tag: veto, inactive
     assert [i["id"] for i in store.list_items(tags=["folder:Filme"])] == [b]
     vocab = {(v["kind"], v["name"]): v["count"] for v in store.tag_vocabulary()}
     assert vocab[("folder", "Filme")] == 1 and vocab[("type", "Video")] == 2 and vocab[("mark", "Schuss")] == 1
-    store.vote_tag(a, "folder", "Filme", 0)  # withdraw
+    store.rate_tag(a, "folder", "Filme", None)  # back to unrated
     assert [i["id"] for i in store.list_items(tags=["folder:Filme"])] == [a, b]
-    assert store.vote_tag(a, "folder", "Nope", 1) is None  # tag not on item
-    assert store.vote_tag(a, "bogus", "Action", 1) is None
-    assert store.vote_tag(a, "folder", "Action", 2) is None
+    assert store.rate_tag(a, "folder", "Nope", 80) is None  # tag not on item
+    assert store.rate_tag(a, "bogus", "Action", 80) is None
+    assert store.rate_tag(a, "folder", "Action", 101) is None
 
-    store.vote_tag(b, "manual", "Lieblinge", 1)
+    store.rate_tag(b, "manual", "Lieblinge", 100)
     after = store.remove_manual_tag(b, "lieblinge")
     assert all(t["kind"] != "manual" for t in after)
     store.add_manual_tag(b, "Lieblinge")
-    assert store.tags_for(b)[0]["score"] == 0  # old vote gone with tag
+    assert store.tags_for(b)[0]["rating"] is None  # old rating gone with tag
     assert store.tags_for(9999) is None
+
+
+def test_store_mark_ratings_survive_edits_and_sort(store, tmp_path):
+    rid = store.add_root(tmp_path)["id"]
+    a = store.insert_item(rid, "Urlaub/a.mp4", size=1, mtime=3, fingerprint="a")
+    b = store.insert_item(rid, "Urlaub/b.mp4", size=1, mtime=2, fingerprint="b")
+    c = store.insert_item(rid, "Urlaub/c.mp4", size=1, mtime=1, fingerprint="c")
+    ma = store.add_moment(a, 5.0, marks=["Ski", "Sturz"])
+    mb = store.add_moment(b, 5.0, marks=["Ski"])
+    store.add_moment(c, 5.0, marks=["Ski"])
+
+    got = store.rate_mark(ma["id"], "ski", 100)
+    assert got["mark_ratings"] == {"Ski": 100} and got["marks"] == ["Ski", "Sturz"]
+    assert store.rate_mark(ma["id"], "nope", 80) is None
+    assert store.rate_mark(ma["id"], "Ski", 120) is None
+    assert store.rate_mark(99999, "Ski", 80) is None
+    # marks edit + merge keep ratings of surviving names
+    store.update_moment(ma["id"], marks=["Sturz", "Ski", "Neu"])
+    assert store.get_moment(ma["id"])["mark_ratings"] == {"Ski": 100}
+    store.add_moment(a, 5.5, marks=["Extra"], merge_window=2.0)
+    assert store.get_moment(ma["id"])["mark_ratings"] == {"Ski": 100}
+    ski = next(t for t in store.tags_for(a) if t["name"] == "Ski")
+    assert ski["scene_rating"] == 100 and ski["effective"] == 100 and ski["rating"] is None
+
+    store.rate_mark(mb["id"], "Ski", 0)  # only occurrence 0 -> tag gone on b
+    assert not any(t["name"] == "Ski" for t in store.tags_for(b))
+    store.rate_tag(c, "mark", "Ski", 80)
+    ids = [i["id"] for i in store.list_items(tags=["mark:Ski"], sort="tag_rating")]
+    assert ids == [a, c]
+    store.rate_tag(a, "mark", "Ski", 0)  # veto beats scene 100
+    assert [i["id"] for i in store.list_items(tags=["mark:Ski"], sort="tag_rating")] == [c]
+    store.rate_mark(mb["id"], "Ski", None)
+    assert [i["id"] for i in store.list_items(tags=["mark:Ski"], sort="tag_rating")] == [c, b]
+
+
+def test_store_migration_v8_votes_to_ratings(tmp_path):
+    import sqlite3
+
+    from hometools.streaming.organizer.store import MIGRATIONS
+
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    conn.executescript(";".join(MIGRATIONS[:7]) + "; PRAGMA user_version=7;")
+    conn.execute("INSERT INTO roots (path, added_at) VALUES ('/x', 0)")
+    conn.execute("INSERT INTO items (root_id, rel_path, added_at) VALUES (1, 'Ski/a.mp4', 0)")
+    conn.execute("INSERT INTO moments (item_id, t, created_at, is_thumb) VALUES (1, 4.0, 0, 1)")
+    conn.execute("INSERT INTO moment_marks (moment_id, name) VALUES (1, 'Boom')")
+    conn.execute("INSERT INTO tag_votes (item_id, kind, name, voter, value, created_at) VALUES (1, 'mark', 'Boom', 'local', 1, 0)")
+    conn.execute("INSERT INTO tag_votes (item_id, kind, name, voter, value, created_at) VALUES (1, 'folder', 'Ski', 'local', -1, 0)")
+    conn.commit()
+    conn.close()
+    s = OrganizerStore(db)
+    try:
+        assert s.schema_version == len(MIGRATIONS)
+        tags = {(t["kind"], t["name"]): t for t in s.tags_for(1)}
+        assert tags[("mark", "Boom")]["rating"] == 80 and tags[("mark", "Boom")]["effective"] == 80
+        assert tags[("folder", "Ski")]["effective"] == 0
+        assert tags[("type", "Video")]["rating"] is None
+        assert s.get_item(1)["moments"][0]["mark_ratings"] == {}
+    finally:
+        s.close()
 
 
 def test_store_thumb_flag_exclusive_and_cleanup(store, tmp_path):
@@ -704,10 +774,21 @@ def test_server_tags(client):
     assert r["tags"][0]["name"] == "Lieblinge" and r["tags"][0]["source"] == "manual"
     assert client.post(f"/api/organizer/items/{iid}/tags", json={"name": "   "}).status_code == 400
     assert client.post("/api/organizer/items/99999/tags", json={"name": "x"}).status_code == 404
-    r = client.put(f"/api/organizer/items/{iid}/tags/vote", json={"kind": "mark", "name": "boom", "value": 1}).json()
-    assert [t["score"] for t in r["tags"] if t["name"] == "Boom"] == [1]
-    assert client.put(f"/api/organizer/items/{iid}/tags/vote", json={"kind": "mark", "name": "x", "value": 1}).status_code == 404
-    assert client.put(f"/api/organizer/items/{iid}/tags/vote", json={"kind": "mark", "name": "Boom", "value": 5}).status_code == 422
+    r = client.put(f"/api/organizer/items/{iid}/tags/rating", json={"kind": "mark", "name": "boom", "rating": 4}).json()
+    assert [(t["rating"], t["stars"]) for t in r["tags"] if t["name"] == "Boom"] == [(80, 4)]
+    r = client.put(f"/api/organizer/items/{iid}/tags/rating", json={"kind": "mark", "name": "boom", "rating": 7, "scale": 10}).json()
+    assert [t["rating"] for t in r["tags"] if t["name"] == "Boom"] == [70]
+    assert client.put(f"/api/organizer/items/{iid}/tags/rating", json={"kind": "mark", "name": "x", "rating": 1}).status_code == 404
+    assert client.put(f"/api/organizer/items/{iid}/tags/rating", json={"kind": "mark", "name": "Boom", "rating": 6}).status_code == 422
+    r = client.put(f"/api/organizer/items/{iid}/tags/rating", json={"kind": "mark", "name": "Boom", "rating": None}).json()
+    assert [t["rating"] for t in r["tags"] if t["name"] == "Boom"] == [None]
+    mid = next(m["id"] for m in client.get(f"/api/organizer/items/{iid}").json()["item"]["moments"] if "Boom" in m["marks"])
+    r = client.put(f"/api/organizer/moments/{mid}/marks/rating", json={"name": "boom", "rating": 5}).json()
+    assert r["moment"]["mark_ratings"] == {"Boom": 100}
+    assert [t["effective"] for t in r["tags"] if t["name"] == "Boom"] == [100]
+    assert client.put(f"/api/organizer/moments/{mid}/marks/rating", json={"name": "nope", "rating": 5}).status_code == 404
+    assert client.put("/api/organizer/moments/99999/marks/rating", json={"name": "Boom", "rating": 5}).status_code == 404
+    assert client.get("/api/organizer/items", params={"sort": "tag_rating", "tag": "Boom"}).status_code == 200
     ids = [i["id"] for i in client.get("/api/organizer/items", params=[("tag", "manual:lieblinge"), ("tag", "Boom")]).json()["items"]]
     assert ids == [iid]
     vocab = {(v["kind"], v["name"]): v["count"] for v in client.get("/api/organizer/tags").json()["items"]}
