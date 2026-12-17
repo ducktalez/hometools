@@ -295,7 +295,10 @@ Details + usage: `webui/README.md`.
 - **Core player** (`src/player/`, CSS `styles/player.css`, classes `ht-pl-*`/`ht-mom-*`):
   building blocks, each `*Html()` markup + `create*()` wiring with `destroy()`,
   no `document` listeners (PiP-safe): `time.ts` (fmt/esc/seekFraction),
-  `seekbar.ts` (progress, drag-seek, marks + waveform slot), `scrubPreview.ts`
+  `seekbar.ts` (progress, drag-seek, marks + waveform slot, buffered layer
+  `setBuffered`), `buffered.ts` (pure: `media.buffered` -> fraction spans,
+  split at playhead; also drives audio/video canvas bar via `waveform.ts`
+  hook `bufferedSpans`), `scrubPreview.ts`
   (hover time + sprite frame), `controls.ts` (play/time/volume/fullscreen,
   caps), `introSkip.ts` (auto-skip, toggle `hometools.player.introSkip`),
   `moments/model.ts` (pure: spans, `dragPin`, `activeMoment`, bubble layout,
@@ -372,8 +375,11 @@ write `file_rating.py` · app `server.py` · config `config.py::get_organizer_*`
 `tests/test_organizer.py`, `webui/test/organizer.test.ts`,
 `webui/test/clipPreview.test.ts`.
 
-**Core player** (§7): `webui/src/player/` (`time`, `seekbar`, `scrubPreview`,
+**Core player** (§7): `webui/src/player/` (`time`, `seekbar`, `buffered`, `scrubPreview`,
 `controls`, `introSkip`, `moments/{model,lane,editor}`) + `styles/player.css` ·
+buffered-range display (loaded left = accent, loaded ahead = faint, gaps = base)
+`player/buffered.ts` + `seekbar.setBuffered` + `waveform.ts` (`bufferedSpans` hook,
+wired `app.ts`, redraw on `progress` in `timeline.ts`) · tests `webui/test/buffered.test.ts` ·
 moment span/intro storage `organizer/store.py` (migration v7) · scrub sprites
 `organizer/jobs.py` + `GET /api/organizer/items/{id}/sprites` · tests
 `webui/test/player.test.ts`.

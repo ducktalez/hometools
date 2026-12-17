@@ -29,19 +29,32 @@ Audio auf Port 8010, Video auf Port 8011. Details und Synology-Anleitung in
 
 
 - Media-organizer: Kann für einen Ordner eine nützliche Übersicht über die Medien erzeugen. (wie bei Youtube)
-  - Videos haben thumbnail-player-vorschau (wie bei xhamster)
-  - thumbnails können ausgewählt werden
-  - key-momente (beste Szene) können grau-ish markiert werden
   - Aus Video/mp3s können direkt clips rausgecuttet werden.
-  - videos können getaggt werden
   - tags können nicht nur "hart" gefiltert werden, sondern auch soft. (zB. bei Filmen: 2x Action, 1x zeichentrick -> rangliste/embedding wird angezeigt)
-  - alle meta-infos werden in einem Schattenverzeichnis gespeichert (nicht in einem versteckten Ordner) (genau wie die metadaten bei dem den media-servern)
-  - Bei Fotos zB: aus Ordnernamen (2026_01 Fuerte)
   - Bei Fotos sollte es "Gruppierung" geben - zB., wenn man mehrere Gruppenfotos hat, aber zur Übersichtlichkeit nur das beste sehen will, ohne die anderen löschen zu müssen.
   - Zu Fotos sollte man Geschichten verknüpfen können (.md-files B.)
   - Bei Fotos sollte es die Möglichkeit eines Zeitstrahles geben - so könnte man über ein Jahr hinwegfahren und die besten AUfnahmen nehmen immer proportional Zeit ein.
-   In vielen Bereichen sammelt man oft Daten, die so umfangreich sind, dass man den Überblick verliert.
-  Die Idee kam mir sowohl bei der Organisation von Fotos, als auch bei Video-organisation. Ich habe diese beiden Ideen hier etwas vermischt, aber semantisch gehören sie zusammen - man gibt einen (oder mehrere) Ordner an, über die man einen besseren, zielgerichteten Überblick haben will, indem man die Inhalte leichter überblicken kann. All dies geht nicht im klassischen Explorer. Webseiten (Youtube, xhamster, ..) präsentieren ihre eigenen Inhalte oft auf diese Art - diese Möglichkeit will ich auch für meine "eigenen" inhalte haben.
+
+- Tags zum Filtern und ordnen.
+  - Soll auch für Embedding-ansiche verwendet werden können
+  - Logik überschneidet sich mit der Umsetzung von intelligenten Wiedergabelisten im Audioserver. Potentielle Kern-Architektur sollte überdacht werden. 
+  - In ANsichten können Hauptkategorien können mit einem Filter versehen werden (entweder hart (zB. Personen) mit Zustimmungswert (Personen-tag hat Zustimmungswert > 0.5)). Zusätzlich kann man die aktiven Filter zum Ordnen verwenden
+    Beispiel:
+    - Harter Filter: alle Songs mit Genre = Techno und Bewertung >= 3 Sternen
+    - Ordnen nach:
+  - Nützlich für alle Funktionen, in denen man häufiger die Medien wechselt (Audio, Organizer)
+
+
+- Embedding-ansicht: Alle angezeigten Elemente einer Liste werden in einem 2D-Plot angezeigt, der die Ähnlichkeit der Elemente zueinander darstellt (Elemente als Kreisen mit Coverbild, Titel/Künstler).
+  - Erweitertes Filtern/Sortierung sollte bereits umgesetzt sein
+  - Die beiden höchstpriorisierten Kategorien werden automatisch für die Achsen ausgewählt. Die anderen Kategorien können per Filter ein- und ausgeblendet werden.
+  - Neben Achsen wären Deckungsgrad variieren zB. eine Option, eine dritte Kategorie einzuordnen
+  - Für weitere Kategorien könnte man eine Farbe zuordnen und diese stark/schwächer einfärben.
+  - Im AUdioserver wäre diese ANsicht denkbar, um eine AUtomatische Playerfunktion zu implementieren. Die letzen/nächsten Tracks wären als Pfad im Embedding sichtbar. Welcher die nächsten Tracks werden, wird durch die nächsten potentiellen tracks bestimmt. Jeder Track hat von Haus aus ihm ähnliche Tracks, die versuchen, sich ihm anzunähern.
+    - Der nächste Titel wird dann mit einem konfigurierbaren random-wert ausgewählt. bei einem random-wert von 0 schaut die playliste immmer gleich aus - bei höheren Werten wird einer der nächsten Tracks zufällig ausgewählt.
+    - Zwischen Tracks gibt es einen Übergang. Diese können die Stimmung/BPM/etc. verändern. Um ein Set spannend zu halten, sollte in manchen Bereichen absichtlich ABwechslung stattfinden (so denke ich) - wie zum Beispiel unbekannte SOngs oder Stimmungswechsel einstreuen, oder aber auch ein Set nicht zu schnell (oder absichtlich) schneller oder langsamer werden lassen.
+    - Als DJ sollte man deswegen einfach einstellen können, was man verändern will - zB. mehr Fokus auf Melodic, schneller, etc.
+    - für die "nächsten" Tracks werden auch potentielle entwicklungen vorgeschlagen (standard-weg ist gleich dem bisherigen, anderer Hauptweg wäre zB. schneller/mehr bpm, ..)
 
 
 - DJ-Mix Warteschlange (DJ-Alternative zur normalen Warteschlange)

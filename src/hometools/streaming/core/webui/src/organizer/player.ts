@@ -14,6 +14,7 @@ import { api, streamUrl, type Moment, type MomentPatch, type OrgItem } from "./a
 import { pctToStars, tagPillHtml, type Tag } from "../tags";
 import { esc, fmtTime, neighbour, parseMarks, starsHtml, type Icons } from "./format";
 import { createSeekbar, seekbarHtml } from "../player/seekbar";
+import { bufferedSpans } from "../player/buffered";
 import { createScrubPreview, scrubHtml } from "../player/scrubPreview";
 import { controlsHtml, createControls } from "../player/controls";
 import { createMomentLane, LANE_NO_SEEK } from "../player/moments/lane";
@@ -636,6 +637,7 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     scrub.hide();
     renderHead();
     renderMoments();
+    seekbar.setBuffered(null);
     seekbar.setProgress(0);
     introSkip.reset();
     loadSprites(id);
@@ -772,6 +774,11 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     lane.setTime(cur);
   }
 
+  function onBuffer(): void {
+    const d = duration();
+    seekbar.setBuffered(d ? bufferedSpans(video.buffered, d) : null);
+  }
+
   function onMeta(): void {
     if (current && !current.duration) renderMoments();
     else onTime();
@@ -787,6 +794,8 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
     el.addEventListener("pointercancel", onDragEnd);
   }
   video.addEventListener("timeupdate", onTime);
+  video.addEventListener("progress", onBuffer);
+  video.addEventListener("emptied", onBuffer);
   video.addEventListener("loadedmetadata", onMeta);
   video.addEventListener("durationchange", onMeta);
   video.addEventListener("click", onVideoClick);
@@ -850,6 +859,8 @@ export function createPlayer(host: HTMLElement, icons: Icons, deps: PlayerDeps):
         el.removeEventListener("pointercancel", onDragEnd);
       }
       video.removeEventListener("timeupdate", onTime);
+      video.removeEventListener("progress", onBuffer);
+      video.removeEventListener("emptied", onBuffer);
       video.removeEventListener("loadedmetadata", onMeta);
       video.removeEventListener("durationchange", onMeta);
       video.removeEventListener("click", onVideoClick);

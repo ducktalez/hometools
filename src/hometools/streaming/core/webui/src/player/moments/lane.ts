@@ -364,6 +364,8 @@ export function createMomentLane<M extends MomentLike>(els: LaneEls, opts: LaneO
 
   function onPinDown(e: PointerEvent): void {
     const h = (e.target as HTMLElement).closest<HTMLElement>("[data-pin]");
+    // press on the bar itself = seek (bubbles to seekbar); only heads above it are handles
+    if (e.clientY >= track.getBoundingClientRect().top) return;
     e.stopPropagation();
     if (!h || e.button !== 0 || pillMid === null || readonly) return;
     const m = byId(pillMid);

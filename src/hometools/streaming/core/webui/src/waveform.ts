@@ -3,6 +3,8 @@
  * `drawWaveform(frac)` / `generateWaveform(url, relPath)` through window.
  */
 
+import { inSpans, splitSpans, type Span } from "./player/buffered";
+
 export interface WaveformPeaks {
   left: number[];
   /** null = mono */
@@ -17,6 +19,8 @@ export interface WaveformHooks {
   currentFraction(): number;
   /** Fraction used on window resize (progress bar value/max). */
   resizeFraction(): number;
+  /** Buffered spans (fractions). Missing/empty = unknown: played part full accent. */
+  bufferedSpans?(): Span[] | null;
 }
 
 /** Normalise the API payload: stereo (`peaks_l`/`peaks_r`) or legacy mono (`peaks`). */
@@ -62,15 +66,29 @@ export function drawWaveform(progress: number): void {
   const pk = h.isAudioMode ? _peaks : null;
   const hasStereo = !!(pk && pk.right);
   const hasMono = !!(pk && !pk.right);
+  let spans: Span[] | null = null;
+  try {
+    spans = h.bufferedSpans ? h.bufferedSpans() : null;
+  } catch {
+    spans = null;
+  }
+  const useBuf = !!(spans && spans.length);
 
-  /* Layer 1: base progress indicator */
+  /* Layer 1: base progress indicator (+ buffered spans) */
   if (hasStereo) {
     ctx.fillStyle = "rgba(255,255,255,0.12)";
     ctx.fillRect(0, cy - 0.5, W, 1);
   } else {
     ctx.fillStyle = "#333";
     ctx.fillRect(0, cy - 2.5, W, 5);
-    if (playedW > 0) {
+    if (useBuf && spans) {
+      const sp = splitSpans(spans, prog);
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = 0.35;
+      for (const [s, e] of sp.ahead) ctx.fillRect(W * s, cy - 2.5, W * (e - s), 5);
+      ctx.globalAlpha = 1;
+      for (const [s, e] of sp.played) ctx.fillRect(W * s, cy - 2.5, W * (e - s), 5);
+    } else if (playedW > 0) {
       ctx.fillStyle = accent;
       ctx.fillRect(0, cy - 2.5, playedW, 5);
     }
@@ -87,8 +105,9 @@ export function drawWaveform(progress: number): void {
       for (let i = 0; i < segs; i++) {
         const x = i * slotW;
         const played = i < prog * segs;
-        ctx.globalAlpha = played ? 0.72 : 0.28;
-        ctx.fillStyle = played ? accent : "#999";
+        const buf = useBuf && spans ? inSpans(spans, (i + 0.5) / segs) : played;
+        ctx.globalAlpha = buf ? (played ? 0.72 : 0.42) : 0.28;
+        ctx.fillStyle = buf ? accent : "#999";
         const lh = Math.max(1, pk.left[i] * maxH);
         ctx.fillRect(x, cy - lh, bW, lh);
         const rh = Math.max(1, pk.right[i] * maxH);
@@ -108,7 +127,7 @@ export function drawWaveform(progress: number): void {
 
   /* Layer 3: playhead dot */
   const px = Math.max(6, Math.min(W - 6, playedW));
-  ctx.fillStyle = prog > 0 ? "#fff" : "transparent";
+  ctx.fillStyle = "#fff";
   ctx.beginPath();
   ctx.arc(px, cy, 6, 0, Math.PI * 2);
   ctx.fill();

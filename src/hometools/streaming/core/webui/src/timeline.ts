@@ -134,6 +134,12 @@ export function syncFromBgAudio(h: Pick<TimelineHooks, "progressBar" | "timeCur"
 export function initTimeline(h: TimelineHooks): void {
   const p = h.player;
   p.addEventListener("timeupdate", () => onTimeUpdate(h));
+  /* Buffered ranges grow while paused/seeking -> redraw bar. */
+  p.addEventListener("progress", () => {
+    if (document.hidden) return;
+    const d = isFinite(p.duration) ? p.duration : h.getItemDuration();
+    if (d) drawWaveform(p.currentTime / d);
+  });
   p.addEventListener("loadedmetadata", () => {
     if (isFinite(p.duration)) h.setItemDuration(p.duration);
     const d = isFinite(p.duration) ? p.duration : h.getItemDuration();

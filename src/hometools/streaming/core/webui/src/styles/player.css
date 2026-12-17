@@ -39,7 +39,21 @@
   background: rgba(29, 185, 84, 0.35); pointer-events: none;
 }
 .ht-pl-seek.seeking .ht-pl-progress { background: rgba(29, 185, 84, 0.55); }
+/* buffered spans: .played = loaded left of playhead, else loaded ahead (faint); gaps = track bg */
+.ht-pl-buffered { position: absolute; inset: 0; pointer-events: none; }
+.ht-pl-buf { position: absolute; top: 0; bottom: 0; background: rgba(29, 185, 84, 0.15); }
+.ht-pl-buf.played { background: rgba(29, 185, 84, 0.35); }
+.ht-pl-seek.seeking .ht-pl-buf.played { background: rgba(29, 185, 84, 0.55); }
+.ht-pl-seek.buf .ht-pl-progress { background: transparent; }
 .ht-pl-marks { position: absolute; inset: 0; }
+/* playhead handle: always visible, grows while scrubbing */
+.ht-pl-handle {
+  position: absolute; top: 50%; left: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 4px rgba(0, 0, 0, 0.5); pointer-events: none; z-index: 3;
+  transition: transform 0.12s;
+}
+.ht-pl-handle[hidden] { display: none; }
+.ht-pl-seek.seeking .ht-pl-handle { transform: scale(1.3); }
 
 /* -- scrub preview (sprite frame + time) ------------------------------------- */
 .ht-pl-scrub {

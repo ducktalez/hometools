@@ -52,6 +52,7 @@ import { initVideoOverlay, openVideoOverlay as openVideoOverlayImpl, showVidCont
 import { catalogStateOpts } from "./viewEntry";
 import { initViewState } from "./viewState";
 import { generateWaveform as generateWaveformImpl, initWaveform } from "./waveform";
+import { bufferedSpans } from "./player/buffered";
 
 export function startApp(): void {
   var INITIAL = JSON.parse(document.getElementById('initial-data')!.textContent as string);
@@ -326,7 +327,8 @@ export function startApp(): void {
     isAudioMode: isAudioMode,
     apiPath: apiUrl('waveform'),
     currentFraction: function() { return player.duration > 0 ? player.currentTime / player.duration : 0; },
-    resizeFraction: function() { return progressBar && progressBar.max > 0 ? progressBar.value / progressBar.max : 0; }
+    resizeFraction: function() { return progressBar && progressBar.max > 0 ? progressBar.value / progressBar.max : 0; },
+    bufferedSpans: function() { return bufferedSpans(player.buffered, isFinite(player.duration) ? player.duration : _pb.itemDuration); }
   });
   function generateWaveform(url?: any, relativePath?: any): any { generateWaveformImpl(url, relativePath); }
 

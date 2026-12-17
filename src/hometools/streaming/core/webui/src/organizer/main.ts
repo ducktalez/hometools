@@ -28,6 +28,9 @@ interface OrgConfig {
 
 const POLL_BUSY_MS = 3000;
 const POLL_IDLE_MS = 15000;
+const POLL_KICK_MS = 600;
+const THUMB_WAIT_POLLS = 5;
+let thumbWait = 0;
 const SEARCH_DEBOUNCE_MS = 250;
 
 const cfg = JSON.parse(document.getElementById("org-config")?.textContent || "{}") as OrgConfig;
@@ -127,8 +130,10 @@ const player = createPlayer(document.body, icons, {
   ids: () => items.map((it) => it.id),
   item: (id) => byId.get(id),
   onItemChanged: (item) => {
+    const thumbMoved = byId.get(item.id)?.thumb_at !== item.thumb_at;
     replaceItem(item);
     grid.patchItems([item]);
+    if (thumbMoved) kickPoll();
   },
   onTagsChanged: () => void loadTags(),
   inlineHost: (id) => grid.expand(id),
@@ -329,6 +334,15 @@ async function refreshFromServer(full: boolean): Promise<void> {
   if (changed.length) grid.patchItems(changed);
 }
 
+let forceRefresh = false;
+
+/** Thumb frame changed: fetch new `thumb_rev` soon (job runs server-side). */
+function kickPoll(): void {
+  forceRefresh = true;
+  if (pollTimer) clearTimeout(pollTimer);
+  pollTimer = setTimeout(poll, POLL_KICK_MS);
+}
+
 async function poll(): Promise<void> {
   let busy = false;
   try {
@@ -345,7 +359,17 @@ async function poll(): Promise<void> {
         prev.counts.previews !== st.counts.previews ||
         prev.queue.done !== st.queue.done;
       if (scanDone) void loadFolders();
-      if (scanDone || countsChanged) await refreshFromServer(scanDone);
+      if (scanDone || countsChanged || forceRefresh) await refreshFromServer(scanDone);
+    }
+    // keep fast polling until the regenerated thumb arrives
+    if (forceRefresh) {
+      forceRefresh = false;
+      busy = true;
+      thumbWait = THUMB_WAIT_POLLS;
+    } else if (thumbWait > 0) {
+      thumbWait--;
+      busy = true;
+      forceRefresh = true;
     }
   } catch {
     statusEl.textContent = "Server nicht erreichbar";
