@@ -74,6 +74,7 @@ export type FolderWiringDeps = Pick<
     viewMode(): string;
     compositeFlagHtml: FolderCardOpts["compositeFlagHtml"];
     langBadgesHtml: FolderCardOpts["langBadgesHtml"];
+    sidebarDocked?(): boolean;
   };
 
 export function createFolderWiring(cfg: FolderWiringCfg, deps: () => FolderWiringDeps) {
@@ -179,6 +180,7 @@ export function createFolderWiring(cfg: FolderWiringCfg, deps: () => FolderWirin
       playAllIn: playAll,
       showLangPicker: langPicker,
       triggerSilentRefresh: d.triggerSilentRefresh,
+      sidebarDocked: d.sidebarDocked,
     });
   }
 

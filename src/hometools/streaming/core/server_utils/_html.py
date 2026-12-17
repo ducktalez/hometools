@@ -32,6 +32,7 @@ from ._svg import (
     SVG_FLAG_PT,
     SVG_FLAG_RU,
     SVG_FLAG_ZH,
+    SVG_FOLDER,
     SVG_FOLDER_PLAY,
     SVG_FULLSCREEN,
     SVG_GRID,
@@ -46,11 +47,13 @@ from ._svg import (
     SVG_PIP,
     SVG_PLAY,
     SVG_PLAYLIST,
+    SVG_PLUS,
     SVG_PREV,
     SVG_QUEUE,
     SVG_REFRESH,
     SVG_REPEAT,
     SVG_SHUFFLE,
+    SVG_SIDEBAR,
     SVG_SKIP_INTRO,
     SVG_SMART_PLAYLIST,
     SVG_STAR,
@@ -116,6 +119,11 @@ def _render_player_config_json(
         "TRASH": SVG_TRASH,
         "DOTS": SVG_DOTS,
         "REFRESH": SVG_REFRESH,
+        "CHEVRON_RIGHT": SVG_CHEVRON_RIGHT,
+        "HOME": SVG_HOME,
+        "HISTORY": SVG_HISTORY,
+        "FOLDER": SVG_FOLDER,
+        "PLUS": SVG_PLUS,
         "CHEVRONS_DOWN": SVG_CHEVRONS_DOWN,
         "CHEVRONS_UP": SVG_CHEVRONS_UP,
         "FLAG_DE": SVG_FLAG_DE,
@@ -589,6 +597,7 @@ def render_media_page(
 <body>
   <header>
     <div class="hdr-nav">
+      <button class="hist-btn sidebar-toggle" id="sidebar-toggle" title="Navigation ein-/ausblenden" aria-controls="nav-sidebar" aria-expanded="false">{SVG_SIDEBAR}</button>
       <button class="hist-btn" id="hist-back-btn" title="Seite zurück" disabled>{SVG_HIST_BACK}</button>
       <button class="hist-btn" id="hist-fwd-btn" title="Seite vorwärts" disabled>{SVG_HIST_FWD}</button>
       <button class="logo-home-btn" id="header-logo" title="Zurück zur Startseite">{SVG_HOME}</button>
@@ -603,7 +612,10 @@ def render_media_page(
     </div>
   </header>
 
-
+  <!-- shell: nav sidebar (left) + content pane (right); layout classes set by webui/src/sidebar -->
+  <div class="ht-shell" id="ht-shell">
+  <aside class="ht-sidebar" id="nav-sidebar" aria-label="Navigation"></aside>
+  <main class="ht-content" id="ht-content">
 
   <!-- recently played (root view only, hidden until JS populates) -->
   {recent_section_html}
@@ -631,6 +643,9 @@ def render_media_page(
   <!-- track list (visible inside a folder) -->
   <div class="track-list-wrap view-hidden" id="track-view">
     <ul class="track-list" id="track-list"></ul>
+  </div>
+
+  </main>
   </div>
 
 {offline_library_html}

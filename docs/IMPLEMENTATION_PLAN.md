@@ -13,6 +13,18 @@ Restliche Endpoint-Pfade (intro, recent, lyrics, playlists, bpm, waveform) noch 
 
 ### Streaming UI
 - „Ähnliche Titel" vorschlagen (Artist/Genre/Album/TMDB) — zurückgestellt
+- Nav-Sidebar Phase 2 (`webui/src/sidebar/`, Basis fertig):
+  - Breite per Drag-Handle (persistiert, `--ht-sb-w`)
+  - Icon-Rail im eingeklappten Zustand statt komplett weg
+  - Drag & Drop von Titeln auf Playlist-Knoten (zur Playlist hinzufügen)
+  - Angepinnte Ordner / „Favoriten-Ordner" als eigene Sektion
+  - Filterfeld über dem Baum (Ordner/Playlists eintippen)
+  - Now-Playing-Indikator am Ordner/Playlist-Knoten des laufenden Titels
+  - Zuletzt-gespielt-Einträge mit Mini-Thumbnail
+  - Kontextmenü (Rechtsklick) auf Ordnerknoten: abspielen, offline speichern, umbenennen
+  - Organizer: gespeicherte Suchen/Filter-Presets als Sektion, Bewertungs-/Momente-Filter in Sidebar
+  - Rename-Refresh: `renameUserPlaylist` ist async, Sidebar-Refresh kommt evtl. vor Abschluss (Sync-Intervall korrigiert) — Promise zurückgeben
+  - Controller-Tests mit DOM (happy-dom) für Layout/Keyboard/destroy
 
 ### Video
 - Multi-Language-Linking Phase 2: Fuzzy-Name-Matching

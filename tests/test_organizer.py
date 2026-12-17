@@ -697,6 +697,8 @@ def test_server_page_and_health(client):
     raw = page.text.split('id="org-config" type="application/json">', 1)[1].split("</script>", 1)[0]
     cfg = json.loads(raw)
     assert "<" not in raw and cfg["icons"]["star"].startswith("<svg")
+    # nav sidebar (generic component) icons
+    assert all(cfg["icons"][k].startswith("<svg") for k in ("chevron", "dots", "sidebar", "play"))
     assert "unregister" in client.get("/sw.js").text
 
 

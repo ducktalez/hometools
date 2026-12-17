@@ -20,6 +20,7 @@ import { initIntroUi, updateSkipIntroBtn } from "./introUi";
 import { compositeFlagHtml as compositeFlagHtmlImpl, langBadgesHtml as langBadgesHtmlImpl } from "./langDetect";
 import { LANG_NAME_MAP } from "./langNames";
 import { createLibraryWiring } from "./libraryWiring";
+import { createNavSidebarWiring } from "./navSidebarWiring";
 import { initLyricsPanel } from "./lyricsPanel";
 import { renderBpmPill } from "./metricPill";
 import { initModeButtons } from "./modeButtons";
@@ -458,10 +459,11 @@ export function startApp(): void {
       exitGlobalSearch: exitGlobalSearch, globalSearch: globalSearch,
       cleanFolderName: cleanFolderName, markActive: markActive, fmtTime: fmtTime,
       viewMode: function() { return _view.viewMode; },
-      compositeFlagHtml: compositeFlagHtml, langBadgesHtml: langBadgesHtml
+      compositeFlagHtml: compositeFlagHtml, langBadgesHtml: langBadgesHtml,
+      sidebarDocked: function() { return !!(_nav && _nav.isDocked()); }
     };
   });
-  function showFolderView(): any { _fw.showFolderView(); }
+  function showFolderView(): any { _fw.showFolderView(); if (_nav) _nav.refresh(); }
   function _enterTrackListView(opts?: any): any { _fw.enterTrackListView(opts); }
   function _enterFolderGridView(opts?: any): any { _fw.enterFolderGridView(opts); }
   function showPlaylist(items?: any, autoplay?: any, startIdx?: any): any { _fw.showPlaylist(items, autoplay, startIdx); }
@@ -708,7 +710,7 @@ export function startApp(): void {
   
   function loadFavorites(): any { _lw.loadFavorites(); }
   function updateFavoriteButtons(): any { _lw.updateFavoriteButtons(); }
-  function toggleFavorite(item?: any, btn?: any): any { _lw.toggleFavorite(item, btn); }
+  function toggleFavorite(item?: any, btn?: any): any { _lw.toggleFavorite(item, btn); if (_nav) _nav.refresh(); }
   _lw.initEditModalRatingEvents();
   function openEditModal(idx?: any): any { _lw.openEditModal(idx); }
   function closeEditModal(): any { _lw.closeEditModal(); }
@@ -771,8 +773,38 @@ export function startApp(): void {
     contentsAt: contentsAt, itemsUnder: itemsUnder,
     showPlaylist: showPlaylist, showFolderView: showFolderView,
     showUserPlaylistView: showUserPlaylistView, openOfflineLibrary: openOfflineLibrary,
-    globalSearch: globalSearch, markActive: markActive, updateFilterChips: updateFilterChips
+    globalSearch: globalSearch, markActive: markActive, updateFilterChips: updateFilterChips,
+    onChange: function() { if (_nav) _nav.syncActive(); }
   });
+
+  var _nav = _dom.navSidebar && _dom.navShell ? createNavSidebarWiring({
+    isVideo: isVideoMode, playlistsEnabled: !!PLAYLISTS_ENABLED, offlineEnabled: !!OFFLINE_ENABLED,
+    recentEnabled: !!RECENT_ENABLED, recentApiPath: RECENT_API_PATH, playlistsApiPath: PLAYLISTS_API_PATH,
+    defaultLang: DEFAULT_LANG, filePlaceholder: FILE_PLACEHOLDER,
+    icons: {
+      chevron: ICONS.CHEVRON_RIGHT, more: IC_DOTS, play: IC_PLAY, home: ICONS.HOME,
+      playlist: IC_PLAYLIST, smartPlaylist: IC_SMART_PLAYLIST, star: IC_STAR, dl: IC_DL,
+      history: ICONS.HISTORY, folder: ICONS.FOLDER, plus: ICONS.PLUS, refresh: IC_REFRESH,
+      edit: IC_EDIT, trash: IC_TRASH
+    }
+  }, function() {
+    return {
+      esc: escHtml, toast: showToast, contentsAt: contentsAt, showFolderView: showFolderView,
+      triggerSilentRefresh: _triggerSilentRefresh, showUserPlaylistView: showUserPlaylistView,
+      playUserPlaylist: playUserPlaylist, openOfflineLibrary: openOfflineLibrary,
+      refreshCatalog: refreshCatalog, addExtraFolder: addExtraFolder, removeExtraFolder: removeExtraFolder,
+      openSmartPlaylistEditor: openSmartPlaylistEditor, refreshSmartPlaylist: refreshSmartPlaylist,
+      renameUserPlaylist: renameUserPlaylist, deleteUserPlaylist: deleteUserPlaylist,
+      playAllIn: function(name: string) { _fw.playAllIn(name); },
+      showPlaylist: showPlaylist, playItem: playItem, player: player
+    };
+  }, {
+    host: _dom.navSidebar as HTMLElement, shell: _dom.navShell as HTMLElement,
+    toggleBtn: _dom.sidebarToggle as HTMLElement | null
+  }, function() {
+    /* root tools row / playlist cards depend on docked state */
+    if (!_pb.inPlaylist && !_pb.globalSearchActive && !_pb.currentPath) _fw.showFolderView();
+  }) : null;
 
   
 
@@ -829,8 +861,8 @@ export function startApp(): void {
   function openPlaylistModal(relativePath?: any): any { _plw.openPlaylistModal(relativePath); }
   function closePlaylistModal(): any { _plw.closePlaylistModal(); }
   function openTrackPicker(plId?: any): any { _plw.openTrackPicker(plId); }
-  function deleteUserPlaylist(plId?: any): any { _plw.deleteUserPlaylist(plId); }
-  function renameUserPlaylist(plId?: any): any { _plw.renameUserPlaylist(plId); }
+  function deleteUserPlaylist(plId?: any): any { _plw.deleteUserPlaylist(plId); if (_nav) _nav.refresh(); }
+  function renameUserPlaylist(plId?: any): any { _plw.renameUserPlaylist(plId); if (_nav) _nav.refresh(); }
   function createAndAddToPlaylist(name?: any, relativePath?: any): any { _plw.createAndAddToPlaylist(name, relativePath); }
   function _isManualPlaylistView(): any { return _plw.isManualPlaylistView(); }
   function removeFromUserPlaylist(relativePath?: any): any { _plw.removeFromUserPlaylist(relativePath); }

@@ -43,7 +43,7 @@ export function searchTrackCountLabel(resultCount: number, folderCount: number, 
   return label;
 }
 
-function clearSearchInput(): void {
+export function clearSearchInput(): void {
   const inp = document.getElementById("global-search-input") as HTMLInputElement | null;
   if (inp) inp.value = "";
 }

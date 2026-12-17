@@ -306,6 +306,18 @@ Details + usage: `webui/README.md`.
   `moments/editor.ts`. Moment I/O via `MomentActions{patch, remove, seek}`.
   Used by organizer; audio/video/channel not yet (IMPLEMENTATION_PLAN).
 - **CSS:** `src/styles/*.css`, one stylesheet linked by `_static.py`.
+- **Nav sidebar** (generic, `src/sidebar/` + `styles/sidebar.css`): Explorer/Spotify-style
+  left tree, content right. `model.ts` (pure: `SidebarNode`/`SidebarSection`,
+  persistence `ht-sidebar-<scope>`, `buildPathTree`), `html.ts` (pure ARIA tree
+  markup, `data-sb-*` delegation), `sidebar.ts::createSidebar` (controller:
+  lazy children, roving tabindex/keys, layout classes on shell, `destroy()`).
+  Layout: `.ht-shell` > `.ht-sidebar` + `.ht-content`; viewport >= 900px docked
+  + collapsible (persisted), narrower = off-canvas drawer (z 55, below modals).
+  Consumers only build sections + map callbacks onto existing view actions:
+  player `navSidebarWiring.ts` (Mediathek/Playlists/Ordner; active node from
+  `router.ts` hook `onChange`; docked hides root tools row + playlist cards via
+  `FolderViewHooks.sidebarDocked`), organizer `organizer/navSections.ts`
+  (folder tree + tags as toggle filters, synced with header selects).
 - **Tests:** `webui/test/*.test.ts` (vitest, `npm test`; pytest wrapper
   `tests/test_webui_unit.py`). Typecheck: `npm run typecheck`.
 
@@ -346,7 +358,11 @@ for extra folders) · root cards (folder/favorites/playlist) share one layout:
 `styles/playlistCards.css`; playlists/favorites marked by accent-tinted cover tile (`.playlist-folder-icon`) · BPM `audio/metadata.py` +
 `audio/bpm.py` + `bpm_hints.py` + `metricPill.ts` · video hover preview
 (sprite frames on thumbnail hover) `webui/src/hoverPreview.ts` +
-`thumbnailer.generate_sprite_sheet` + `GET /api/video/sprites`.
+`thumbnailer.generate_sprite_sheet` + `GET /api/video/sprites` · nav sidebar (left tree, content right) generic
+`webui/src/sidebar/{model,html,sidebar}.ts` + `styles/sidebar.css`, player
+`navSidebarWiring.ts` (wired `app.ts`, `router.ts` `onChange`), shell
+`_html.py` (`#ht-shell`/`#nav-sidebar`/`#ht-content`, toggle `#sidebar-toggle`,
+icon `SVG_SIDEBAR`), tests `webui/test/sidebar.test.ts`, `navSidebar.test.ts`.
 
 **Backend features**: missing-episodes board `episode_gaps.py` +
 `GET /api/video/board` + `/board` · library scan `library_scan.py` +
@@ -369,7 +385,7 @@ write `file_rating.py` · app `server.py` · config `config.py::get_organizer_*`
 · shared stream response `core/video_serve.py` · hover clips
 `core/preview_clip.py` + `webui/src/clipPreview.ts` (generic: selector/keyOf/load) · page bundle
 `webui/src/organizer/` (`main.ts`, `grid.ts`, `player.ts`, `roots.ts`,
-`filters.ts`, `format.ts`, `api.ts`) built by `vite.organizer.config.ts` →
+`filters.ts`, `format.ts`, `api.ts`, `navSections.ts` = nav sidebar folder tree + tag filters) built by `vite.organizer.config.ts` →
 `static/.vite/organizer-manifest.json` → `_static.py::get_organizer_bundle_tags`
 · `serve-all` starts it when dirs configured or DB exists · tests
 `tests/test_organizer.py`, `webui/test/organizer.test.ts`,

@@ -22,7 +22,9 @@ from hometools.streaming.core.server_utils import (
     SVG_BAN,
     SVG_BOOKMARK,
     SVG_CHECK,
+    SVG_CHEVRON_RIGHT,
     SVG_CLOSE_X,
+    SVG_DOTS,
     SVG_EDIT,
     SVG_FILM,
     SVG_FOLDER,
@@ -40,6 +42,7 @@ from hometools.streaming.core.server_utils import (
     SVG_REFRESH,
     SVG_SHRINK,
     SVG_SHUFFLE,
+    SVG_SIDEBAR,
     SVG_SKIP_INTRO,
     SVG_STAR,
     SVG_STAR_EMPTY,
@@ -106,6 +109,9 @@ ICONS = {
     "film": SVG_FILM,
     "music": SVG_MUSIC,
     "skipIntro": SVG_SKIP_INTRO,
+    "chevron": SVG_CHEVRON_RIGHT,
+    "dots": SVG_DOTS,
+    "sidebar": SVG_SIDEBAR,
 }
 
 

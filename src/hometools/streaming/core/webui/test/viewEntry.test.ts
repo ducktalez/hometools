@@ -110,7 +110,7 @@ describe("enterTrackListView", () => {
     expect(s.currentIndex).toBe(-1);
     expect(t.dom.trackCount.textContent).toBe("3 tracks");
     expect(t.calls).not.toContain("hideSearch");
-    expect(t.calls.slice(-3)).toEqual(["scroll", "filter", "router"]);
+    expect(t.calls.slice(-4)).toEqual(["scroll", "viewMode", "filter", "router"]);
   });
   it("skipFilter skips applyFilter; hideFilterBar hides bar; no recent section is fine", () => {
     installState();

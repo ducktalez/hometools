@@ -45,6 +45,8 @@ export interface RouterHooks {
   globalSearch(q: string): void;
   markActive(): void;
   updateFilterChips(): void;
+  /** After every (unsuppressed) sync, also when URL unchanged. Must be cheap. */
+  onChange?(s: UrlState): void;
 }
 
 const KEYS = ["view", "path", "id", "track", "q", "sort", "fr", "ff", "fg", "fh", "vm", "panel"] as const;
@@ -153,6 +155,13 @@ export function createRouter(h: RouterHooks): Router {
     const url = buildUrl(s, window.location.pathname);
     const cur = window.location.pathname + window.location.search;
     const k = stateKey(s);
+    if (h.onChange) {
+      try {
+        h.onChange(s);
+      } catch {
+        /* ignore */
+      }
+    }
     if (url === cur) {
       lastKey = k;
       return;

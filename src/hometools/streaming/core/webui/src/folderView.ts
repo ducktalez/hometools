@@ -59,10 +59,16 @@ export interface FolderViewHooks {
   playAllIn(name: string): void;
   showLangPicker(card: HTMLElement, variants: FolderVariant[], playMode: boolean): void;
   triggerSilentRefresh(): void;
+  /** Nav sidebar docked + open: skip root tools row + playlist cards (sidebar shows them). */
+  sidebarDocked?(): boolean;
 }
 
+export type PlaylistMenuHooks = Pick<FolderViewHooks, "refreshSmartPlaylist" | "openSmartPlaylistEditor" | "renameUserPlaylist" | "deleteUserPlaylist" | "esc"> & {
+  icons: Pick<FolderViewIcons, "edit" | "trash">;
+};
+
 /** Kebab menu of a playlist card (rename/delete, smart: refresh + edit rules). */
-export function openPlaylistCtxMenu(btn: HTMLElement, plId: string, h: FolderViewHooks): void {
+export function openPlaylistCtxMenu(btn: HTMLElement, plId: string, h: PlaylistMenuHooks): void {
   const st = getState();
   const pl = st ? (st.userPlaylists as UserPlaylist[]).find((p) => p.id === plId) : undefined;
   if (!pl) return;
@@ -78,6 +84,32 @@ export function openPlaylistCtxMenu(btn: HTMLElement, plId: string, h: FolderVie
     }),
     h.esc
   );
+}
+
+/** Prompt for a name, POST new playlist, prepend to state. Shared by root card + sidebar. */
+export function promptCreatePlaylist(playlistsApiPath: string, toast: (m: string) => void, onCreated: () => void): void {
+  const name = prompt("Playlist-Name:");
+  if (!name || !name.trim()) return;
+  fetch(playlistsApiPath, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: name.trim() }),
+  })
+    .then((r) => {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    })
+    .then((d: { playlist?: UserPlaylist & { name: string } }) => {
+      const st = getState();
+      if (d.playlist && st) {
+        st.userPlaylists.unshift(d.playlist);
+        onCreated();
+        toast('Playlist "' + d.playlist.name + '" erstellt');
+      } else {
+        toast("Fehler beim Erstellen");
+      }
+    })
+    .catch(() => toast("Fehler beim Erstellen"));
 }
 
 function wirePlaylistCards(h: FolderViewHooks): void {
@@ -105,28 +137,7 @@ function wirePlaylistCards(h: FolderViewHooks): void {
   });
 
   document.getElementById("playlist-new-card")?.addEventListener("click", () => {
-    const name = prompt("Playlist-Name:");
-    if (!name || !name.trim()) return;
-    fetch(h.playlistsApiPath, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: name.trim() }),
-    })
-      .then((r) => {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
-      })
-      .then((d: { playlist?: UserPlaylist & { name: string } }) => {
-        const st = getState();
-        if (d.playlist && st) {
-          st.userPlaylists.unshift(d.playlist);
-          showFolderView(h);
-          h.toast('Playlist "' + d.playlist.name + '" erstellt');
-        } else {
-          h.toast("Fehler beim Erstellen");
-        }
-      })
-      .catch(() => h.toast("Fehler beim Erstellen"));
+    promptCreatePlaylist(h.playlistsApiPath, h.toast, () => showFolderView(h));
   });
   document.getElementById("smart-playlist-new-card")?.addEventListener("click", () => h.openSmartPlaylistEditor(null));
 }
@@ -210,19 +221,22 @@ export function showFolderView(h: FolderViewHooks): void {
   h.enterFolderGridView({ trackCount: label });
 
   const ic = h.icons;
-  let html = toolsRowHtml({
-    isRoot,
-    playlistsEnabled: h.playlistsEnabled,
-    offlineEnabled: h.offlineEnabled,
-    isVideo,
-    allItemsCount: st.allItems.length,
-    icSmartPlaylist: ic.smartPlaylist,
-    icPlaylist: ic.playlist,
-    icDl: ic.dl,
-    icRefresh: ic.refresh,
-  });
+  const docked = !!(h.sidebarDocked && h.sidebarDocked());
+  let html = docked
+    ? ""
+    : toolsRowHtml({
+        isRoot,
+        playlistsEnabled: h.playlistsEnabled,
+        offlineEnabled: h.offlineEnabled,
+        isVideo,
+        allItemsCount: st.allItems.length,
+        icSmartPlaylist: ic.smartPlaylist,
+        icPlaylist: ic.playlist,
+        icDl: ic.dl,
+        icRefresh: ic.refresh,
+      });
 
-  const playlistCards = isRoot && h.playlistsEnabled;
+  const playlistCards = isRoot && h.playlistsEnabled && !docked;
   if (playlistCards) {
     const favs = st.savedFavorites;
     const favCount = st.allItems.filter((t) => !!favs[t.relative_path]).length;

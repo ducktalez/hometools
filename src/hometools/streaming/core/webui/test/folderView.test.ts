@@ -115,5 +115,45 @@ describe("showFolderView", () => {
     expect(rs.hidden).toBe(true);
     expect(h.loadRecentlyPlayed).not.toHaveBeenCalled();
   });
+
+  it("sidebar docked -> no tools row / playlist cards at root", () => {
+    const cardOpts = () =>
+      ({
+        escHtml: (s: unknown) => String(s),
+        viewMode: "list",
+        showOrigNames: false,
+        isVideo: false,
+        itemNoun: "track",
+        defaultLang: "de",
+        audiobookDirs: [],
+        langNames: {},
+        folderPlaceholder: "",
+        filePlaceholder: "",
+        icStar: "",
+        icFolderPlay: "",
+        compositeFlagHtml: () => "",
+        langBadgesHtml: () => "",
+      }) as never;
+    const run = (docked: boolean) => {
+      installState({ allItems: [item("A/1.mp3")] });
+      stubDoc();
+      const h = hooks({
+        playlistsEnabled: true,
+        sidebarDocked: () => docked,
+        cardOpts,
+        contentsAt: () => ({
+          folders: [{ name: "A", displayName: "A", isFavorite: false, count: 1, thumbnail_url: "", thumbnail_lg_url: "", languages: [], variants: null }],
+          files: [],
+        }),
+      });
+      showFolderView(h);
+      return h.folderGrid.innerHTML;
+    };
+    const open = run(false);
+    const docked = run(true);
+    expect(open).toContain("playlist-tools-row");
+    expect(docked).not.toContain("playlist-tools-row");
+    expect(docked).toContain('data-folder="A"');
+  });
 });
 

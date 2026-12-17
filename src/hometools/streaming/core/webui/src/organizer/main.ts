@@ -3,7 +3,7 @@ import "./organizer.css";
 import "../styles/tags.css";
 import "../styles/player.css";
 import { installClipPreview, invalidateClip, syncClipPins, validClipMeta, type ClipMeta } from "../clipPreview";
-import { api, type OrgItem, type Status } from "./api";
+import { api, type FolderEntry as ApiFolderEntry, type OrgItem, type Root, type Status } from "./api";
 import { esc, fmtTime, folderOptions, parseFolderValue, type Icons } from "./format";
 import {
   SORT_LABELS,
@@ -20,6 +20,9 @@ import { createGrid } from "./grid";
 import { createPlayer } from "./player";
 import { createRootsDialog } from "./roots";
 import { groupVocabulary, parseTagRef, tagPillHtml, tagRef, TAG_KINDS, type TagVocab } from "../tags";
+import "../styles/sidebar.css";
+import { createSidebar } from "../sidebar/sidebar";
+import { TAG_PREFIX, activeFolderId, folderSection, parseFolderNodeId, revealFolderIds, tagSection } from "./navSections";
 
 interface OrgConfig {
   api: string;
@@ -39,6 +42,9 @@ const app = document.getElementById("org-app") as HTMLElement;
 
 app.innerHTML =
   '<header class="org-bar">' +
+  '<button type="button" class="org-btn org-sb-toggle sidebar-toggle" title="Navigation ein-/ausblenden" aria-controls="org-sidebar" aria-expanded="false">' +
+  (icons.sidebar || "") +
+  "</button>" +
   '<h1 class="org-logo">Organizer</h1>' +
   '<input class="org-search" type="search" placeholder="Suchen…" aria-label="Suchen">' +
   '<select class="org-folder" aria-label="Ordner"></select>' +
@@ -67,7 +73,10 @@ app.innerHTML =
   '<span class="org-status"></span>' +
   '<div class="org-cloud" hidden></div>' +
   "</header>" +
-  '<main class="org-main"><p class="org-count"></p><div class="org-grid-host"></div><p class="org-empty" hidden></p></main>';
+  '<div class="ht-shell org-shell">' +
+  '<aside class="ht-sidebar org-sidebar" id="org-sidebar" aria-label="Navigation"></aside>' +
+  '<main class="org-main ht-content"><p class="org-count"></p><div class="org-grid-host"></div><p class="org-empty" hidden></p></main>' +
+  "</div>";
 
 const $ = <T extends HTMLElement>(sel: string) => app.querySelector<T>(sel) as T;
 const searchEl = $<HTMLInputElement>(".org-search");
@@ -85,6 +94,7 @@ const rootsBtn = $<HTMLButtonElement>(".org-roots-btn");
 const statusEl = $(".org-status");
 const countEl = $(".org-count");
 const emptyEl = $(".org-empty");
+const barEl = $(".org-bar");
 
 let state: FilterState = parseFilters(location.search);
 let items: OrgItem[] = [];
@@ -92,6 +102,8 @@ const byId = new Map<number, OrgItem>();
 let rootCount = 0;
 let loadToken = 0;
 let vocab: TagVocab[] = [];
+let navRoots: Root[] = [];
+let navFolders: ApiFolderEntry[] = [];
 const cloudOpen = new Set<string>();
 const CLOUD_TOP = 12;
 
@@ -179,7 +191,46 @@ function syncControls(): void {
   sortEl.value = state.sort;
   shuffleBtn.hidden = state.sort !== "random";
   folderEl.value = state.root === null ? "" : state.root + ":" + state.folder;
+  renderNav();
 }
+
+// -- nav sidebar (folder tree + tag filters) ----------------------------------
+
+const nav = createSidebar({
+  host: $("#org-sidebar"),
+  shell: $(".org-shell"),
+  scope: "organizer",
+  icons: { chevron: icons.chevron || "", more: icons.dots || "", play: icons.play || "" },
+  toggleBtn: $(".org-sb-toggle"),
+  onSelect: (node) => {
+    if (node.id.startsWith(TAG_PREFIX)) {
+      const ref = node.id.slice(TAG_PREFIX.length);
+      if (isSelected(ref)) removeTagFilter(ref);
+      else addTagFilter(ref);
+      return;
+    }
+    const v = parseFolderNodeId(node.id);
+    if (v.root === state.root && v.folder === state.folder) return;
+    state = { ...state, root: v.root, folder: v.folder };
+    applyState();
+  },
+  onAction: (_sec, action) => {
+    if (action === "roots") roots.open();
+  },
+});
+
+function renderNav(): void {
+  nav.setSections([folderSection(navRoots, navFolders, icons), tagSection(vocab, isSelected, icons)]);
+  nav.setActive(activeFolderId(state), revealFolderIds(state));
+}
+
+// sticky sidebar below the (wrapping) toolbar
+function syncBarHeight(): void {
+  document.documentElement.style.setProperty("--ht-sb-top", barEl.offsetHeight + "px");
+}
+const barObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(syncBarHeight) : null;
+if (barObserver) barObserver.observe(barEl);
+syncBarHeight();
 
 function applyState(push = true): void {
   if (push) history.replaceState(null, "", location.pathname + serializeFilters(state));
@@ -212,6 +263,8 @@ async function loadFolders(): Promise<void> {
   try {
     const [rs, fs] = await Promise.all([api.roots(), api.folders()]);
     rootCount = rs.length;
+    navRoots = rs;
+    navFolders = fs;
     folderEl.innerHTML =
       '<option value="">Alle Ordner</option>' +
       folderOptions(rs, fs)
@@ -284,6 +337,7 @@ async function loadTags(): Promise<void> {
       )
       .join("");
     renderCloud();
+    renderNav();
   } catch {
     /* keep old vocabulary */
   }
@@ -456,8 +510,11 @@ window.addEventListener("popstate", () => {
   state = parseFilters(location.search);
   applyState(false);
 });
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide", (e) => {
   if (pollTimer) clearTimeout(pollTimer);
+  if (e.persisted) return; // bfcache: page may come back
+  barObserver?.disconnect();
+  nav.destroy();
 });
 
 if (state.sort === "random" && !state.seed) state.seed = newSeed();

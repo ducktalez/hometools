@@ -1124,6 +1124,25 @@ def test_audio_player_bar_visible_from_start():
 
 
 # ---------------------------------------------------------------------------
+# Nav sidebar shell (left tree, content right)
+# ---------------------------------------------------------------------------
+
+
+def test_nav_sidebar_shell_wraps_content():
+    page = _page()
+    assert 'id="sidebar-toggle"' in page
+    assert 'aria-controls="nav-sidebar"' in page
+    shell = page.index('id="ht-shell"')
+    assert shell < page.index('id="nav-sidebar"') < page.index('id="ht-content"') < page.index('id="folder-grid"')
+
+
+def test_nav_sidebar_wired_in_app():
+    app = _webui_src("app.ts")
+    assert "createNavSidebarWiring" in app
+    assert "sidebarDocked" in app
+
+
+# ---------------------------------------------------------------------------
 # History / Audit button in header
 # ---------------------------------------------------------------------------
 
@@ -1610,7 +1629,7 @@ def test_js_toast_call_sites_still_present():
     """The ported showToast must still be called by the legacy script."""
     js = _js()
     assert js.count("showToast(") >= 2
-    assert _webui_src("folderView.ts").count("h.toast(") >= 2
+    assert _webui_src("folderView.ts").count(" toast(") >= 2
 
 
 class TestHtStateBridge:

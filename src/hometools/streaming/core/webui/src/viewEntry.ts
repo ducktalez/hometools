@@ -98,6 +98,8 @@ export function enterTrackListView(opts: TrackListOpts | null | undefined, h: Vi
   d.filterBar.classList.toggle("fb-scroll-hidden", !!o.collapseFilterBar);
   h.initFilterBarScrollReveal();
   d.playerBar.classList.remove("view-hidden");
+  // Re-apply: header call ran while folder grid was still the visible view.
+  h.applyViewMode();
   // Recently-played strip is a root/folder-grid-only section.
   const rs = document.getElementById("recent-section");
   if (rs) rs.hidden = true;
@@ -117,6 +119,7 @@ export function enterFolderGridView(opts: FolderGridOpts | null | undefined, h: 
   d.folderGrid.classList.remove("view-hidden");
   d.trackView.classList.add("view-hidden");
   d.filterBar.classList.add("view-hidden");
+  h.applyViewMode();
   if (o.trackCount != null) d.trackCount.textContent = o.trackCount;
   if (o.contentHtml != null) d.folderGrid.innerHTML = o.contentHtml;
   h.routerUpdate();

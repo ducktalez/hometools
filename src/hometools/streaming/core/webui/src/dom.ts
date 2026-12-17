@@ -48,6 +48,9 @@ const BY_ID = {
   downloadedPill: "downloaded-pill",
   breadcrumb: "breadcrumb",
   viewToggle: "view-toggle",
+  navShell: "ht-shell",
+  navSidebar: "nav-sidebar",
+  sidebarToggle: "sidebar-toggle",
 } as const;
 
 const BY_SELECTOR = {

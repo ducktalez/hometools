@@ -61,6 +61,14 @@ svg { width: 18px; height: 18px; flex: none; }
 
 /* -- grid ------------------------------------------------------------------- */
 .org-main { padding: 0.75rem 1rem 3rem; }
+/* nav sidebar: page scrolls (window), aside sticks below toolbar */
+.org-shell { align-items: flex-start; }
+.org-shell.sb-wide > .org-sidebar {
+  position: sticky; top: var(--ht-sb-top, 52px); max-height: calc(100dvh - var(--ht-sb-top, 52px));
+  background: var(--bg); padding-bottom: 12px;
+}
+.org-shell.sb-narrow > .org-sidebar { background: var(--surface); }
+.sb-unavailable .sb-label { opacity: 0.55; }
 .org-count { font-size: 0.8rem; color: var(--sub); margin-bottom: 0.6rem; }
 .org-empty { color: var(--sub); padding: 2rem 0; text-align: center; }
 .org-grid {

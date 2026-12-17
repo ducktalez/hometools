@@ -64,6 +64,19 @@ describe("router restore/update", () => {
     };
   }
 
+  it("onChange fires on every unsuppressed update, errors swallowed", () => {
+    const onChange = vi.fn(() => {
+      throw new Error("boom");
+    });
+    const r = createRouter(hooks({ onChange }));
+    r.update();
+    expect(onChange).not.toHaveBeenCalled();
+    r.restore();
+    r.update();
+    r.update(); // url unchanged -> still notified
+    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange.mock.calls[0][0]).toMatchObject({ view: "folder" });
+  });
   it("update is suppressed until restore", () => {
     const r = createRouter(hooks());
     r.update();
