@@ -39,13 +39,14 @@ Run from repo root. Venv: `hometools-env/`. No CI — validation is pre-commit (
 
 - **Proactive review:** report bugs/code smells/questionable patterns found along the way, even unrelated. Brief suggestion each.
 - **Don't silently fix ambiguous findings.** Only fix if unambiguously wrong (missing import, typo, off-by-one). Unclear intent / ongoing-work markers (`# discuss`, debug prints) → ask first or add `# TODO`, don't remove.
-- **Open tasks → `docs/IMPLEMENTATION_PLAN.md`,** not `# TODO` in source.
+- **Open tasks → `docs/IMPLEMENTATION_PLAN.md`,** not `# TODO` in source. Only scoped `- [ ]` items (Quick Fixes / Roadmap phase / Backlog).
 - **Design discussions → `docs/IMPLEMENTATION_PLAN.md`** (Design Discussions section), not inline.
+- **Raw ideas without scope/TODO list → `docs/IDEAS.md`.** Promote to plan only once broken into TODOs, then remove from IDEAS.
 - **Raise concerns** before/alongside implementation if approach risky/fragile.
 
 ## Maintaining these docs
 
 - **`docs/architecture.md`** = architecture reference, not rule file. Fast overview (module map, core concepts, request lifecycle) + location index (§8). Short relationship/concept lines OK; no bugfix narratives or "lessons learned" — those go in `git log`/PRs.
 - **After every feature/fix:** update relevant section + location index (§8). Never leave features unlisted or removed ones listed.
-- **`docs/IMPLEMENTATION_PLAN.md` task done → remove it** (history stays in `git log`).
+- **`docs/IMPLEMENTATION_PLAN.md` task done → remove it, then commit (conventional message) + push** once pre-commit hooks pass (history stays in `git log`).
 - **Instruction files** (`.github/instructions/*.instructions.md`) = behavior rules scoped to path glob only — no architecture re-description, link to `docs/architecture.md` instead.
