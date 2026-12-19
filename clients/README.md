@@ -60,6 +60,6 @@ clients/
 │   └── openapi/             ← exported OpenAPI schema (contract) + codegen notes
 ├── androidtv/              ← Android TV native app (Kotlin, Compose for TV, Media3)
 ├── android/                ← reserved: phone app
-└── ios/                    ← reserved: iOS app (see docs/plans/native_app_plan.md)
+└── ios/                    ← reserved: iOS app (see ios/README.md)
 ```
 

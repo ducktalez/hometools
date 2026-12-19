@@ -4,8 +4,9 @@ A collection of Python tools for managing personal media libraries — music fil
 
 ## 📚 Dokumentation
 
-- **[docs/plans/](docs/plans/)** — Roadmap, Feature-Pläne (Offline, Native App, Server Refactoring, PWA Shortcuts, ...)
-- **[docs/ios/](docs/ios/)** — iOS/PWA-Entscheidungen, Gerätetests, Test-Runbooks
+- **[IDEAS.md](IDEAS.md)** — Ideen-Schnellablage + offene Design-Fragen
+- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)** — umsetzbare TODOs, oben = zuerst
+- **[docs/architecture.md](docs/architecture.md)** — Architektur-Überblick
 - **[docs/docker.md](docs/docker.md)** — Docker-Deployment (Synology + generisch)
 - **[.github/copilot-instructions.md](.github/copilot-instructions.md)** — Coding-Regeln für Copilot/Agents
 
@@ -19,11 +20,6 @@ docker compose up -d --build
 
 Audio auf Port 8010, Video auf Port 8011. Details und Synology-Anleitung in
 [docs/docker.md](docs/docker.md).
-
-## Plan & Ideen
-
-- **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)** — umsetzbare TODOs (Quick Fixes, Roadmap, Backlog, Design Discussions)
-- **[docs/IDEAS.md](docs/IDEAS.md)** — Brainstorm, noch nicht ausgearbeitet
 
 ## Server starten
 

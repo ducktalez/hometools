@@ -39,9 +39,9 @@ Run from repo root. Venv: `hometools-env/`. No CI — validation is pre-commit (
 
 - **Proactive review:** report bugs/code smells/questionable patterns found along the way, even unrelated. Brief suggestion each.
 - **Don't silently fix ambiguous findings.** Only fix if unambiguously wrong (missing import, typo, off-by-one). Unclear intent / ongoing-work markers (`# discuss`, debug prints) → ask first or add `# TODO`, don't remove.
-- **Open tasks → `docs/IMPLEMENTATION_PLAN.md`,** not `# TODO` in source. Only scoped `- [ ]` items (Quick Fixes / Roadmap phase / Backlog).
-- **Design discussions → `docs/IMPLEMENTATION_PLAN.md`** (Design Discussions section), not inline.
-- **Raw ideas without scope/TODO list → `docs/IDEAS.md`.** Promote to plan only once broken into TODOs, then remove from IDEAS.
+- **Open tasks → `docs/IMPLEMENTATION_PLAN.md`,** not `# TODO` in source. Only scoped `- [ ]` items. Order = priority: work top-down.
+- **Raw ideas + design discussions → `IDEAS.md` (repo root),** not inline. Clarify related design questions with user before implementing a plan item; promote idea to plan only once broken into TODOs, then remove from IDEAS.
+- **Big projects: plan ad hoc at start,** no detailed plan files in advance (architecture drifts).
 - **Raise concerns** before/alongside implementation if approach risky/fragile.
 
 ## Maintaining these docs
