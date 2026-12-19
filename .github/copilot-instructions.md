@@ -48,5 +48,5 @@ Run from repo root. Venv: `hometools-env/`. No CI — validation is pre-commit (
 
 - **`docs/architecture.md`** = architecture reference, not rule file. Fast overview (module map, core concepts, request lifecycle) + location index (§8). Short relationship/concept lines OK; no bugfix narratives or "lessons learned" — those go in `git log`/PRs.
 - **After every feature/fix:** update relevant section + location index (§8). Never leave features unlisted or removed ones listed.
-- **`docs/IMPLEMENTATION_PLAN.md` task done → remove it, then commit (conventional message) + push** once pre-commit hooks pass (history stays in `git log`).
+- **`docs/IMPLEMENTATION_PLAN.md` task done → remove it** (history stays in `git log`). No automatic commit/push — user controls git.
 - **Instruction files** (`.github/instructions/*.instructions.md`) = behavior rules scoped to path glob only — no architecture re-description, link to `docs/architecture.md` instead.

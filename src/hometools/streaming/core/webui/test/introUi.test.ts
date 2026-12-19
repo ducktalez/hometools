@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { initIntroUi, setCurrentIntro, updateSkipIntroBtn } from "../src/introUi";
 import { installState, item } from "./helpers";
+import { initApiPaths } from "../src/apiPaths";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -19,7 +20,8 @@ function setup(over: { enabled?: boolean; video?: boolean; relPath?: string } = 
   };
   const player = { currentTime: 0, duration: 1000 };
   const toast = vi.fn();
-  const fetchMock = vi.fn(() => Promise.resolve({}));
+  initApiPaths("/api/video/items");
+  const fetchMock = vi.fn((_u: string, _o?: unknown) => Promise.resolve({}));
   vi.stubGlobal("fetch", fetchMock);
   const state = installState();
   initIntroUi({
@@ -27,7 +29,6 @@ function setup(over: { enabled?: boolean; video?: boolean; relPath?: string } = 
     button: button as unknown as HTMLElement,
     enabled: over.enabled ?? true,
     isVideoMode: over.video ?? true,
-    apiPath: "/api/video/intro",
     getProgressPath: () => over.relPath ?? "S/ep1.mp4",
     fmtTime: (s) => "t" + s,
     toast,
@@ -70,6 +71,7 @@ describe("introUi", () => {
     c.on.click({ stopPropagation() {} });
     expect(it1.intro_end).toBe(42);
     expect(c.fetchMock).toHaveBeenCalledTimes(1);
+    expect(c.fetchMock.mock.calls[0][0]).toBe("/api/video/intro");
     const body = JSON.parse((c.fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body);
     expect(body).toEqual({ path: "S/ep1.mp4", start: 0, end: 42 });
     expect(c.button.hidden).toBe(true);

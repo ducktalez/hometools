@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { bufferedSpans, splitSpans, inSpans } from "../src/player/buffered";
 import { createSeekbar } from "../src/player/seekbar";
-import { initWaveform, drawWaveform, destroyWaveform } from "../src/waveform";
+import { initWaveform, drawWaveform, destroyWaveform, generateWaveform } from "../src/waveform";
+import { initApiPaths } from "../src/apiPaths";
 import { initTimeline } from "../src/timeline";
 
 afterEach(() => {
@@ -101,56 +102,65 @@ describe("seekbar buffered layer", () => {
   });
 });
 
-function setupWave(spans: () => Array<[number, number]> | null) {
-  const rects: Array<{ x: number; w: number; style: string; alpha: number }> = [];
+async function setupWave(spans: () => Array<[number, number]> | null) {
+  initApiPaths("/api/audio/items");
+  const rects: Array<{ x: number; style: string; alpha: number }> = [];
   const ctx: Record<string, unknown> = { fillStyle: "", globalAlpha: 1 };
-  ctx.fillRect = (x: number, _y: number, w: number) => rects.push({ x: Math.round(x * 1000) / 1000, w: Math.round(w * 1000) / 1000, style: String(ctx.fillStyle), alpha: Number(ctx.globalAlpha) });
+  ctx.fillRect = (x: number, _y: number, w: number) => {
+    if (w < 100) rects.push({ x: Math.round(x), style: String(ctx.fillStyle), alpha: Number(ctx.globalAlpha) });
+  };
   for (const k of ["clearRect", "beginPath", "arc", "fill"]) ctx[k] = () => undefined;
   const canvas = { offsetWidth: 100, offsetHeight: 20, width: 0, height: 0, getContext: () => ctx };
   vi.stubGlobal("window", { addEventListener: vi.fn(), removeEventListener: vi.fn() });
   vi.stubGlobal("document", { documentElement: {} });
   vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => "#f00" }));
-  initWaveform({ canvas: canvas as never, isAudioMode: false, apiPath: "", currentFraction: () => 0, resizeFraction: () => 0, bufferedSpans: spans });
+  const pk = Array(10).fill(1);
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ peaks_l: pk, peaks_r: pk }) })));
+  initWaveform({ canvas: canvas as never, isAudioMode: true, currentFraction: () => 0, bufferedSpans: spans });
+  generateWaveform("u", "a.mp3");
+  await new Promise((r) => setTimeout(r, 0));
   return rects;
 }
 
+/** Per bar (left channel only): "a" = accent alpha, "-" = gray. */
+function bars(rects: Array<{ x: number; style: string; alpha: number }>): string {
+  return rects
+    .filter((_, i) => i % 2 === 0)
+    .map((r) => (r.style === "#f00" ? String(r.alpha) : "-"))
+    .join(" ");
+}
+
 describe("waveform buffered", () => {
-  it("draws ahead faint + played full, gaps stay base", () => {
-    const rects = setupWave(() => [[0, 0.1], [0.4, 0.8]]);
+  it("played+buffered strong, ahead+buffered faint, gaps gray", async () => {
+    const rects = await setupWave(() => [[0, 0.1], [0.4, 0.8]]);
     rects.length = 0;
     drawWaveform(0.5);
-    const acc = rects.filter((r) => r.style === "#f00");
-    expect(acc).toEqual([
-      { x: 50, w: 30, style: "#f00", alpha: 0.35 },
-      { x: 0, w: 10, style: "#f00", alpha: 1 },
-      { x: 40, w: 10, style: "#f00", alpha: 1 },
-    ]);
+    expect(bars(rects)).toBe("0.72 - - - 0.72 0.42 0.42 0.42 - -");
   });
-  it("no spans -> old full played rect", () => {
-    const rects = setupWave(() => []);
+  it("no spans -> played accent, rest gray", async () => {
+    const rects = await setupWave(() => []);
     rects.length = 0;
     drawWaveform(0.5);
-    expect(rects.filter((r) => r.style === "#f00")).toEqual([{ x: 0, w: 50, style: "#f00", alpha: 1 }]);
+    expect(bars(rects)).toBe("0.72 0.72 0.72 0.72 0.72 - - - - -");
   });
-  it("throwing hook -> old behaviour", () => {
-    const rects = setupWave(() => {
+  it("throwing hook -> same as no spans", async () => {
+    const rects = await setupWave(() => {
       throw new Error("x");
     });
     rects.length = 0;
-    drawWaveform(0.5);
-    expect(rects.filter((r) => r.style === "#f00").length).toBe(1);
+    drawWaveform(0.2);
+    expect(bars(rects)).toBe("0.72 0.72 - - - - - - - -");
   });
 });
 
 describe("timeline progress event", () => {
-  it("redraws waveform on media progress", () => {
-    const rects = setupWave(() => [[0, 1]]);
+  it("redraws waveform on media progress", async () => {
+    const rects = await setupWave(() => [[0, 1]]);
     vi.stubGlobal("document", { hidden: false, documentElement: {}, addEventListener: vi.fn() });
     const ev: Record<string, () => void> = {};
     const player = { duration: 100, currentTime: 25, addEventListener: (t: string, f: () => void) => (ev[t] = f) };
     initTimeline({
       player: player as unknown as HTMLMediaElement,
-      progressBar: { max: "", value: "", addEventListener: vi.fn() } as unknown as HTMLInputElement,
       timeCur: { textContent: "" } as HTMLElement,
       timeDur: { textContent: "" } as HTMLElement,
       track: null,
@@ -166,9 +176,6 @@ describe("timeline progress event", () => {
     });
     rects.length = 0;
     ev.progress();
-    expect(rects.filter((r) => r.style === "#f00")).toEqual([
-      { x: 25, w: 75, style: "#f00", alpha: 0.35 },
-      { x: 0, w: 25, style: "#f00", alpha: 1 },
-    ]);
+    expect(bars(rects)).toBe("0.72 0.72 0.72 0.42 0.42 0.42 0.42 0.42 0.42 0.42");
   });
 });

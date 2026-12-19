@@ -1,239 +1,193 @@
-# Ideas (Brainstorm)
+# Dashboard
+- Dashboard. Ich will eine Übersichtsseite, die einem einen Überblick über die wichtigsten Funktionen gibt. - Dashboards sehen bei den jeweiligen Servern ähnlich aus (Fortschritt indizierung, Servereinstellungen, Todos, ...) können aber auch spezifische Unterfunktionen abbilden (zB. beim "Channel" den Sendeplan).
+  - Hier sind auch Admin-funktionen möglich
+- Zentrales dashboard: Gibt übersicht über alle Server. Hier könnten auch die Server-spezifischen Dashboards angezeigt werden. 
+- Zu den jeweiligen Servern sollten hier auch Aufgaben angezeigt werden. Diese wären zB.
+  - Video-server:
+    - Konvertierungen vorschlagen (zB. Konvertierung zu .mp4 bei nicht streambaren files, die sonst gemuxed werden müssen). Würde per Klick direkt erledigt werden (altes file löschen).
+    - fehlenden Folgen einer Serie
+  - Audio-server
+    - Liste mit Duplikaten bei Liedern (Hier könnte ein Link zur Playliste mit Duplikaten führen)
+    - "Titel melden": Der Nutzer soll bei Titeln/Videos bei den Optionen "Warnung/flaggen/mdelden" (oder soetwas) haben. Zum Beispiel, wenn ein Song mittendrin aufhört oder rauscht. Der Song wird dann im Dashboard angezeigt.
 
-Schnellablage für Ideen + offene Design-Fragen. Keine Reihenfolge.
-Umsetzbare Aufgaben: [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+# Scheduler und Indizierungsprozess (nachdem Dashboard fertig ist)
+Der Indizierungsprozess soll neu strukturiert werden. Er soll ebenfalls Teil eines Schedulers werden.
+- Indizierungs-plan
+  - Hier soll eine grundlegende Strategie zur Indizierung der Medien festgelegt werden. unterschieden werden soll zwischen:
+    - Serverstart/Laden einer Liste durch User/Laden einer Datei durch User/neu-laden durch user-anfrage
+    - Klickt der nutzer zB. eine Liste an, so wird diese Aufgabe sofort in der queue nach oben geschoben - er soll nicht warten müssen, bis alle Thumbnails von irrelevanten serien generiert wurden. Ebenso, wenn zB. ein video gestartet wird, werden die videodaten sofort generiert.
+  - Indizierungs-historie: Es soll eine Historie geben, die anzeigt, wann welche Ordner zuletzt indiziert wurden.
+  - Beim Klick auf einen Ordner wird der cache geladen - nur, wenn der User auf "reload" klickt, wird der Ordner neu indiziert.
+  - Thumbnails/Audio-scrolls sollen generell nicht erneuert werden, wenn sie bereits vorhanden sind. Diese Neugenerierung wäre nur bei User-Request nötig. 
+- Eintrag/Übersicht im Dashboard
+  - Zeitpunkte der letzten Synchronisierung und Indizierung. 
+  - Fortschrittsbalken, was schon erledigt worden ist und was noch aussteht. (zB. 10 von 100 Dateien synchronisiert). 
+- Umsetzung Scheduler ist noch Unklar (zuerst scheduler, dann Indizierung, oder andersrum).
+ 
+  ==> Dies ist nur eine Ansammlung von Gedanken. Vermutlich kennst du dich bei dem Thema viel besser aus, deshalb unterbreite gerne VOrschläge.
 
-**Promotion:** Idee wird Plan-Eintrag, sobald Scope + TODOs klar und
-zugehörige Design-Fragen mit User geklärt. Dann hier entfernen.
+# Media-organizer Tools
+  - Aus Video/mp3s können direkt clips rausgecuttet werden.
 
-## Embedding-/Feature-Space-Ansicht
+# Media-organizer Fotos
+  - Bei Fotos sollte es "Gruppierung" geben - zB., wenn man mehrere Gruppenfotos hat, aber zur Übersichtlichkeit nur das beste sehen will, ohne die anderen löschen zu müssen.
+  - Zu Fotos sollte man Geschichten verknüpfen können (.md-files B.)
+  - Bei Fotos sollte es die Möglichkeit eines Zeitstrahles geben - so könnte man über ein Jahr hinwegfahren und die besten AUfnahmen nehmen immer proportional Zeit ein.
 
-Voraussetzung: Tags in Audio/Video, BPM/Tonart-Analyse, erweiterte
-Filter/Sortierung (Plan: „Analyse + Tags").
+# Tags zum Filtern und ordnen.
+  - tags können nicht nur "hart" gefiltert werden, sondern auch soft. (zB. bei Filmen: 2x Action, 1x zeichentrick -> rangliste/embedding wird angezeigt)
+  - Soll auch für Embedding-ansiche verwendet werden können
+  - Logik überschneidet sich mit der Umsetzung von intelligenten Wiedergabelisten im Audioserver. Potentielle Kern-Architektur sollte überdacht werden. 
+  - In ANsichten können Hauptkategorien können mit einem Filter versehen werden (entweder hart (zB. Personen) mit Zustimmungswert (Personen-tag hat Zustimmungswert > 0.5)). Zusätzlich kann man die aktiven Filter zum Ordnen verwenden
+    Beispiel:
+    - Harter Filter: alle Songs mit Genre = Techno und Bewertung >= 3 Sternen
+    - Ordnen nach:
+  - Nützlich für alle Funktionen, in denen man häufiger die Medien wechselt (Audio, Organizer)
 
-- Alle Elemente einer Liste als 2D-Plot nach Ähnlichkeit (Kreise mit Cover,
-  Titel/Künstler).
-- Kein echtes Embedding, eher gewichteter Feature-Space: BPM, Genre,
-  Interpret, Tonart, Länge, Jahr, hinzugefügt-am, Lautstärke, Stimmung,
-  Bewertung, Tags.
-- Achsen = zwei höchstpriorisierte Kategorien. Weitere Kategorien über
-  Deckkraft, Farbe (Intensität), Größe (z. B. Sterne). Per Filter ein-/ausblendbar.
-- Playlist-Features in Tabelle bewerten (happy/energy/party/sing 0–5).
-- Distanzen zwischen Playlists definierbar (Hip-Hop vs Punk: gleiches Tempo,
-  passt trotzdem nicht) oder Pfad-Erreichbarkeit über Embedding-Schritte.
-- Suche: „ähnlich wie XY" / „ähnlich wie aktueller Titel" (vgl. Plan-Backlog
-  „Ähnliche Titel").
-- Auch im Organizer nutzbar (Soft-Tags: 2x Action, 1x Zeichentrick -> Rangliste).
+# Audio-Server
+- Embedding-ansicht: Alle angezeigten Elemente einer Liste werden in einem 2D-Plot angezeigt, der die Ähnlichkeit der Elemente zueinander darstellt (Elemente als Kreisen mit Coverbild, Titel/Künstler).
+  - Erweitertes Filtern/Sortierung sollte bereits umgesetzt sein
+  - Die beiden höchstpriorisierten Kategorien werden automatisch für die Achsen ausgewählt. Die anderen Kategorien können per Filter ein- und ausgeblendet werden.
+  - Neben Achsen wären Deckungsgrad variieren zB. eine Option, eine dritte Kategorie einzuordnen
+  - Für weitere Kategorien könnte man eine Farbe zuordnen und diese stark/schwächer einfärben.
+  - Im AUdioserver wäre diese ANsicht denkbar, um eine AUtomatische Playerfunktion zu implementieren. Die letzen/nächsten Tracks wären als Pfad im Embedding sichtbar. Welcher die nächsten Tracks werden, wird durch die nächsten potentiellen tracks bestimmt. Jeder Track hat von Haus aus ihm ähnliche Tracks, die versuchen, sich ihm anzunähern.
+    - Der nächste Titel wird dann mit einem konfigurierbaren random-wert ausgewählt. bei einem random-wert von 0 schaut die playliste immmer gleich aus - bei höheren Werten wird einer der nächsten Tracks zufällig ausgewählt.
+    - Zwischen Tracks gibt es einen Übergang. Diese können die Stimmung/BPM/etc. verändern. Um ein Set spannend zu halten, sollte in manchen Bereichen absichtlich ABwechslung stattfinden (so denke ich) - wie zum Beispiel unbekannte SOngs oder Stimmungswechsel einstreuen, oder aber auch ein Set nicht zu schnell (oder absichtlich) schneller oder langsamer werden lassen.
+    - Als DJ sollte man deswegen einfach einstellen können, was man verändern will - zB. mehr Fokus auf Melodic, schneller, etc.
+    - für die "nächsten" Tracks werden auch potentielle entwicklungen vorgeschlagen (standard-weg ist gleich dem bisherigen, anderer Hauptweg wäre zB. schneller/mehr bpm, ..)
 
-## Auto-DJ (auf Embedding)
+- DJ-Mix Warteschlange (DJ-Alternative zur normalen Warteschlange)
+  - Tracks in der Warteschlange werden als zusammenhängendes DJ-Set interpretiert
+  - Track Metadaten (Titel, Interpret) sind ausgegraut im Hintergrund, im Vordergrund sieht man die Sinus-Waves der Tracks. (Vorbild Serato DJ)
+  - Am Anfang und Ende der Tracks wird ein Fade-in und Fade-out angezeigt (Überlagerung der Track-kurven, immer 10 sek). In der Mitte des Übergangs soll auch der Track-Wechsel/Zeilenwechsel sein.  
+    - während ein Track abspielt, sieht man das nicht nur unten im Player - sondern auch in der Liste.
+  - Zwischen allen Songs werden potenzielle Übergänge analysiert. 
+    - Bei gleichem BPM: überblenden
+    - Bei unterschiedlichen BPM: über Pitching (Tempo anpassen)
+    - Sind die Übergänge schlecht möglich, zum Beispiel wegen BPM, soll der Übergang in Signalfarbe eingefärbt werden (Je intensiver, desto schlimmer)
+  - Vermutlich ist eine schönere Track-Analyse hilfreich. 
 
-- Letzte/nächste Tracks als Pfad im Embedding sichtbar.
-- Jeder Track hat Nachbarn, nächster Titel per konfigurierbarem Random-Wert
-  (0 = deterministisch).
-- Bewusste Abwechslung: unbekannte Songs, Stimmungswechsel, Tempo-Kurve
-  steuerbar (nicht zu schnell schneller werden — oder absichtlich).
-- DJ-Regler: mehr Melodic, schneller, ...; Vorschläge für alternative
-  Entwicklungen (Standard-Weg vs. „schneller/mehr BPM").
+- Klangart/Tonart Mit Python herausfinden 
+- "Tools"-funktionen immer am rechten Song-rand. 
+  - Die "Tools"-Funktionen können momentan nur in der Listenansicht genutzt werden. Das soll auch in der Detailansicht möglich sein. 
+  - Hierfür sollen die Instructions für die generelle Anzeige überarbeitet werden. 
+  - Es gibt standardfunktionen, die unabhängig von der Listen- oder Detailansicht sind. Diese sollten immer am rechten Rand zu finden sein. Als Teil dieser Funktionen könnte man auch die Tools einblenden. 
+  - Standardfunktionen sind zum Beispiel (Download/zu Favoriten hinzufügen/Optionen)
+- "Tools & Einstellungen" Beinhaltet momentan Admin Tools (zb. Titelbearbeitung) sowie Einstellungen bezüglich der Benutzeroberfläche. Diese sollen getrennt werden. 
+  - ANzeige/UserInterface:
+    - Funktional: Buttons zum Download, Favoriten, ...
+    - Diese Funktionen sollen auch immer im 3-Punkte-Menu verfügbar gemacht werden (instructions anpassen). 
+  - Edit-Tools / Admin-Tools:
+    - Hier befinden sich alle Funktionen, die Änderungen im Fallsystem nach sich ziehen. 
+    - Auf der mobilen Version würde das bedeuten, dass nun Tasks an den Server geschickt werden. In der Desktop-Version können sie direkt geändert werden. 
+    Anzeige/User Interface wäre eine einzelne Pille ("Oberfläche"), die man nicht aktivieren oder deaktivieren kann. Es sind einfach die Anstellungen. Die Edit-Tools soll man weiterhin aktivieren oder deaktivieren können. 
+- Entwicklung+Planung: Dynamische Audio-Wiedergabelisten
+  - Mit Shift+click sollen mehrere Wiedergabelisten ausgewählt werden können. Diese kann man dann zu einer intelligenten/Embedded-playlist zusammenführen. Diese Playlist wäre eine art Session-playlist.
+  - Die ertellte Playlist erscheint zusammen mit den anderen.
+  - Zusätzlich erscheint diese neue Playlist als kleiner Hint in den Playlisten, aus denen sie besteht. 
+  Beispiel: Die Songs mit +4 Sternen aus 'HipHip -2000s'/'Pop -2000s' werden mit Schlagern kombiniert. Dann erscheint ein "used in"-Hinweis.
+  Eventuell könnte man auch eine Art Vernetzung der Playlisten einführen (Graph). 
 
-## DJ-Mix-Warteschlange
+# WIlde ideen
 
-Alternative zur normalen Queue. Braucht Waveform-Peaks + BPM.
+- Allen Ordnern im Audio-Tool soll beim Start entsprechend des Regenbogens eine Farbe zugeordnet werden. Diese hat lediglich eine Bedeutung bei der Umrandung des Covers und bei den Buttons zum Verschieben der Tracks.
 
-- Queue = zusammenhängendes Set. Metadaten ausgegraut, Waveforms im
-  Vordergrund (Vorbild Serato).
-- Fade-in/-out 10 s als Überlagerung, Zeilenwechsel in Übergangsmitte.
-  Aktueller Track auch in Liste sichtbar, nicht nur Player.
-- Übergänge analysieren: gleiches BPM überblenden, sonst Pitching. Schlechte
-  Übergänge in Signalfarbe (Intensität = Schwere).
-- wav/mp3-Organisation für DJs.
 
-## Dynamische Playlist-Vernetzung
 
-Voraussetzung: Smart-Playlist-Kaskaden (Frage unten).
-Mehrfachauswahl/Session-Playlist selbst steht im Plan („Playlist-Graph").
 
-- Graph-Ansicht der Playlists (welche Playlist speist welche).
+# Video-server
 
-## Fotos / Organizer
+- Die "letzte Wiedergabe fortsetzen" soll nur bei der zuletzt gesehenen Folge (bei Hörbüchern immer) angewandt werden. Momentan starten willkürliche Folgen oft mittendrin, weil sie vor Ewigkeiten mal gesehen wurden.
+- Bei serien (ducktales: staffel 1) erschienen die Folgen in der Liste mit unterschiedlichem Format links als Nummern (1-17), danach ging es weiter als „S01E12“. Das Problem waren falsche Dateinamen ("S01.E01" statt "S01E02"). Die Einrückung sollte aber trotzdem passen. Für solche Fälle sollte im Dashboard zusätzlich eine Warnung für die Datei erscheinen. Auch eine bessere Staffel/Folgeerkennung aus Strings über Regex wäre denkbar. 
 
-- Fotos als Medientyp (auch im Plan-Backlog).
-- Gruppierung: mehrere ähnliche Fotos, nur bestes sichtbar, Rest behalten.
-- Geschichten verknüpfen (`.md`-Dateien).
-- Zeitstrahl: über ein Jahr scrollen, beste Aufnahmen bekommen proportional Zeit.
-- Clips aus mp3s schneiden (Video-Clips: Plan-Backlog Organizer).
+- Idee: Fundamental-erweiterung:
+  - My-history - die Fotos, Stammbaum, etc, werden erfasst. Dabei kann man zu einzelnen Urlauben, etc, Geschichten niederschreiben.
+  - Fappify: Alle Bilder, die andere niemals sehen sollten, die aber deine sexualle Vorliebe abbilden.
 
-## Fundamental-Erweiterungen
+- Idee: Anzeige eines Art "Embeddings" für Lieder
+  - Lieder werden in einem 2D-Plot angezeigt, der die Ähnlichkeit der Lieder zueinander darstellt (Lieder als Kreisen mit Coverbild, Titel/Künstler)
+  - Wichtig für das Embedding könnte zB. die BPM, das Genre, der Interpret, die Tonart, die Länge, Erscheinungsjahr, Hinzugefügt-am-Zeitpunkt, die Lautstärke, die Stimmung (zB. fröhlich, traurig, aggressiv) sein. Auch die Popularität (zB. Bewertung) könnte ein Faktor sein. Ebenfalls wären tags möglich.
+  - Der Algorithmus könnte sich nun durch-"crawlen" und ähnliche Lieder in der Nähe anzeigen und diese als nächstes abspielen
+  - Als Nutzer sollte man die insgesamt möglichen Lieder per Filter bestimmen können. Auch die Richtung (schneller, fröhlicher, ...) wären interessant
+  - Die Embeddings könnten auch für die Suche genutzt werden. ZB. "ähnliche Lieder wie XY" oder "ähnliche Lieder wie das gerade gespielte Lied"
+  - Es würde sich vermutlich um kein echtes Embedding handeln, sondern eher um eine Art "Feature-Space", der die Lieder in einem 2D-Raum anordnet. Die Ähnlichkeit könnte zB. über eine gewichtete Summe der Features berechnet werden. Zwei Embedding-faktoren wären 2d-mäßig anzeigbar, die Sterne könnten durch Farbe oder Größe dargestellt werden. Die anderen Faktoren könnten per Filter ein- und ausgeblendet werden.
+  - Dieses Feature-space-embedding sollte titel - sowie Listenspezifische Features abbilden.  Für WIedergabelisten sollte man in einer Tabelle diese Features jeweils bewerten können. (zB. happy (rank 0-5), energy (0-5), party (0-5), sing (0-5))
+  - Manche Playlists, zum Beispiel Hip Hop und Punk Rock, können beide das selbe Tempo haben, würden aber dennoch nicht zueinander passen. Hier könnte man entweder eine Distanz zueinander definieren oder auch schauen, ob die Embedding-Schritte zwischen den Playlisten ausreichen, um einen Weg vom einen zum anderen zu erstellen. 
+  
+- Layout/UX Instructions: funktionale Farben
+  - Das folgende soll umgesetzt werden, insbesondere sollen aber auch die .github-Instructions dafür angepasst werden. Meine Anweisungen sind Vorschläge, vermutlich kennst du weitere/bessere UI-Sachen.
+  - In der Gesamterfahrung sollen Farben nicht allzu dominant und auf Funktionalität ausgelegt sein (ähnlich wie bei einem Pioneer-DJ-Pult. Fokus auf Audio-server, da hier mehr gearbeitet wird als bei Video). Das heißt zB.::
+    - zusammenhängende Funktionen haben ähnliche Farben.
+      - Hat sich etwas wichtiges verändert, sollte es dort kurz blinken (blink-up wenn aktiv oder blink-down-short wenn inaktiviert)
+      - Farben sind eher Zugehörigkeiten - Warnungen/Vorschläge sollten durch blinken/Glow sichtbar gemacht werden
+    - Bei Farb-Änderungen sollte zur besseren Aufmerksamkeit die Elemente kurz blinken
+    - Cover sollten [optionalerweise im .env-File einstellbar]  weniger gesättigt angezeigt werden, damit Signalfarben immer Signalfarben bleiben.
+    - Wird ein neuer Titel zur Warteschlange hinzugefügt, sollte der Handle sanft grün blinken. SOlang Titel in der Warteschlange sind, glowt der Handle grün.
+  - Die Bewertungs-Sterne sollten weniger Sättigung haben als bisher. dennoch passt die Farbe Gelb, da diese Info wichtig ist.
+  - Bitte frage bei konkreten Ideen oder Problemen nach
+- Strg+Z um die letzte Aktion rückgängig machen zu können? (Gute Idee? Zu komplex?)
+- Ich hätte gerne eine zusätzliche Funktion bei Videos: die Möglichkeit, Clips zu erstellen. Die Idee ist, dass man einfach eine normale Serie schaut und Momente sieht, die sich gut für einen Clip eignen, ausgeschneiden werden können. Auch das Markieren interessanter Momente wäre hilfreich. Es handelt sich um eine etwas separate Entwicklung. Das ist mir klar.
+- Im tools-modus sollen die anderen Metadaten wysiwig geändert werden können (z.B. Album, Interpret, Genre, Jahr, etc.). Das ist teilweise schon möglich, aber noch nicht vollständig umgesetzt.
+- Es soll eine Listenansicht für Titel geben, in der (wie im windows ordner) die Metadaten Spaltenmäßig angezeigt werden. Die Spalten sollen auch ausgewählt werden können.
+- wav/mp3 Organisation für DJs.
+- bug: Deleted files landen in delete_me statt in den Papierkorb. Da es oft keinen gibt: Hier ist eigentlich der Windows-Papierkorb gemeint. Bitte prüfen, ob das möglich ist. Sonst würde der delete_me Ordner passen oder die Titel könnten umbenannt werden (leading-".", damit versteckt und nicht mehr in Liste sichtbar). Papierkorb-dateien im delete-me Ordner sollten im Dashboard als final löschbar angezeigt werden.
+- Bei Serien sollte in der Listenanzeige nur Staffel/Folge 
+- original-downloadname vs. syntaktisch korrekter Name
+- podcast & Musik gleichzeitig laufen lassen
+- TV-Idee: Stream der Wer wird Millionär Show aus dem Quiz Repository. Hier kann eine zufällige Person online teilnehmen. 
+- Check if audiobook from metadata is possible too 
+- Option zur Erweiterung/Anreicherung mit YouTube Downloads. 
+- Drei ??? Alben sind aufeinanderfolgende Titel . automatisch erkennen/automatisch mergen?
+- Tests haben immer eine Auswirkung auf den Serverzustand. Kann man tests iwie besser mocken?
+- Musik abspielen, während man ein Hörbuch hört?
+- Layout Erweiterung: In Spotify und iTunes sind Wiedergabelisten üblicherweise an der linken Seite und die Titel in einem Fenster an der rechten. Dieses Design soll hier auch so umgesetzt werden. 
+- alle docs ins englische überseetzen.
 
-- My-History: Fotos, Stammbaum, Urlaube mit Geschichten.
-- Privater Bereich für sensible Bilder — braucht vorher Auth/Privat-Modus +
-  getrennten Speicher (siehe Plan „Optionales HTTPS", Organizer-Auth).
-- Photo-Management-Server.
+- Funktion: Metadaten zu Liedern/Serien aus bestimmten Schnittstellen laden und in die Datenbank eintragen. (zB. Albumcover, Interpret, Genre, Jahr, ...). Metadaten nicht automatisch ändern (Eintrag im Dashboard)
 
-## Channel / TV
 
-- „Wer wird Millionär"-Stream aus Quiz-Repository, zufällige Person nimmt online teil.
-- „MTV"-Modus, „Sleep Mode".
 
-## Audio
+### Channel (TV)
+- NAS-Test: Echtzeit-Playout (Decode + Encode 720p) auf Synology-CPU? `h264_vaapi` (`/dev/dri`) ungetestet; sonst `HOMETOOLS_CHANNEL_RESOLUTION` senken
+- Deinterlace (`yadif`) für interlaced Quellen fehlt
+- Raw-Frames durch Python ≈ 35 MB/s bei 720p — bei Bedarf Frame-Pipe optimieren
+- Android-TV-Client: `/live.m3u8` + `/api/channel/now` (Media3 HLS)
+- Zeitslots/Sendeplan (z. B. 20:15 Film) + EPG-Ansicht über `upcoming()`
+- Audiospur-Wahl (Sprache) statt erster Audiospur; Untertitel
+- Audio-Stills: Titel/Artist per `drawtext` einblenden
+- PWA/Manifest für Channel-Seite
+- Core-Player: nur Live — falls migriert, `controls` mit `time:false`, Seekbar `seekable:false`, kein Seek; Momente sinnlos
 
-- Musik und Podcast/Hörbuch parallel abspielen (zwei Audio-Elemente,
-  Ducking; Media Session kennt nur eins).
-- Hörbuch aus Metadaten erkennen (Genre/Länge), nicht nur Ordner-Präfix
-  (`HOMETOOLS_AUDIOBOOK_DIRS`) — evtl. Abspielzeit > 15 min.
-- Drei-???-Alben = aufeinanderfolgende Titel: automatisch erkennen/mergen?
-- Anreicherung über YouTube-Downloads.
-- Original-Downloadname vs. syntaktisch korrekter Name parallel behalten.
 
-## UX
 
-- Strg+Z: letzte Aktion rückgängig (braucht Aktions-Log mit Inverse für
-  Move/Rename/Rating — Aufwand hoch).
+### Streaming UI
+- „Ähnliche Titel" vorschlagen (Artist/Genre/Album/TMDB) — zurückgestellt
+- Nav-Sidebar Phase 2 (`webui/src/sidebar/`, Basis fertig):
+  - Breite per Drag-Handle (persistiert, `--ht-sb-w`)
+  - Icon-Rail im eingeklappten Zustand statt komplett weg
+  - Drag & Drop von Titeln auf Playlist-Knoten (zur Playlist hinzufügen)
+  - Angepinnte Ordner / „Favoriten-Ordner" als eigene Sektion
+  - Filterfeld über dem Baum (Ordner/Playlists eintippen)
+  - Now-Playing-Indikator am Ordner/Playlist-Knoten des laufenden Titels
+  - Zuletzt-gespielt-Einträge mit Mini-Thumbnail
+  - Kontextmenü (Rechtsklick) auf Ordnerknoten: abspielen, offline speichern, umbenennen
+  - Organizer: gespeicherte Suchen/Filter-Presets als Sektion, Bewertungs-/Momente-Filter in Sidebar
+  - Rename-Refresh: `renameUserPlaylist` ist async, Sidebar-Refresh kommt evtl. vor Abschluss (Sync-Intervall korrigiert) — Promise zurückgeben
+  - Controller-Tests mit DOM (happy-dom) für Layout/Keyboard/destroy
 
-## Infrastruktur / Sonstiges
 
-- Alle Docs ins Englische übersetzen.
-- Tests ohne Auswirkung auf Server-Zustand (besseres Mocking/Temp-Dirs).
-- HTTP-Obscurification (Port-Knock).
-- Pro-Nutzer-Ordnerstruktur (N8N).
-- DJ-Extension (Mixing, Stems).
-- Lennyface-Board.
-- Native iOS Apps (WebView-Wrapper), iOS Background Video Playback
+## Backlog — Low / Experimental
 
-## Offene Design-Fragen
+- „MTV"-Modus, „Sleep Mode", Photo-Management-Server
+- HTTP-Obscurification (Port-Knock)
 
-### Ports vereinen / Dashboard als Startseite
+---
 
-Idee: alle Server unter einem Port, Dashboard als Einstieg. Gegen: ein
-Origin = Service-Worker-, IndexedDB- und PWA-Scope geteilt (Offline-Daten
-Audio/Video kollidieren ggf.), Docker-Port-Mapping, Isolation bei Absturz.
-Vorschlag: Dashboard zuerst als eigene leichte Route/Server mit Links +
-Status-Aggregation über bestehende `/api/*/status`; Port-Merge getrennt
-entscheiden (Pfad-Präfixe `/audio`, `/video` + SW-Scope pro Präfix).
+Vollständiger Implementierungsplan mit Backlog: **[docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)**
 
-### Admin-Tools: „mobil = Task an Server, Desktop = direkt"
+**Aktuell:** Management-Server & Scheduler, Metadata-Editing
+**Nächste:** Phase 3 — Native iOS Apps
 
-Web-UI geht immer über Server-API — kein direkter Dateizugriff im
-Browser. Vermutlich gemeint: Server lokal vs. NAS/remote, oder
-Bestätigungs-Queue auf Mobilgeräten. Klären vor Plan-Punkt „Pille splitten".
-
-### Server-Filter („Ausgeblendet") vs. User-Filter
-
-Getrennt lassen: Server steuert, was überhaupt geladen/indiziert wird.
-„Alle Titel anzeigen" als Tools-Option (Plan: Scheduler), Voll-Index über
-Scheduler drosseln.
-
-### Ordner ohne Lieder anzeigen?
-
-Aktuell ausgeblendet. Nutzen (Ziel für Move, Struktur sichtbar) vs. Rauschen
-in Liste. Option: nur im Tools-Modus anzeigen.
-
-### Tags vs. Smart-Playlists: gemeinsamer Kern?
-
-Smart-Playlist-Regeln und Tag-Filter (hart + Zustimmungswert, Sortierung
-nach aktiven Filtern) überschneiden sich. Vor Plan „Analyse + Tags" prüfen,
-ob Smart-Playlist-Regeln auf `core/tags.py`-Abfragen abbilden. Hängt an
-Tag-Speicher-Frage (Organizer-DB vs. Shadow-Cache-JSON).
-
-### Tag-Bewertung: Index-/Schattentabelle bei großen Bibliotheken
-
-`sort=tag_rating` + `?tag=` laufen in Python über alle Items (`list_items`
-löst Tags pro Item auf). Bei vielen Tausend Items ggf. langsam. Option:
-materialisierte Tabelle `item_tag_index(item_id, kind, name, effective)`,
-aktualisiert bei Moment-/Tag-/Rating-Änderung + Scan → Filter/Sort in SQL.
-Erst messen, dann bauen (Invalidierung bei Ordner-Moves beachten).
-
-### Große Video-Derivate außerhalb des Shadow-Cache
-
-Shadow-Cache = kleine, wegwerfbare Artefakte. Vollkopien (faststart/remux)
-dort = Zweckentfremdung + Speicherrisiko (Organizer: ~5 GB in einer Session,
-jetzt abgeschaltet via `cache=False`).
-
-Offen:
-1. Video-Server nutzt noch Faststart-/Remux-Cache (`video_serve.py`). Grund
-   vermutlich iOS Safari. Prüfen, ob direkter Range-Stream reicht — v.a. wenn
-   Server später auf NAS läuft (dann kein Netzwerk-Kopieren mehr).
-2. Proxy-Versionen niedriger Qualität (YouTube-Stil, z.B. 480p) nur bei
-   knapper Bandbreite (unterwegs/mobil). Falls ja: eigenes Verzeichnis +
-   eigene Env-Var + Größenlimit, opt-in, nie in `.hometools-cache`.
-
-### UI-Template-Vereinheitlichung: Header, List-Toolbar, List-Item
-
-**Status:** Phase 1 (Header) fertig — Location-Modell: `viewLocation.ts::buildLocation(rootLabel, path, title?)`
-liefert Crumbs + `canUp`; `applyHeaderState()` (`viewEntry.ts`) ist der einzige
-Schreiber und rendert Breadcrumb (`breadcrumb.ts`) + `>`-Button. Header =
-3 feste Zonen `.hdr-nav | .breadcrumb | .hdr-actions`, in jedem View identisch
-(Audio und Video, gleicher Core, nur `rootLabel` unterscheidet). Virtuelle Views
-(Playlist, Suche, Downloaded, Duplikate) hängen direkt unter der Root-Crumb.
-Play-All-Button entfernt (war immer versteckt).
-Regel: **jedes Control existiert in jedem View**, nur
-Inhalt/enabled-Zustand unterscheidet sich.
-
-Roadmap (Hierarchie, je Ebene Core + Plug-ins):
-- L0 Shell · L1 Header (fertig) · L2 Toolbar/Filterleiste (nächster Schritt, Core + Capability-Flags)
-- L3 Content-Templates (Core; medienspezifische Plug-ins, z.B. Video-Sprachtabelle, Audio-Playlist-Tools)
-- L4 Player: Bausteine geteilt (`webui/src/player/`: Seekbar, Scrub-Vorschau,
-  Controls, Momente, Intro-Skip), Layout bleibt medienspezifisch
-  (Audio-Playerbar vs. Video-Overlay). Siehe „Core-Player-Migration".
-
-Phase 2 (Toolbar) teilweise. Phase 3+ offen.
-
-Offline/„Downloaded"-View (`openOfflineLibrary()`) ging
-bisher über `showPlaylist()` + manuellen `headerTitle.textContent`-Patch
-danach (gleicher Drift-Bug wie das alte `playUserPlaylist()`) — jetzt direkt
-über `_enterTrackListView({title:'Downloaded', ...})`, wie Favoriten/Titel/
-Duplikate. Spart nebenbei einen sinnlosen Folder-Order-Netzwerkaufruf für
-den virtuellen `__offline__`-Pfad.
-
-Geklärt: kein Home-Emoji; Filtern (Rating+Favorit+Genre) ein Popover-Button;
-Video-3-Wege-Toggle vorbereitet, keine Priorität.
-
-Offen:
-1. Sortieren als eigene Komponente (aktuell ad hoc pro Aufrufer)
-2. Listen-Item-Templates (Folder/Playlist/Smart-Playlist/Duplicate-Card, Track-Row rows|table) — Umsetzung: Plan „UI-Grundlage"
-3. Video-Parity-Tests
-4. `_applyTrackViewMode`s Tabellen-Header-Inject-Hack aufräumen
-   (totes `folder-filter-bar`-Div bereits entfernt, 2026-08-08)
-
-### Core-Player-Migration (Audio/Video/Channel)
-
-**Status:** Core-Bausteine in `webui/src/player/` fertig, nur Organizer nutzt sie.
-
-Offen:
-1. Video-Server: `timeline.ts`/`playerControls.ts`/`spritePreview.ts` →
-   `seekbar`/`controls`/`scrubPreview`. Sprites existieren schon
-   (`/api/video/sprites`). `timeline.ts::seekFraction` weicht bei Breite 0 ab — angleichen.
-2. Momente für Audio/Video: Speicher? (Shadow-Cache-JSON pro Server vs.
-   Organizer-DB teilen) + Endpunkte analog `/api/organizer/moments`. Bestehendes
-   Skip-Intro (`/api/video/intro`) → Intro-Moment mappen oder parallel lassen?
-3. Audio: Seekbar in Playerbar, Waveform-Slot statt Sprites.
-4. Channel: nur Live — Controls mit `time:false`, kein Seek; Momente sinnlos?
-5. CSS: Audio/Video-Bundle muss `styles/player.css` importieren; Variablen `--ht-*`.
-
-### Smart-Playlist-Kaskaden (Phase 2)
-
-**Status:** offen. Aktuell (Phase 1) liefern `in_playlist`-Regeln auf andere
-Smart Playlists immer `false` (keine Zyklen möglich, keine Topologie nötig).
-
-Bei Bedarf: Graph `pl_id → referenzierte pl_ids`, DFS-Zyklencheck, topologisch
-sortiert auswerten, Tiefenlimit ~5, Memoization pro Refresh-Zyklus.
-Trade-off: Komplexität/UX (Zyklus-Fehlermeldung) vs. Power-User-Nutzen.
-
-### `added_at`-Feld auf MediaItem (Phase 2)
-
-**Status:** offen. Smart Playlists nutzen `mtime` als Proxy für „hinzugefügt"
-— Tag-Edits/Resync setzen das zurück.
-
-Vorschlag: `first_seen_at: float`, beim ersten Index-Build gesetzt, nie
-überschrieben; `catalog.py` übernimmt Wert aus vorigem Snapshot. Fallback
-auf `mtime` bei Cache-Wipe.
-
-### Skip-Intro Phase 2: Audio-Fingerprinting
-
-**Status:** offen. Phase 1: manuelle Marker, YAML-Overrides, ffprobe-Kapitel
-(nur Minderheit der Releases hat benannte Kapitel).
-
-Keine freie API für Intro-Timestamps. Robuste Technik: Cross-Episode-Audio-
-Fingerprinting (chromaprint/fpcalc, vgl. Jellyfin Intro Skipper) — pro
-Staffel gemeinsames Audiosegment über Episoden suchen. Rechenintensiv →
-Daemon-Thread, persistenter Cache, optionales `HOMETOOLS_INTRO_FINGERPRINT`-Flag.
-Trade-off: hoher CPU/IO-Aufwand vs. Komfort ganz ohne manuelle Pflege.
+- Für folgende Medien soll der letzte Abspielzeitpunkt gespeichert werden
+  - Serien: Die letzte Folge + Zeitstempel
+  - Hörbücher: Das letzte Kapitel + Zeitstempel. Hörbücher müssen markiert werden, befinden sich in passenden Ordnern befinden sich in passenden Ordnern (einstellbar) oder werden erkannt (Bei abspielzeit > 15min?)

@@ -86,9 +86,12 @@ def test_css_contains_waveform_canvas():
     assert ".player-bar.waveform" not in css
 
 
-def test_css_contains_thumb_preview():
-    css = _webui_src("styles/videoOverlay.css")
-    assert ".thumb-preview" in css
+def test_main_bundle_imports_core_player_css():
+    """Audio/video playerbar uses core seekbar/scrub blocks -> bundle needs player.css."""
+    assert 'import "./styles/player.css";' in _webui_src("main.ts")
+    css = _webui_src("styles/player.css")
+    assert ".ht-pl-seek" in css
+    assert ".ht-pl-scrub" in css
 
 
 def test_css_queue_panel_is_fixed_overlay_above_player_bar():
@@ -140,9 +143,11 @@ def test_queue_panel_bottom_set_dynamically_by_js():
     assert "style.maxHeight" in ts
 
 
-def test_css_contains_classic_range_styling():
+def test_css_classic_progress_track_styling():
     css = _webui_src("styles/playerBar.css")
-    assert ".player-bar.classic input[type=range]" in css
+    assert ".player-bar.classic input[type=range]" not in css
+    assert ".player-bar.classic .progress-track.has-wave .ht-pl-progress" in css
+    assert ".player-bar.classic .progress-track:focus-visible" in css
 
 
 # ---------------------------------------------------------------------------
@@ -155,13 +160,12 @@ def test_classic_html_has_classic_class():
     assert "player-bar classic" in page
 
 
-def test_classic_html_has_inline_range():
+def test_classic_html_has_core_seekbar():
     page = _page()
-    assert 'id="progress-bar"' in page
-    # Classic mode now has waveform-canvas for canvas-based progress drawing (pre-waveform placeholder)
-    assert 'id="waveform-canvas"' in page
-    # Classic mode now has progress-track for sprite sheet preview support
-    assert 'id="progress-track"' in page
+    assert 'id="progress-bar"' not in page  # range input replaced by core seekbar
+    assert 'class="progress-track ht-pl-seek"' in page
+    assert '<div class="ht-pl-wave"><canvas id="waveform-canvas"' in page
+    assert 'class="ht-pl-handle"' in page
 
 
 def test_classic_html_has_controls():
@@ -202,11 +206,13 @@ def test_waveform_html_has_canvas():
     assert 'id="waveform-canvas"' in page
 
 
-def test_waveform_html_has_thumb_preview():
-    page = _page()
-    assert 'id="thumb-preview"' in page
-    assert 'id="thumb-canvas"' in page
-    assert 'id="thumb-time"' in page
+def test_scrub_preview_uses_core_block():
+    """Sprite/time hover = core scrubPreview, created inside #progress-track at runtime."""
+    page = _page(media="video")
+    assert 'id="thumb-preview"' not in page
+    ts = _webui_src("spritePreview.ts")
+    assert "createScrubPreview" in ts
+    assert 'apiUrl("sprites")' in ts
 
 
 def test_waveform_html_video_page():
@@ -231,7 +237,7 @@ def test_classic_js_has_no_waveform_data():
     assert "_abort" in ts
     assert "AbortController" in ts
     # Waveform comes from the server API, not the audio file itself
-    assert "apiUrl('waveform')" in js
+    assert 'apiUrl("waveform")' in ts
     assert 'waveform: "/waveform"' in js
 
 
@@ -245,7 +251,7 @@ def test_classic_js_has_core_player():
     js = _js()
     assert "playTrack" in js
     assert "fmtTime" in js
-    assert "progressBar" in js
+    assert "progressTrack" in js
 
 
 # ---------------------------------------------------------------------------
@@ -281,7 +287,7 @@ def test_waveform_js_calls_generate_on_play():
 
 def test_render_media_page_basic_elements():
     page = _page()
-    assert 'id="progress-bar"' in page
+    assert 'id="progress-track"' in page
     assert 'id="btn-play"' in page
     assert 'id="folder-grid"' in page
 
@@ -2030,8 +2036,8 @@ class TestPlayerBugfixes2026_06:
 
     def test_js_has_pointer_based_track_seek(self):
         """Seeking must work via tap/drag on the whole track (touch fix)."""
-        ts = _webui_src("timeline.ts")
-        assert "initTrackSeek" in ts
+        assert "createSeekbar" in _webui_src("timeline.ts")
+        ts = _webui_src("player/seekbar.ts")
         assert "setPointerCapture" in ts
         assert "pointerdown" in ts
 

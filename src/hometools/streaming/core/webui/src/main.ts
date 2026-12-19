@@ -9,6 +9,7 @@ import "./styles/tableView.css";
 import "./styles/trackList.css";
 import "./styles/videoOverlay.css";
 import "./styles/sidebar.css";
+import "./styles/player.css";
 import { startApp } from "./app";
 import { installClickGuard } from "./clickGuard";
 import { installHoverPreview } from "./hoverPreview";

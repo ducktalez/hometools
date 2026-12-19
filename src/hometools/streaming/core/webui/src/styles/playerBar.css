@@ -171,21 +171,12 @@
   cursor: pointer;
   touch-action: none;
 }
-.player-bar.classic .waveform-canvas {
-  display: block; width: 100%; height: 100%; border-radius: 5px;
-}
-.player-bar.classic input[type=range] {
-  -webkit-appearance: none; appearance: none;
-  position: absolute; top: 0; left: 0;
-  width: 100%; height: 100%; opacity: 0;
-  cursor: pointer; margin: 0; z-index: 2;
-  background: transparent;
-}
-.player-bar.classic input[type=range]::-webkit-slider-thumb {
-  -webkit-appearance: none; width: 1px; height: 1px; background: transparent;
-}
-
+.player-bar.classic .progress-track:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.player-bar.classic .progress-track .ht-pl-progress { border-radius: 5px 0 0 5px; }
+/* Peaks drawn (audio): bars carry played/buffered colour, seekbar fill hidden. */
+.player-bar.classic .progress-track.has-wave .ht-pl-progress,
+.player-bar.classic .progress-track.has-wave .ht-pl-buffered { display: none; }
 .waveform-canvas {
-  display: block; width: 100%; height: 100%; border-radius: 4px;
+  display: block; width: 100%; height: 100%; border-radius: 5px;
 }
 

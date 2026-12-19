@@ -23,6 +23,7 @@ export const ENDPOINTS = {
   bpmAdjust: "/bpm/adjust",
   bpmSet: "/bpm/set",
   waveform: "/waveform",
+  sprites: "/sprites",
 } as const;
 
 export type Endpoint = keyof typeof ENDPOINTS;

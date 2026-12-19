@@ -21,6 +21,7 @@ import {
 import { asSpriteMeta, scrubLeft, spriteFrameRect } from "../src/player/scrubPreview";
 import { controlsHtml, parseVolume } from "../src/player/controls";
 import { seekFraction } from "../src/player/time";
+import { keySeekTarget } from "../src/player/seekbar";
 import { bubbleHtml, chipHtml, markHtml, pillHtml } from "../src/player/moments/lane";
 import { editorHtml } from "../src/player/moments/editor";
 import { INTRO_SKIP_KEY, loadIntroSkip, saveIntroSkip } from "../src/player/introSkip";
@@ -146,6 +147,18 @@ describe("scrub preview + seekbar + controls", () => {
     expect(seekFraction(-5, 0, 200)).toBe(0);
     expect(seekFraction(500, 0, 200)).toBe(1);
     expect(seekFraction(50, 0, 0)).toBe(0);
+  });
+  it("keySeekTarget: arrows/page/home/end, clamped", () => {
+    expect(keySeekTarget("ArrowRight", 10, 100, 5)).toBe(15);
+    expect(keySeekTarget("ArrowLeft", 2, 100, 5)).toBe(0);
+    expect(keySeekTarget("ArrowUp", 98, 100, 5)).toBe(100);
+    expect(keySeekTarget("PageDown", 50, 100, 5)).toBe(20);
+    expect(keySeekTarget("PageUp", 50, 100, 5)).toBe(80);
+    expect(keySeekTarget("Home", 50, 100, 5)).toBe(0);
+    expect(keySeekTarget("End", 50, 100, 5)).toBe(100);
+    expect(keySeekTarget("a", 50, 100, 5)).toBeNull();
+    expect(keySeekTarget("ArrowRight", 50, 0, 5)).toBeNull();
+    expect(keySeekTarget("ArrowRight", 50, 100, 0)).toBeNull();
   });
   it("parseVolume", () => {
     expect(parseVolume('{"v":0.5,"m":true}')).toEqual({ v: 0.5, m: true });

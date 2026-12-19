@@ -1,9 +1,13 @@
 /**
- * (`GET <api>/waveform?path=`), never from decoding the audio client-side.
- * `drawWaveform(frac)` / `generateWaveform(url, relPath)` through window.
+ * Audio waveform = peaks layer inside the core seekbar's `.ht-pl-wave` slot.
+ * Peaks come from the server (`GET <api>/waveform?path=`), never from
+ * decoding audio client-side. Progress fill/handle = seekbar; this canvas
+ * only colours bars (played / buffered / ahead). Host gets `.has-wave`
+ * while peaks are drawn (CSS hides the seekbar's own fill then).
  */
 
-import { inSpans, splitSpans, type Span } from "./player/buffered";
+import { inSpans, type Span } from "./player/buffered";
+import { apiUrl } from "./apiPaths";
 
 export interface WaveformPeaks {
   left: number[];
@@ -14,13 +18,12 @@ export interface WaveformPeaks {
 export interface WaveformHooks {
   canvas: HTMLCanvasElement | null;
   isAudioMode: boolean;
-  apiPath: string; // e.g. "/api/audio/waveform"
-  /** Current playback fraction 0..1 (player fallback when no peaks drawn yet). */
+  /** Current playback fraction 0..1 (redraw after peaks load / resize). */
   currentFraction(): number;
-  /** Fraction used on window resize (progress bar value/max). */
-  resizeFraction(): number;
   /** Buffered spans (fractions). Missing/empty = unknown: played part full accent. */
   bufferedSpans?(): Span[] | null;
+  /** Peaks drawn yes/no (host toggles `.has-wave`). */
+  onPeaks?(on: boolean): void;
 }
 
 /** Normalise the API payload: stereo (`peaks_l`/`peaks_r`) or legacy mono (`peaks`). */
@@ -40,6 +43,7 @@ let _ctx: CanvasRenderingContext2D | null = null;
 let _peaks: WaveformPeaks | null = null;
 let _abort: AbortController | null = null;
 let _resizeCleanup: (() => void) | null = null;
+let _shown: boolean | null = null;
 
 function accentColor(): string {
   try {
@@ -49,23 +53,28 @@ function accentColor(): string {
   }
 }
 
+function setShown(on: boolean): void {
+  if (_shown === on) return;
+  _shown = on;
+  if (_h && _h.onPeaks) _h.onPeaks(on);
+}
+
 export function drawWaveform(progress: number): void {
   const h = _h;
   const canvas = h && h.canvas;
   const ctx = _ctx;
   if (!h || !canvas || !ctx) return;
+  const pk = h.isAudioMode ? _peaks : null;
+  setShown(!!pk);
   const W = canvas.offsetWidth || 600;
   const H = canvas.offsetHeight || 28;
   canvas.width = W;
   canvas.height = H;
   ctx.clearRect(0, 0, W, H);
+  if (!pk) return;
   const accent = accentColor();
   const prog = progress || 0;
   const cy = H / 2;
-  const playedW = W * prog;
-  const pk = h.isAudioMode ? _peaks : null;
-  const hasStereo = !!(pk && pk.right);
-  const hasMono = !!(pk && !pk.right);
   let spans: Span[] | null = null;
   try {
     spans = h.bufferedSpans ? h.bufferedSpans() : null;
@@ -73,64 +82,36 @@ export function drawWaveform(progress: number): void {
     spans = null;
   }
   const useBuf = !!(spans && spans.length);
-
-  /* Layer 1: base progress indicator (+ buffered spans) */
-  if (hasStereo) {
+  const segs = pk.left.length;
+  const slotW = W / segs;
+  const gapW = Math.max(0.5, slotW * 0.15);
+  const bW = Math.max(1, slotW - gapW);
+  if (pk.right) {
     ctx.fillStyle = "rgba(255,255,255,0.12)";
     ctx.fillRect(0, cy - 0.5, W, 1);
+    const maxH = cy - 1;
+    for (let i = 0; i < segs; i++) {
+      const x = i * slotW;
+      const played = i < prog * segs;
+      const buf = useBuf && spans ? inSpans(spans, (i + 0.5) / segs) : played;
+      ctx.globalAlpha = buf ? (played ? 0.72 : 0.42) : 0.28;
+      ctx.fillStyle = buf ? accent : "#999";
+      const lh = Math.max(1, pk.left[i] * maxH);
+      ctx.fillRect(x, cy - lh, bW, lh);
+      const rh = Math.max(1, pk.right[i] * maxH);
+      ctx.fillRect(x, cy, bW, rh);
+    }
   } else {
-    ctx.fillStyle = "#333";
-    ctx.fillRect(0, cy - 2.5, W, 5);
-    if (useBuf && spans) {
-      const sp = splitSpans(spans, prog);
-      ctx.fillStyle = accent;
-      ctx.globalAlpha = 0.35;
-      for (const [s, e] of sp.ahead) ctx.fillRect(W * s, cy - 2.5, W * (e - s), 5);
-      ctx.globalAlpha = 1;
-      for (const [s, e] of sp.played) ctx.fillRect(W * s, cy - 2.5, W * (e - s), 5);
-    } else if (playedW > 0) {
-      ctx.fillStyle = accent;
-      ctx.fillRect(0, cy - 2.5, playedW, 5);
+    const maxBH = H * 0.88;
+    for (let i = 0; i < segs; i++) {
+      const bh = Math.max(2, pk.left[i] * maxBH);
+      const played = i < prog * segs;
+      ctx.globalAlpha = played ? 0.72 : 0.28;
+      ctx.fillStyle = played ? accent : "#999";
+      ctx.fillRect(i * slotW, cy - bh / 2, bW, bh);
     }
   }
-
-  /* Layer 2: amplitude bars */
-  if (pk && (hasStereo || hasMono)) {
-    const segs = pk.left.length;
-    const slotW = W / segs;
-    const gapW = Math.max(0.5, slotW * 0.15);
-    const bW = Math.max(1, slotW - gapW);
-    if (hasStereo && pk.right) {
-      const maxH = cy - 1;
-      for (let i = 0; i < segs; i++) {
-        const x = i * slotW;
-        const played = i < prog * segs;
-        const buf = useBuf && spans ? inSpans(spans, (i + 0.5) / segs) : played;
-        ctx.globalAlpha = buf ? (played ? 0.72 : 0.42) : 0.28;
-        ctx.fillStyle = buf ? accent : "#999";
-        const lh = Math.max(1, pk.left[i] * maxH);
-        ctx.fillRect(x, cy - lh, bW, lh);
-        const rh = Math.max(1, pk.right[i] * maxH);
-        ctx.fillRect(x, cy, bW, rh);
-      }
-    } else {
-      const maxBH = H * 0.88;
-      for (let i = 0; i < segs; i++) {
-        const bh = Math.max(2, pk.left[i] * maxBH);
-        ctx.globalAlpha = i < prog * segs ? 0.38 : 0.22;
-        ctx.fillStyle = "#fff";
-        ctx.fillRect(i * slotW, cy - bh / 2, bW, bh);
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-
-  /* Layer 3: playhead dot */
-  const px = Math.max(6, Math.min(W - 6, playedW));
-  ctx.fillStyle = "#fff";
-  ctx.beginPath();
-  ctx.arc(px, cy, 6, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.globalAlpha = 1;
 }
 
 export function generateWaveform(_url: string, relativePath?: string): void {
@@ -143,7 +124,7 @@ export function generateWaveform(_url: string, relativePath?: string): void {
   drawWaveform(0);
   if (!relativePath) return;
   try {
-    fetch(h.apiPath + "?path=" + encodeURIComponent(relativePath), { signal })
+    fetch(apiUrl("waveform") + "?path=" + encodeURIComponent(relativePath), { signal })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         const pk = parseWaveformPeaks(data);
@@ -167,6 +148,7 @@ export function destroyWaveform(): void {
   if (_abort) _abort.abort();
   _abort = null;
   _peaks = null;
+  _shown = null;
 }
 
 /** Wire canvas + initial draw + redraw on resize. Re-init safe. */
@@ -175,8 +157,7 @@ export function initWaveform(h: WaveformHooks): void {
   _h = h;
   _ctx = h.canvas ? h.canvas.getContext("2d") : null;
   drawWaveform(0);
-  const onResize = () => drawWaveform(h.resizeFraction());
+  const onResize = () => drawWaveform(h.currentFraction());
   window.addEventListener("resize", onResize);
   _resizeCleanup = () => window.removeEventListener("resize", onResize);
 }
-

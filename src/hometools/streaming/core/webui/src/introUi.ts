@@ -6,6 +6,7 @@
 
 import { parseIntro, introButtonMode, patchIntroLocal } from "./intro";
 import { getState } from "./stateBridge";
+import { apiUrl } from "./apiPaths";
 
 export interface IntroUiHooks {
   player: HTMLMediaElement;
@@ -13,7 +14,6 @@ export interface IntroUiHooks {
   button: HTMLElement | null;
   enabled: boolean;
   isVideoMode: boolean;
-  apiPath: string;
   getProgressPath(): string;
   fmtTime(sec: number): string;
   toast(msg: string): void;
@@ -73,7 +73,7 @@ function saveIntroMarker(start: number, end: number): void {
   const st = getState();
   if (st) patchIntroLocal([st.allItems, st.filteredItems], relPath, _start, _end);
   try {
-    fetch(h.apiPath, {
+    fetch(apiUrl("intro"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ path: relPath, start: _start, end: _end }),

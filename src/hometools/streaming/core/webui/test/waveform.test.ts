@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { initApiPaths } from "../src/apiPaths";
 import { parseWaveformPeaks, initWaveform, generateWaveform, drawWaveform, destroyWaveform } from "../src/waveform";
 
 afterEach(() => {
@@ -25,6 +26,7 @@ describe("parseWaveformPeaks", () => {
 });
 
 function setup(audio = true) {
+  initApiPaths("/api/audio/items");
   const calls: string[] = [];
   const ctx = new Proxy(
     { fillStyle: "", globalAlpha: 1 } as Record<string, unknown>,
@@ -41,41 +43,55 @@ function setup(audio = true) {
   });
   vi.stubGlobal("document", { documentElement: {} });
   vi.stubGlobal("getComputedStyle", () => ({ getPropertyValue: () => " #f00 " }));
-  const frac = { cur: 0.25, rs: 0.5 };
+  const frac = { cur: 0.25 };
+  const shown: boolean[] = [];
   initWaveform({
     canvas: canvas as never,
     isAudioMode: audio,
-    apiPath: "/api/audio/waveform",
     currentFraction: () => frac.cur,
-    resizeFraction: () => frac.rs,
+    onPeaks: (on) => shown.push(on),
   });
-  return { calls, canvas, resize, frac };
+  return { calls, canvas, resize, frac, shown };
 }
 
+function stubPeaks(data: unknown = { peaks_l: [0.5, 1], peaks_r: [0.2, 0.4] }) {
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(data) })));
+}
+
+const rects = (c: { calls: string[] }) => c.calls.filter((x) => x.startsWith("fillRect")).length;
+
 describe("waveform draw / generate", () => {
-  it("initial draw sizes canvas and draws playhead only", () => {
+  it("initial draw sizes canvas, no peaks -> only clear", () => {
     const c = setup();
     expect(c.canvas.width).toBe(100);
     expect(c.canvas.height).toBe(20);
-    expect(c.calls.some((x) => x.startsWith("arc:"))).toBe(true);
-    // no peaks -> no bar loop; only 1 base rect (track) and no played rect at 0
-    expect(c.calls.filter((x) => x.startsWith("fillRect")).length).toBe(1);
+    expect(c.calls.some((x) => x.startsWith("clearRect"))).toBe(true);
+    expect(rects(c)).toBe(0);
+    expect(c.shown).toEqual([false]);
   });
 
-  it("generate fetches peaks and redraws bars with current fraction", async () => {
+  it("generate fetches peaks via apiUrl and draws bars", async () => {
     const c = setup();
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ peaks_l: [0.5, 1], peaks_r: [0.2, 0.4] }) }))
-    );
+    stubPeaks();
     c.calls.length = 0;
     generateWaveform("u", "A/b.mp3");
     await new Promise((r) => setTimeout(r, 0));
     expect((fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][0]).toBe(
       "/api/audio/waveform?path=A%2Fb.mp3"
     );
-    // generate() clears first (1 base rect), then stereo redraw: centre line + 2 bars * (left + right)
-    expect(c.calls.filter((x) => x.startsWith("fillRect")).length).toBe(1 + 1 + 4);
+    // stereo: centre line + 2 bars * (left + right)
+    expect(rects(c)).toBe(1 + 4);
+    expect(c.shown).toEqual([false, true]);
+  });
+
+  it("mono peaks: one rect per bar", async () => {
+    const c = setup();
+    stubPeaks({ peaks: [0.1, 0.2, 0.3] });
+    generateWaveform("u", "x");
+    await new Promise((r) => setTimeout(r, 0));
+    c.calls.length = 0;
+    drawWaveform(0.5);
+    expect(rects(c)).toBe(3);
   });
 
   it("no relPath -> no fetch", () => {
@@ -94,24 +110,29 @@ describe("waveform draw / generate", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
-  it("failed fetch keeps no peaks (still draws)", async () => {
+  it("failed fetch keeps no peaks (canvas empty)", async () => {
     const c = setup();
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: false })));
     generateWaveform("u", "x");
     await new Promise((r) => setTimeout(r, 0));
     c.calls.length = 0;
     drawWaveform(0.5);
-    // mono-style base track + played rect, no bars
-    expect(c.calls.filter((x) => x.startsWith("fillRect")).length).toBe(2);
+    expect(rects(c)).toBe(0);
+    expect(c.shown).toEqual([false]);
   });
 
-  it("resize redraws with resizeFraction", () => {
+  it("resize redraws with currentFraction", async () => {
     const c = setup();
+    stubPeaks({ peaks: [0.5, 0.5, 0.5, 0.5] });
+    generateWaveform("u", "x");
+    await new Promise((r) => setTimeout(r, 0));
+    const styles: string[] = [];
     c.calls.length = 0;
+    c.frac.cur = 0.5;
+    const ctx = (c.canvas.getContext() as Record<string, unknown>);
+    const orig = ctx.fillRect;
+    ctx.fillRect = (...a: unknown[]) => { styles.push(String(ctx.fillStyle)); (orig as (...b: unknown[]) => void)(...a); };
     c.resize[0]();
-    // played rect present => fraction .5 used
-    expect(c.calls.filter((x) => x.startsWith("fillRect")).length).toBe(2);
+    expect(styles).toEqual(["#f00", "#f00", "#999", "#999"]);
   });
 });
-
-

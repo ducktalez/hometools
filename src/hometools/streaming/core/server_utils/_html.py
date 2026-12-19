@@ -527,13 +527,10 @@ def render_media_page(
     </div>
     <div class="progress-wrap">
       <span class="time-label"     id="time-cur">0:00</span>
-      <div class="progress-track" id="progress-track">
-        <canvas id="waveform-canvas" class="waveform-canvas"></canvas>
-        <input type="range" id="progress-bar" min="0" step="0.1" value="0" />
-        <div class="thumb-preview" id="thumb-preview">
-          <canvas id="thumb-canvas" width="160" height="90"></canvas>
-          <span class="thumb-time" id="thumb-time"></span>
-        </div>
+      <div class="progress-track ht-pl-seek" id="progress-track" aria-label="Position">
+        <div class="ht-pl-wave"><canvas id="waveform-canvas" class="waveform-canvas"></canvas></div>
+        <div class="ht-pl-buffered"></div><div class="ht-pl-progress"></div>
+        <div class="ht-pl-marks"></div><div class="ht-pl-handle"></div><div class="ht-pl-over"></div>
       </div>
       <span class="time-label end" id="time-dur">0:00</span>
     </div>

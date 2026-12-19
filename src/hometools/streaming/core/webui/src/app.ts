@@ -39,7 +39,7 @@ import { initQueueController } from "./queueController";
 import { createRouter } from "./router";
 import { initNavButtons } from "./navHistory";
 import { createSearchFilterWiring } from "./searchFilterWiring";
-import { initSpritePreview, loadSpriteData as loadSpriteDataImpl } from "./spritePreview";
+import { hideScrub, initSpritePreview, loadSpriteData as loadSpriteDataImpl, showScrub } from "./spritePreview";
 import { initSwipeGestures } from "./swipe";
 import { initTabResume } from "./tabResume";
 import { initTimeline } from "./timeline";
@@ -81,7 +81,6 @@ export function startApp(): void {
   var SHUFFLE_ENABLED = !!CFG.enableShuffle;
   var REPEAT_ENABLED = !!CFG.enableRepeat;
   var SKIP_INTRO_ENABLED = !!CFG.enableSkipIntro;
-  var INTRO_API_PATH = apiUrl('intro');
   var RATING_WRITE_ENABLED = !!CFG.enableRatingWrite;
   var MIN_RATING_THRESHOLD = CFG.minRating || 0;
   var _effectiveThreshold = computeEffectiveThreshold(MIN_RATING_THRESHOLD, RATING_WRITE_ENABLED);
@@ -156,7 +155,7 @@ export function startApp(): void {
   var btnRepeat    = _dom.btnRepeat;
   var trackList    = _dom.trackList;
   var playerThumb  = _dom.playerThumb;
-  var progressBar  = _dom.progressBar;
+  var progressTrack = _dom.progressTrack;
   var timeCur      = _dom.timeCur;
   var timeDur      = _dom.timeDur;
   var searchInput  = _dom.searchInput;
@@ -209,7 +208,6 @@ export function startApp(): void {
   
   
 
-  var progressTrack  = document.getElementById('progress-track');
   var isAudioMode    = player.tagName === 'AUDIO';
   var isVideoMode    = player.tagName === 'VIDEO';
 
@@ -240,7 +238,6 @@ export function startApp(): void {
   initIntroUi({
     player: player, button: videoSkipIntroBtn,
     enabled: SKIP_INTRO_ENABLED, isVideoMode: isVideoMode,
-    apiPath: INTRO_API_PATH,
     getProgressPath: function() { return getProgressPath(); },
     fmtTime: fmtTime, toast: function(m: any) { showToast(m); }
   });
@@ -326,22 +323,17 @@ export function startApp(): void {
   initWaveform({
     canvas: document.getElementById('waveform-canvas') as HTMLCanvasElement | null,
     isAudioMode: isAudioMode,
-    apiPath: apiUrl('waveform'),
-    currentFraction: function() { return player.duration > 0 ? player.currentTime / player.duration : 0; },
-    resizeFraction: function() { return progressBar && progressBar.max > 0 ? progressBar.value / progressBar.max : 0; },
-    bufferedSpans: function() { return bufferedSpans(player.buffered, isFinite(player.duration) ? player.duration : _pb.itemDuration); }
+    currentFraction: function() {
+      var d = isFinite(player.duration) ? player.duration : _pb.itemDuration;
+      return d > 0 ? player.currentTime / d : 0;
+    },
+    bufferedSpans: function() { return bufferedSpans(player.buffered, isFinite(player.duration) ? player.duration : _pb.itemDuration); },
+    onPeaks: function(on: boolean) { if (progressTrack) progressTrack.classList.toggle('has-wave', on); }
   });
   function generateWaveform(url?: any, relativePath?: any): any { generateWaveformImpl(url, relativePath); }
 
   
-  initSpritePreview({
-    player: player, isVideoMode: isVideoMode,
-    track: progressTrack,
-    preview: document.getElementById('thumb-preview'),
-    canvas: document.getElementById('thumb-canvas') as HTMLCanvasElement | null,
-    timeEl: document.getElementById('thumb-time'),
-    fmtTime: fmtTime
-  });
+  initSpritePreview({ isVideoMode: isVideoMode, track: progressTrack });
   function loadSpriteData(relativePath?: any): any { loadSpriteDataImpl(relativePath); }
 
 
@@ -687,9 +679,10 @@ export function startApp(): void {
   });
   
   initTimeline({
-    player: player, progressBar: progressBar, timeCur: timeCur, timeDur: timeDur,
+    player: player, timeCur: timeCur, timeDur: timeDur,
     track: progressTrack, isVideoPlayer: isVideoPlayer, crossfadeDuration: CROSSFADE_DURATION,
     fmtTime: fmtTime,
+    onHover: showScrub, onLeave: hideScrub,
     getItemDuration: function() { return _pb.itemDuration; },
     setItemDuration: function(d: any) { _pb.itemDuration = d; },
     saveProgressNow: saveProgressNow, saveProgressDebounced: saveProgressDebounced,

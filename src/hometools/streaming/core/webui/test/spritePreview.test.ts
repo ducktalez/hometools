@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { initSpritePreview, loadSpriteData, spriteFrameRect, type SpriteMeta } from "../src/spritePreview";
+import { initApiPaths } from "../src/apiPaths";
+import {
+  destroySpritePreview,
+  hideScrub,
+  initSpritePreview,
+  loadSpriteData,
+  showScrub,
+  spriteFrameRect,
+  type SpriteMeta,
+} from "../src/spritePreview";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -17,78 +26,84 @@ describe("spriteFrameRect", () => {
 });
 
 function setup(video = true) {
-  const h: Record<string, (e: unknown) => void> = {};
-  const classes = new Set<string>();
+  initApiPaths("/api/video/items");
   const drawImage = vi.fn();
-  const track = {
-    addEventListener: (e: string, f: (e: unknown) => void) => (h[e] = f),
-    getBoundingClientRect: () => ({ left: 100, width: 200 }),
-  };
-  const preview = { style: {} as Record<string, string>, classList: { add: (c: string) => classes.add(c), remove: (c: string) => classes.delete(c) } };
+  const classes = new Set<string>();
   const canvas = { width: 0, height: 0, getContext: () => ({ drawImage }) };
-  const timeEl = { textContent: "" };
-  const player = { duration: 100 };
-  initSpritePreview({
-    player: player as never,
-    isVideoMode: video,
-    track: track as never,
-    preview: preview as never,
-    canvas: canvas as never,
-    timeEl: timeEl as never,
-    fmtTime: (s) => "t" + Math.round(s),
-  });
-  return { h, classes, drawImage, preview, canvas, timeEl };
+  const label = { textContent: "" };
+  const box = {
+    hidden: true,
+    offsetWidth: 0,
+    style: {} as Record<string, string>,
+    classList: { toggle: (c: string, on: boolean) => (on ? classes.add(c) : classes.delete(c)), remove: (c: string) => classes.delete(c) },
+    querySelector: (q: string) => (q === "canvas" ? canvas : label),
+    remove: vi.fn(),
+  };
+  let inserted = false;
+  const imgs: Array<{ onload?: () => void; src?: string }> = [];
+  const track = {
+    querySelector: () => (inserted ? box : null),
+    insertAdjacentHTML: () => (inserted = true),
+    ownerDocument: {
+      defaultView: {
+        Image: function (this: { onload?: () => void; src?: string }) {
+          imgs.push(this);
+        },
+      },
+    },
+  };
+  initSpritePreview({ isVideoMode: video, track: track as never });
+  return { box, classes, drawImage, label, imgs };
 }
 
-async function loadMeta() {
-  const imgs: Array<{ onload?: () => void; src?: string }> = [];
-  vi.stubGlobal("Image", function (this: { onload?: () => void; src?: string }) {
-    imgs.push(this);
-  });
+async function loadMeta(c: ReturnType<typeof setup>, rel = "S/a.mp4") {
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(meta) })));
-  loadSpriteData("S/a.mp4");
+  loadSpriteData(rel);
   await new Promise((r) => setTimeout(r, 0));
-  imgs[0].onload!();
-  return imgs[0];
+  const img = c.imgs[c.imgs.length - 1];
+  img.onload!();
+  return img;
 }
 
 describe("spritePreview", () => {
-  it("mousemove before sprite loaded: nothing", () => {
+  afterEach(() => destroySpritePreview());
+
+  it("before sprite: time label only", () => {
     const c = setup();
-    c.h.mousemove({ clientX: 150 });
-    expect(c.classes.has("visible")).toBe(false);
+    showScrub(50, 100, 200);
+    expect(c.box.hidden).toBe(false);
+    expect(c.label.textContent).toBe("0:50");
+    expect(c.classes.has("has-img")).toBe(false);
   });
 
-  it("after load: shows preview, time, draws frame; leave hides", async () => {
+  it("after load: sprite frame drawn, hide hides", async () => {
     const c = setup();
-    const img = await loadMeta();
+    const img = await loadMeta(c);
+    expect((fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][0]).toBe("/api/video/sprites?path=S%2Fa.mp4");
     expect(img.src).toBe("/thumb?path=S%2Fa.mp4&size=sprite");
-    c.h.mousemove({ clientX: 200 }); // ratio .5 -> 50s -> idx 5 -> col0,row1
-    expect(c.classes.has("visible")).toBe(true);
-    expect(c.preview.style.left).toBe("50%");
-    expect(c.timeEl.textContent).toBe("t50");
+    showScrub(50, 100, 200); // 50s -> idx 5 -> col0,row1
+    expect(c.classes.has("has-img")).toBe(true);
     expect(c.drawImage).toHaveBeenCalledWith(img, 0, 90, 160, 90, 0, 0, 160, 90);
-    c.h.mouseleave({});
-    expect(c.classes.has("visible")).toBe(false);
+    hideScrub();
+    expect(c.box.hidden).toBe(true);
   });
 
   it("new loadSpriteData resets previous sprite", async () => {
     const c = setup();
-    await loadMeta();
+    await loadMeta(c);
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: false })));
     loadSpriteData("S/b.mp4");
-    c.h.mousemove({ clientX: 200 });
-    expect(c.classes.has("visible")).toBe(false);
+    showScrub(50, 100, 200);
+    expect(c.classes.has("has-img")).toBe(false);
   });
 
-  it("audio mode: no listeners, no fetch", () => {
+  it("audio mode: no fetch, time label still works", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const c = setup(false);
-    expect(c.h.mousemove).toBeUndefined();
     loadSpriteData("x");
     expect(fetchMock).not.toHaveBeenCalled();
+    showScrub(5, 10, 200);
+    expect(c.label.textContent).toBe("0:05");
   });
 });
-
-

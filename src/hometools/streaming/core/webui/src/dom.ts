@@ -16,7 +16,7 @@ const BY_ID = {
   playerArtist: "player-artist",
   playerThumb: "player-thumb",
   playerBarActions: "player-bar-actions",
-  progressBar: "progress-bar",
+  progressTrack: "progress-track",
   timeCur: "time-cur",
   timeDur: "time-dur",
   searchInput: "search-input",

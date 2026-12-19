@@ -304,7 +304,12 @@ Details + usage: `webui/README.md`.
   `moments/model.ts` (pure: spans, `dragPin`, `activeMoment`, bubble layout,
   `introSkipTarget`), `moments/lane.ts` (bubbles/lollipop pins/chips),
   `moments/editor.ts`. Moment I/O via `MomentActions{patch, remove, seek}`.
-  Used by organizer; audio/video/channel not yet (IMPLEMENTATION_PLAN).
+  Audio/video player bar (shared `_html.py` markup): `#progress-track` =
+  core seekbar (`timeline.ts`, `keyStep` = focusable slider) + scrub
+  (`spritePreview.ts`, video sprites via `<api>/sprites`, audio time only) +
+  waveform canvas in `.ht-pl-wave` (`waveform.ts`, `.has-wave` hides seekbar
+  fill); transport buttons stay own (`playerControls.ts`). Moments: organizer
+  only; channel not migrated (live only).
 - **CSS:** `src/styles/*.css`, one stylesheet linked by `_static.py`.
 - **Nav sidebar** (generic, `src/sidebar/` + `styles/sidebar.css`): Explorer/Spotify-style
   left tree, content right. `model.ts` (pure: `SidebarNode`/`SidebarSection`,
@@ -337,7 +342,7 @@ ONLY writer of header controls; the two view entry points
 view shows the same controls (incl. global search) and differs only in
 content/enabled state · **view hierarchy / audio-video boundary**: L1 header
 = shared core; L4 player = shared building blocks (`webui/src/player/`), layout per media,
-see `docs/IMPLEMENTATION_PLAN.md` "Core-Player-Migration" · kebab menu `_openCtxMenu()`
+see §7 "Core player" · kebab menu `_openCtxMenu()`
 (`ctxMenu.ts`) · playlists `playlists.py` +
 `playlistWiring.ts` · smart playlists `smart_playlists.py` +
 `smartPlaylist.ts` · queue `queue.ts` · tools panel `localStorage['ht-tools']`
@@ -392,7 +397,11 @@ write `file_rating.py` · app `server.py` · config `config.py::get_organizer_*`
 `webui/test/clipPreview.test.ts`.
 
 **Core player** (§7): `webui/src/player/` (`time`, `seekbar`, `buffered`, `scrubPreview`,
-`controls`, `introSkip`, `moments/{model,lane,editor}`) + `styles/player.css` ·
+`controls`, `introSkip`, `moments/{model,lane,editor}`) + `styles/player.css`
+(imported by `main.ts` + organizer) · audio/video player bar on core blocks:
+seekbar `timeline.ts`, scrub `spritePreview.ts` (`GET /api/video/sprites`),
+waveform slot `waveform.ts` (`GET /api/audio/waveform`) · tests
+`webui/test/{timeline,spritePreview,waveform}.test.ts` ·
 buffered-range display (loaded left = accent, loaded ahead = faint, gaps = base)
 `player/buffered.ts` + `seekbar.setBuffered` + `waveform.ts` (`bufferedSpans` hook,
 wired `app.ts`, redraw on `progress` in `timeline.ts`) · tests `webui/test/buffered.test.ts` ·
