@@ -22,8 +22,7 @@ function hooks(): CatalogFetchHooks {
     clearLocalDeleted: vi.fn(),
     resetRatingRefresh: vi.fn(),
     showFolderView: vi.fn(),
-    itemsUnder: () => [],
-    applyFilter: vi.fn(),
+    refreshView: vi.fn(),
     toast: vi.fn(),
   };
 }
@@ -44,7 +43,8 @@ describe("triggerSilentRefresh", () => {
     await tick();
     expect(s.allItems.length).toBe(2);
     expect(h.saveCache).toHaveBeenCalled();
-    expect(h.showFolderView).toHaveBeenCalled();
+    expect(h.refreshView).toHaveBeenCalled();
+    expect(h.showFolderView).not.toHaveBeenCalled();
   });
   it("no re-render when unchanged, still saves", async () => {
     installState({ allItems: [item("a")] });
@@ -53,7 +53,7 @@ describe("triggerSilentRefresh", () => {
     triggerSilentRefresh(h);
     await tick();
     expect(h.saveCache).toHaveBeenCalled();
-    expect(h.showFolderView).not.toHaveBeenCalled();
+    expect(h.refreshView).not.toHaveBeenCalled();
   });
   it("ignores loading/error payload", async () => {
     installState({ allItems: [item("a")] });
@@ -62,16 +62,6 @@ describe("triggerSilentRefresh", () => {
     triggerSilentRefresh(h);
     await tick();
     expect(h.saveCache).not.toHaveBeenCalled();
-  });
-  it("in playlist: re-filters with items under path", async () => {
-    const s = installState({ allItems: [item("a")], inPlaylist: true, currentPath: "f" });
-    stubFetch({ items: [item("f/x")] });
-    const h = hooks();
-    h.itemsUnder = () => [item("f/x")];
-    triggerSilentRefresh(h);
-    await tick();
-    expect(s.playlistItems.length).toBe(1);
-    expect(h.applyFilter).toHaveBeenCalled();
   });
 });
 
@@ -89,6 +79,7 @@ describe("refreshCatalog", () => {
     expect(f).toHaveBeenCalledWith("/api/audio/refresh", { method: "POST" });
     expect(h.saveCache).toHaveBeenCalled();
     expect(h.toast).toHaveBeenCalled();
+    expect(h.refreshView).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -102,6 +93,7 @@ describe("scheduleBackgroundRefresh", () => {
     await vi.advanceTimersByTimeAsync(5);
     expect(h.hideIndexingToast).toHaveBeenCalled();
     expect(h.saveCache).toHaveBeenCalled();
+    expect(h.refreshView).toHaveBeenCalledTimes(1);
     expect(s.allItems.length).toBe(1);
   });
   it("force is no-op without pending timer", () => {
@@ -142,7 +134,8 @@ describe("loadInitialCatalog", () => {
     expect(f).toHaveBeenCalledTimes(1);
     expect(s.allItems.length).toBe(2);
     expect(h.saveCache).toHaveBeenCalled();
-    expect(h.showFolderView).toHaveBeenCalledTimes(2);
+    expect(h.showFolderView).toHaveBeenCalledTimes(1);
+    expect(h.refreshView).toHaveBeenCalledTimes(1);
   });
   it("cache hit + offline server: cached items stay", async () => {
     const s = installState();
@@ -160,7 +153,8 @@ describe("loadInitialCatalog", () => {
     const r = await loadInitialCatalog(h);
     expect(h.showLoadingState).toHaveBeenCalled();
     expect(h.saveCache).toHaveBeenCalled();
-    expect(h.showFolderView).toHaveBeenCalled();
+    expect(h.refreshView).toHaveBeenCalled();
+    expect(h.showFolderView).not.toHaveBeenCalled();
     expect(h.hideIndexingToast).toHaveBeenCalled();
     expect(r.length).toBe(1);
     expect(s.allItems.length).toBe(1);

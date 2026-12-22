@@ -59,7 +59,8 @@ src/hometools/
 - **Index cache** — catalog build is expensive (filesystem scan + ffprobe),
   so each server keeps an in-memory + on-disk (`indexes/`) snapshot with a
   TTL (`HOMETOOLS_STREAM_INDEX_CACHE_TTL`). Only `POST /refresh` forces a
-  full rebuild.
+  full rebuild. Delete/move/rename patch the served items at once
+  (`IndexCache.remove_item` / `move_item`), also over a running build.
 - **Shadow cache (`.hometools-cache/`, `HOMETOOLS_CACHE_DIR`)** — mirrors the
   library layout for every *generated* artefact (thumbnails, waveforms,
   faststart/remux MP4s, index snapshots, issues, logs). Original media files
@@ -289,6 +290,16 @@ Details + usage: `webui/README.md`.
   `folderContents.ts`, `viewLocation.ts` (pure location model for header breadcrumb), `trackRows.ts`, `router.ts`, `navHistory.ts` (header back/forward buttons), `offlineDb.ts`, ...);
   pure ones take explicit params. `offlineDb.ts` name/version = contract with
   the SW in `_pwa.py`.
+- **View refresh:** after any catalog change (delete, move, gone track,
+  background/manual refresh) call `viewRefresh.ts::refreshCurrentView` (app:
+  `_refreshView`), never `showFolderView()`. Recomputes items of the open view
+  (folder, playlist, favorites, duplicates, all titles, search), keeps view,
+  playing index and scroll position.
+- **Removed tracks:** deleted/moved/gone files stay in the open list as
+  unplayable placeholder rows ("gelöscht" / "verschoben") until it is loaded
+  again (list reopened, catalog refresh, page reload). `removedItems.ts`:
+  rendered only, never in `playlistItems`/`filteredItems`; also owns the
+  `locallyDeletedPaths` marks that filter stale catalog responses.
 - **Icons:** `_svg.py` (`SVG_*`) is the single source; `_html.py` puts them in
   `#ht-config.icons` (key = suffix, e.g. `PLAY`, `FLAG_DE`). Inline-only icons
   stay in `app.ts` (`IC_*`).
@@ -346,7 +357,9 @@ see §7 "Core player" · kebab menu `_openCtxMenu()`
 (`ctxMenu.ts`) · playlists `playlists.py` +
 `playlistWiring.ts` · smart playlists `smart_playlists.py` +
 `smartPlaylist.ts` · queue `queue.ts` · tools panel `localStorage['ht-tools']`
-(tool mode + sub-options persist across reload) + `body.tool-*` · duplicate detection `dupeUtils.ts` · file mover
+(tool mode + sub-options persist across reload) + `body.tool-*` · duplicate detection `dupeUtils.ts`,
+list + panel `dupePanel.ts` (`DUPLICATES_ID`, URL `?view=duplicates` via `router.ts`) ·
+in-place refresh of the open view `viewRefresh.ts` · removed-track placeholders `removedItems.ts` · file mover
 `POST /api/audio/move-file` · file rename `POST /api/audio/rename-file`
 (same folder, extension fixed, audit `file_rename` + undo) · table inline edit
 (tools mode, audio) `inlineEdit.ts` + `trackListDelegation.ts::isSlowSecondClick`:

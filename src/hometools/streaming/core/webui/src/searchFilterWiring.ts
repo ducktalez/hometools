@@ -5,10 +5,11 @@
  * not matter).
  */
 
+import type { RemovedRow } from "./removedItems";
 import { getState } from "./stateBridge";
 import { getDom } from "./dom";
 import { globalSearch, exitGlobalSearch, type SearchViewHooks } from "./searchView";
-import { updateFilterChips, applyFilter, type FilterApplyHooks } from "./filterApply";
+import { updateFilterChips, applyFilter, computeFilteredItems, type FilterApplyHooks } from "./filterApply";
 import {
   renderFilterPopoverBody,
   closeFilterPopover,
@@ -278,6 +279,11 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
     exitGlobalSearch: () => exitGlobalSearch(searchHooks()),
     updateFilterChips: () => updateFilterChips(filterApplyHooks()),
     applyFilter: (force?: boolean) => applyFilter(force, filterApplyHooks()),
+    /** Same list `renderTracks` stores in `filteredItems` (debug-dimmed rows + placeholders excluded). */
+    computeFiltered: (): CatalogItem[] =>
+      computeFilteredItems(filterApplyHooks()).filter(
+        (t) => !(t as { _debugReason?: string })._debugReason && !(t as RemovedRow)._removed
+      ),
     renderFilterPopoverBody: () => renderFilterPopoverBody(popoverHooks()),
     closeFilterPopover,
     toggleFilterPopover: (btn: HTMLElement) => toggleFilterPopover(btn, popoverHooks()),

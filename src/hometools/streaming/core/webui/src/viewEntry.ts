@@ -11,6 +11,7 @@
  */
 
 import { getState } from "./stateBridge";
+import { clearPlaceholders } from "./removedItems";
 import { buildLocation, type ViewLocation } from "./viewLocation";
 
 export interface ViewDom {
@@ -90,6 +91,9 @@ export function enterTrackListView(opts: TrackListOpts | null | undefined, h: Vi
   const o = opts || {};
   const st = getState();
   const d = h.dom;
+  clearPlaceholders();
+  // skipFilter = search results; every other list leaves the search view.
+  if (st && !o.skipFilter) st.globalSearchActive = false;
   applyHeaderState({ title: o.title }, h);
 
   d.folderGrid.classList.add("view-hidden");

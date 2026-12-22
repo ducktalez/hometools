@@ -669,7 +669,7 @@ def create_app(
     register_todo_state_route(app, resolved_cache_dir, "video")
     register_audit_entries_route(app, resolved_audit_dir, "video")
     register_reveal_route(app, resolved_library_dir, "video", _resolve)
-    register_delete_file_route(app, resolved_library_dir, resolved_audit_dir, "video", _resolve, _video_index_cache.invalidate)
+    register_delete_file_route(app, resolved_library_dir, resolved_audit_dir, "video", _resolve, _video_index_cache.remove_item)
     register_progress_routes(app, resolved_cache_dir, "video")
     register_playlist_routes(app, resolved_cache_dir, "video")
     register_folder_order_routes(app, resolved_cache_dir, "video")

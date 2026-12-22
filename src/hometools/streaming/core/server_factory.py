@@ -397,7 +397,7 @@ def register_delete_file_route(
     audit_dir: Path,
     media_type: str,
     resolver: Callable[[Path, str], Path],
-    on_changed: Callable[[], None],
+    on_deleted: Callable[[str], None],
 ) -> None:
     """``POST /api/<media>/delete-file`` (send to trash + audit entry)."""
     from fastapi import HTTPException
@@ -423,7 +423,7 @@ def register_delete_file_route(
             logging.getLogger(__name__).exception("Failed to delete file %s", file_path)
             raise HTTPException(status_code=500, detail=f"Delete failed: {exc}") from exc
         entry = log_file_delete(audit_dir, server=media_type, path=path, trash_path=trash_dest)
-        on_changed()
+        on_deleted(path)
         return {"ok": True, "entry_id": entry.entry_id}
 
     app.post(f"/api/{media_type}/delete-file")(_named(delete_file_ep, media_type, "delete_file"))

@@ -758,8 +758,7 @@ def create_app(
             new_path=new_relative,
         )
 
-        # Invalidate the index so the next request picks up the change
-        _audio_index_cache.invalidate()
+        _audio_index_cache.move_item(path, new_relative)
 
         return {"ok": True, "new_path": new_relative, "entry_id": entry.entry_id}
 
@@ -819,7 +818,7 @@ def create_app(
 
         new_relative = safe_resolve(target_file).relative_to(safe_resolve(resolved_library_dir)).as_posix()
         entry = log_file_rename(resolved_audit_dir, server="audio", old_path=path, new_path=new_relative)
-        _audio_index_cache.invalidate()
+        _audio_index_cache.move_item(path, new_relative)
         return {"ok": True, "new_path": new_relative, "entry_id": entry.entry_id}
 
     @app.get("/api/audio/recent")
@@ -939,7 +938,7 @@ def create_app(
             except Exception as exc:
                 raise HTTPException(status_code=500, detail=f"Move-back failed: {exc}") from exc
             mark_undone(resolved_audit_dir, entry_id)
-            _audio_index_cache.invalidate()
+            _audio_index_cache.move_item(new_path, old_path)
             return {"ok": True, "action": action, "restored_path": old_path}
 
         raise HTTPException(status_code=422, detail=f"Undo not supported for action '{action}'")
@@ -1027,7 +1026,7 @@ def create_app(
     register_todo_state_route(app, resolved_cache_dir, "audio")
     register_audit_entries_route(app, resolved_audit_dir, "audio")
     register_reveal_route(app, resolved_library_dir, "audio", resolve_audio_path)
-    register_delete_file_route(app, resolved_library_dir, resolved_audit_dir, "audio", resolve_audio_path, _audio_index_cache.invalidate)
+    register_delete_file_route(app, resolved_library_dir, resolved_audit_dir, "audio", resolve_audio_path, _audio_index_cache.remove_item)
     register_progress_routes(app, resolved_cache_dir, "audio")
     register_playlist_routes(app, resolved_cache_dir, "audio")
     register_folder_order_routes(app, resolved_cache_dir, "audio")

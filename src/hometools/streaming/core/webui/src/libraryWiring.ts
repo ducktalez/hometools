@@ -8,7 +8,7 @@ import { getState } from "./stateBridge";
 import { apiBase, apiUrl } from "./apiPaths";
 import { getDom } from "./dom";
 import { invalidateDupeIndex, ensureDupeIndex } from "./dupeState";
-import { openDupePanel, closeDupePanel, playDupeItem, playDuplicates } from "./dupePanel";
+import { collectDupeItems, openDupePanel, closeDupePanel, playDupeItem, playDuplicates } from "./dupePanel";
 import {
   deleteTrackFromList,
   deleteDuplicateFile,
@@ -60,7 +60,7 @@ export interface LibraryDeps {
   toast(msg: string): void;
   applyFilter(): void;
   markActive(): void;
-  showFolderView(): void;
+  refreshView(): void;
   showPlaylist(items: CatalogItem[], autoplay: boolean, startIdx: number): void;
   playTrack(idx: number): void;
   itemsUnder(path: string): CatalogItem[];
@@ -92,10 +92,8 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
         invalidateFolderCache();
       },
       saveCatalogCache: d.saveCatalogCache,
-      applyFilter: d.applyFilter,
-      showFolderView: d.showFolderView,
+      refreshView: d.refreshView,
       playTrack: d.playTrack,
-      itemsUnder: d.itemsUnder,
       progressRelPath: getProgressPath,
       showPausedIcon: () => {
         const b = getDom().btnPlay;
@@ -171,7 +169,7 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
     invalidateDupeMap,
     openDupePanel: openDupe,
     closeDupePanel,
-    playDuplicates(): void {
+    playDuplicates(allowEmpty?: boolean): void {
       const d = deps();
       playDuplicates(ensureDupeIndex(getState()?.allItems ?? []).map, {
         toast: d.toast,
@@ -179,7 +177,13 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
         destroyPlaylistDragDrop: d.destroyPlaylistDragDrop,
         enterTrackListView: d.enterTrackListView,
         rebuildShuffleQueue,
+        allowEmpty,
       });
+    },
+    duplicateItems(): { groups: number; items: CatalogItem[] } {
+      const all = getState()?.allItems ?? [];
+      const map = ensureDupeIndex(all).map;
+      return { groups: Object.keys(map).length, items: collectDupeItems(map, all) as unknown as CatalogItem[] };
     },
     deleteDuplicateFile: (i: number) => deleteDuplicateFile(i, opsHooks()),
     removeGoneTrack: (rp: string) => removeGoneTrack(rp, opsHooks()),

@@ -39,7 +39,7 @@ export function initPlaylistDragDrop(h: DragDropHooks): void {
 
   const trackList = document.getElementById("track-list");
   if (!trackList) return;
-  const items = trackList.querySelectorAll(".track-item:not(.missing-episode)");
+  const items = trackList.querySelectorAll(".track-item:not(.missing-episode):not(.removed-item)");
   if (items.length < 2) return;
 
   let dragItem: HTMLElement | null = null;
@@ -56,6 +56,7 @@ export function initPlaylistDragDrop(h: DragDropHooks): void {
 
   function getTrackItem(el: Element | null): HTMLElement | null {
     while (el && el !== trackList) {
+      if (el.classList && el.classList.contains("removed-item")) return null;
       if (el.classList && el.classList.contains("track-item")) return el as HTMLElement;
       el = el.parentElement;
     }
@@ -98,6 +99,10 @@ export function initPlaylistDragDrop(h: DragDropHooks): void {
     if (ghost) ghost.style.display = "none";
     const el = document.elementFromPoint(x, y);
     if (ghost) ghost.style.display = "";
+    if (el && el.closest(".removed-item")) {
+      clearDropIndicator();
+      return;
+    }
     let target = el ? getTrackItem(el) : null;
 
     if (!target) {
@@ -110,7 +115,7 @@ export function initPlaylistDragDrop(h: DragDropHooks): void {
       }
       const tlRect = trackList!.getBoundingClientRect();
       if (x >= tlRect.left && x <= tlRect.right && y >= tlRect.top && y <= tlRect.bottom) {
-        const visibleItems = trackList!.querySelectorAll(".track-item:not(.missing-episode):not(.dragging)");
+        const visibleItems = trackList!.querySelectorAll(".track-item:not(.missing-episode):not(.removed-item):not(.dragging)");
         if (visibleItems.length > 0) {
           const lastItem = visibleItems[visibleItems.length - 1] as HTMLElement;
           if (dropTarget !== lastItem) clearDropIndicator();
@@ -138,7 +143,10 @@ export function initPlaylistDragDrop(h: DragDropHooks): void {
       let nextSib = target.nextElementSibling as HTMLElement | null;
       while (
         nextSib &&
-        (!nextSib.classList.contains("track-item") || nextSib.classList.contains("missing-episode") || nextSib === dragItem)
+        (!nextSib.classList.contains("track-item") ||
+          nextSib.classList.contains("missing-episode") ||
+          nextSib.classList.contains("removed-item") ||
+          nextSib === dragItem)
       ) {
         nextSib = nextSib.nextElementSibling as HTMLElement | null;
       }

@@ -4,24 +4,25 @@
  * (_deleteTrackFromList, _deleteDuplicateFile, _removeGoneTrack,
  * moveFileToFolder). Player state via htState; `_deletePending` is private
  * here (only these functions read it); DOM/render side via hooks.
- * Optimistic marks go to `window._locallyDeletedPaths` (see catalogCache.ts).
+ * Removed files are marked + kept as placeholders via `removedItems.ts`.
  */
 
 import { getState } from "./stateBridge";
 import { apiUrl } from "./apiPaths";
-import { withoutPath, isBeforeIndex } from "./catalogQuery";
+import { indexOfPath, withoutPath } from "./catalogQuery";
 import { currentFolderOf } from "./pathUtils";
 import { saveRecentMoveTarget } from "./recentMoveTargets";
+import { nextIndexAfterRemoval } from "./viewRefresh";
+import { forgetRemoved, locallyDeletedPaths, preparePlaceholder } from "./removedItems";
 
 export interface LibraryOpsHooks {
   toast(msg: string): void;
   /** Dupe map + folder cache invalidation (app). */
   invalidateCaches(): void;
   saveCatalogCache(items: unknown[]): void;
-  applyFilter(): void;
-  showFolderView(): void;
+  /** Recompute the open view in place (`viewRefresh.ts`). */
+  refreshView(): void;
   playTrack(index: number): void;
-  itemsUnder(path: string): unknown[];
   progressRelPath(): string;
   /** Play button -> paused icon. */
   showPausedIcon(): void;
@@ -31,16 +32,28 @@ export interface LibraryOpsHooks {
 
 let deletePending: string | null = null;
 
-function locallyDeleted(): Record<string, boolean> {
-  const w = window as unknown as { _locallyDeletedPaths?: Record<string, boolean> };
-  return w._locallyDeletedPaths || (w._locallyDeletedPaths = {});
+function isCurrent(path: string): boolean {
+  const s = getState();
+  return !!s && s.filteredItems[s.currentIndex]?.relative_path === path;
 }
 
-/** currentIndex after a delete of `filteredIdx` (before re-render). */
-export function indexAfterDelete(currentIndex: number, filteredIdx: number, filteredLen: number): number {
-  if (currentIndex >= 0 && filteredIdx < currentIndex) return Math.max(0, currentIndex - 1);
-  if (filteredIdx === currentIndex && currentIndex >= filteredLen - 1) return Math.max(0, currentIndex - 1);
-  return currentIndex;
+/** Re-render with `path` out of the playable items; `advance` = it was playing, go on with its successor. */
+function refreshAfterRemoval(path: string, advance: boolean, h: LibraryOpsHooks): void {
+  const s = getState();
+  if (!s) return;
+  const before = s.filteredItems;
+  const pos = indexOfPath(before, path);
+  s.playlistItems = withoutPath(s.playlistItems, path);
+  if (!s.inPlaylist) {
+    // Folder grid: filteredItems is the still-playing list, not re-rendered.
+    const active = before[s.currentIndex]?.relative_path;
+    s.filteredItems = withoutPath(before, path);
+    s.currentIndex = indexOfPath(s.filteredItems, active);
+  }
+  h.refreshView();
+  if (advance && s.filteredItems.length > 0) {
+    h.playTrack(nextIndexAfterRemoval(before, pos, s.filteredItems));
+  }
 }
 
 function postJson(url: string, body: unknown, failMsg: string): Promise<Record<string, unknown>> {
@@ -62,17 +75,6 @@ function errMsg(err: unknown): string {
   return String((err as Error)?.message || err);
 }
 
-function fadeThen(index: number, fn: () => void): void {
-  const list = typeof document !== "undefined" ? document.getElementById("track-list") : null;
-  const li = list ? list.querySelector('[data-index="' + index + '"]') : null;
-  if (li) {
-    li.classList.add("track-item--removing");
-    li.addEventListener("animationend", fn, { once: true });
-  } else {
-    fn();
-  }
-}
-
 export function deleteTrackFromList(filteredIdx: number, h: LibraryOpsHooks): void {
   const s = getState();
   if (!s) return;
@@ -80,32 +82,20 @@ export function deleteTrackFromList(filteredIdx: number, h: LibraryOpsHooks): vo
   if (!t) return;
   const name = t.title || t.relative_path;
   if (!confirm('Datei "' + name + '" in den Papierkorb verschieben?')) return;
-  const wasCurrentlyPlaying = filteredIdx === s.currentIndex;
-  locallyDeleted()[t.relative_path] = true;
+  const addPlaceholder = preparePlaceholder(t);
   deletePending = t.relative_path;
   postJson(apiUrl("delete"), { path: t.relative_path }, "Fehler")
     .then(() => {
+      locallyDeletedPaths[t.relative_path] = true;
+      addPlaceholder("deleted");
       s.allItems = withoutPath(s.allItems, t.relative_path);
       h.invalidateCaches();
       h.saveCatalogCache(s.allItems);
-      s.currentIndex = indexAfterDelete(s.currentIndex, filteredIdx, s.filteredItems.length);
       h.toast("Datei gel\u00f6scht: " + name);
-      fadeThen(filteredIdx, () => {
-        deletePending = null;
-        if (s.inPlaylist) {
-          const items = h.itemsUnder(s.currentPath) as typeof s.playlistItems;
-          if (items.length) {
-            s.playlistItems = items;
-            h.applyFilter();
-          } else h.showFolderView();
-        } else h.showFolderView();
-        if (wasCurrentlyPlaying && s.filteredItems.length > 0) {
-          h.playTrack(Math.min(s.currentIndex, s.filteredItems.length - 1));
-        }
-      });
+      deletePending = null;
+      refreshAfterRemoval(t.relative_path, isCurrent(t.relative_path), h);
     })
     .catch((err) => {
-      delete locallyDeleted()[t.relative_path];
       deletePending = null;
       h.toast("L\u00f6schen fehlgeschlagen: " + errMsg(err));
     });
@@ -118,26 +108,21 @@ export function deleteDuplicateFile(allIndex: number, h: LibraryOpsHooks): void 
   if (!t) return;
   const name = t.title || t.relative_path;
   if (!confirm('Datei "' + name + '" in den Papierkorb verschieben?')) return;
-  const playing =
-    s.currentIndex >= 0 &&
-    s.currentIndex < s.filteredItems.length &&
-    s.filteredItems[s.currentIndex].relative_path === t.relative_path;
-  const wasBefore = !playing && isBeforeIndex(s.filteredItems, t.relative_path, s.currentIndex);
+  const addPlaceholder = preparePlaceholder(t);
   postJson(apiUrl("delete"), { path: t.relative_path }, "Fehler")
     .then(() => {
-      s.allItems.splice(allIndex, 1);
-      s.playlistItems = withoutPath(s.playlistItems, t.relative_path);
+      locallyDeletedPaths[t.relative_path] = true;
+      addPlaceholder("deleted");
+      s.allItems = withoutPath(s.allItems, t.relative_path);
       h.invalidateCaches();
       h.saveCatalogCache(s.allItems);
-      if (wasBefore) s.currentIndex = Math.max(0, s.currentIndex - 1);
       h.toast("Datei gel\u00f6scht: " + name);
-      if (s.inPlaylist) h.applyFilter();
+      refreshAfterRemoval(t.relative_path, isCurrent(t.relative_path), h);
       h.reopenDupePanel();
-      if (playing && s.filteredItems.length > 0) {
-        h.playTrack(Math.min(s.currentIndex, s.filteredItems.length - 1));
-      }
     })
-    .catch((err) => h.toast("L\u00f6schen fehlgeschlagen: " + errMsg(err)));
+    .catch((err) => {
+      h.toast("L\u00f6schen fehlgeschlagen: " + errMsg(err));
+    });
 }
 
 /** Track 404'd in the player: drop from lists, no server call. */
@@ -145,25 +130,15 @@ export function removeGoneTrack(relativePath: string, h: LibraryOpsHooks): void 
   const s = getState();
   if (!s) return;
   if (deletePending === relativePath) return;
-  h.toast("Datei nicht gefunden \u2014 aus der Liste entfernt");
+  h.toast("Datei nicht gefunden");
   const wasPlaying = relativePath === h.progressRelPath();
-  const wasBefore = !wasPlaying && isBeforeIndex(s.filteredItems, relativePath, s.currentIndex);
+  const gone = s.playlistItems.find((t) => t.relative_path === relativePath);
+  if (gone) preparePlaceholder(gone)("gone");
   s.allItems = withoutPath(s.allItems, relativePath);
   h.invalidateCaches();
   h.saveCatalogCache(s.allItems);
-  s.playlistItems = withoutPath(s.playlistItems, relativePath);
-  if (wasBefore) s.currentIndex = Math.max(0, s.currentIndex - 1);
   h.showPausedIcon();
-  if (s.inPlaylist) {
-    h.applyFilter();
-    if (wasPlaying && s.filteredItems.length > 0) {
-      h.playTrack(Math.min(s.currentIndex < 0 ? 0 : s.currentIndex, s.filteredItems.length - 1));
-    } else if (s.filteredItems.length === 0) {
-      h.showFolderView();
-    }
-  } else {
-    h.showFolderView();
-  }
+  refreshAfterRemoval(relativePath, wasPlaying && s.inPlaylist, h);
 }
 
 export function moveFileToFolder(idx: number, targetFolder: string, h: LibraryOpsHooks): void {
@@ -175,12 +150,15 @@ export function moveFileToFolder(idx: number, targetFolder: string, h: LibraryOp
     h.toast("Datei ist bereits in diesem Ordner");
     return;
   }
-  locallyDeleted()[t.relative_path] = true;
+  const addPlaceholder = preparePlaceholder(t);
   postJson(apiUrl("move"), { path: t.relative_path, target_folder: targetFolder }, "Move failed")
     .then((d) => {
       if (!d || !d.ok) return;
       saveRecentMoveTarget(targetFolder);
       const newPath = String(d.new_path);
+      forgetRemoved(newPath);
+      locallyDeletedPaths[t.relative_path] = true;
+      addPlaceholder("moved", newPath);
       for (let i = 0; i < s.allItems.length; i++) {
         if (s.allItems[i].relative_path === t.relative_path) {
           s.allItems[i] = Object.assign({}, s.allItems[i], {
@@ -199,10 +177,9 @@ export function moveFileToFolder(idx: number, targetFolder: string, h: LibraryOp
       h.invalidateCaches();
       h.saveCatalogCache(s.allItems);
       h.toast("Verschoben nach " + targetFolder);
-      fadeThen(idx, () => h.applyFilter());
+      h.refreshView();
     })
     .catch((err) => {
-      delete locallyDeleted()[t.relative_path];
       h.toast("Fehler: " + ((err as Error)?.message || "Verschieben fehlgeschlagen"));
     });
 }
@@ -219,11 +196,12 @@ export function withNewPath<T extends CatalogItem>(t: T, newPath: string): T {
 export function renameFile(relativePath: string, newName: string, h: LibraryOpsHooks): Promise<string | null> {
   const s = getState();
   if (!s) return Promise.resolve(null);
-  locallyDeleted()[relativePath] = true;
   return postJson(apiUrl("rename"), { path: relativePath, new_name: newName }, "Umbenennen fehlgeschlagen")
     .then((d) => {
       if (!d || !d.ok) throw new Error("Umbenennen fehlgeschlagen");
       const newPath = String(d.new_path);
+      forgetRemoved(newPath);
+      if (newPath !== relativePath) locallyDeletedPaths[relativePath] = true;
       const patch = (arr: CatalogItem[]) => {
         for (let i = 0; i < arr.length; i++) {
           if (arr[i].relative_path === relativePath) arr[i] = withNewPath(arr[i], newPath);
@@ -238,7 +216,6 @@ export function renameFile(relativePath: string, newName: string, h: LibraryOpsH
       return newPath;
     })
     .catch((err) => {
-      delete locallyDeleted()[relativePath];
       h.toast("Fehler: " + errMsg(err));
       return null;
     });

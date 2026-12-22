@@ -18,7 +18,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from hometools.streaming.core.models import MediaItem
+from hometools.streaming.core.models import MediaItem, encode_relative_path
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +65,9 @@ class IndexCache:
         # True once items came from a build or snapshot — empty list is a valid result.
         self._loaded = False
         self._built_at: float = 0.0
+        # Changes since the running build started; its scan may predate them.
+        self._generation = 0
+        self._path_changes: list[tuple[str, str | None]] = []
         self._library_dir: Path | None = None
         self._cache_dir: Path | None = None
         self._building = False
@@ -303,6 +306,8 @@ class IndexCache:
         """Rebuild the full index immediately and persist a snapshot."""
         t0 = time.monotonic()
         with self._lock:
+            generation = self._generation
+            self._path_changes = []
             self._last_build_started_at = t0
             self._last_build_reason = reason
             self._last_error = ""
@@ -329,9 +334,12 @@ class IndexCache:
 
         elapsed = time.monotonic() - t0
         with self._lock:
+            for path, new_path in self._path_changes:
+                items = self._with_path_change(items, path, new_path)
             self._items = items
             self._loaded = True
-            self._built_at = time.monotonic()
+            # Invalidated while building: serve the result, but as stale.
+            self._built_at = time.monotonic() if generation == self._generation else 0.0
             self._library_dir = library_dir
             self._cache_dir = cache_dir
             self._last_build_finished_at = time.monotonic()
@@ -511,3 +519,33 @@ class IndexCache:
         logger.info("Index cache invalidated: %s", self._label)
         with self._lock:
             self._built_at = 0.0
+            self._generation += 1
+
+    def remove_item(self, path: str) -> None:
+        """File deleted: stop serving ``path`` right away and schedule a rebuild."""
+        self._change_path(path, None)
+
+    def move_item(self, path: str, new_path: str) -> None:
+        """File moved/renamed: serve it under ``new_path`` right away and schedule a rebuild."""
+        self._change_path(path, new_path)
+
+    def _change_path(self, path: str, new_path: str | None) -> None:
+        with self._lock:
+            self._path_changes.append((path, new_path))
+            self._items = self._with_path_change(self._items, path, new_path)
+        self.invalidate()
+
+    @staticmethod
+    def _with_path_change(items: list[MediaItem], path: str, new_path: str | None) -> list[MediaItem]:
+        """Return ``items`` with ``path`` dropped, or moved to ``new_path``."""
+        from dataclasses import replace
+
+        listed = any(item.relative_path == new_path for item in items)
+        result: list[MediaItem] = []
+        for item in items:
+            if item.relative_path != path:
+                result.append(item)
+            elif new_path and not listed:
+                url = item.stream_url.replace(encode_relative_path(path), encode_relative_path(new_path))
+                result.append(replace(item, relative_path=new_path, stream_url=url))
+        return result

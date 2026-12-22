@@ -5,6 +5,8 @@ import { initBackgroundPlayback, wasPlaying } from "./bgPlayback";
 import { bootstrapApp } from "./bootstrap";
 import { cleanFolderName, renderBreadcrumb as renderBreadcrumbImpl } from "./breadcrumb";
 import { loadInitialCatalog as loadInitialCatalogImpl } from "./catalogFetch";
+import { refreshCurrentView } from "./viewRefresh";
+import { locallyDeletedPaths, clearLocallyDeleted, clearPlaceholders, withPlaceholders } from "./removedItems";
 import { itemsUnder as itemsUnderImpl } from "./catalogQuery";
 import { createCatalogWiring } from "./catalogWiring";
 import { TRACK_TABLE_HEADER_HTML } from "./chromeHtml";
@@ -132,12 +134,11 @@ export function startApp(): void {
   function _clearCatalogCache(): void { clearCatalogCache(API_PATH); }
   function _saveLastPlayedLocal(rp: any, pos: any): void { saveLastPlayedLocal(rp, pos, API_PATH); }
   function _loadLastPlayedLocal(): any { return loadLastPlayedLocal(API_PATH); }
-  function _applyLocalMutations(items?: any): any { return applyLocalMutations(items, _locallyDeletedPaths); }
+  function _applyLocalMutations(items?: any): any { return applyLocalMutations(items, locallyDeletedPaths); }
   var _LANG_NAME_MAP = LANG_NAME_MAP;
 
   
   
-  var _locallyDeletedPaths: Record<string, boolean> = {};
 
   
 
@@ -297,10 +298,8 @@ export function startApp(): void {
       applyLocalMutations: _applyLocalMutations,
       invalidateDupeMap: _invalidateDupeMap, invalidateFolderCache: invalidateFolderCache,
       saveCatalogCache: _saveCatalogCache, clearCatalogCache: _clearCatalogCache,
-      clearLocalDeleted: function() {
-        Object.keys(_locallyDeletedPaths).forEach(function(k: any) { delete _locallyDeletedPaths[k]; });
-      },
-      showFolderView: showFolderView, itemsUnder: itemsUnder, applyFilter: applyFilter, toast: showToast
+      clearLocalDeleted: function() { clearLocallyDeleted(); clearPlaceholders(); },
+      showFolderView: showFolderView, refreshView: _refreshView, applyFilter: applyFilter, toast: showToast
     };
   });
   function playNextItem(): any { _cw.playNextItem(); }
@@ -402,7 +401,7 @@ export function startApp(): void {
       icList: IC_LIST, icTable: IC_TABLE,
       getMode: function() { return _view.trackViewMode; },
       setMode: function(m: any) { _view.trackViewMode = m; },
-      rerender: function() { renderTracks(_pb.playlistItems.length ? _pb.playlistItems : _pb.filteredItems, true); }
+      rerender: function() { renderTracks(withPlaceholders(_pb.playlistItems.length ? _pb.playlistItems : _pb.filteredItems), true); }
     };
   }
   function _toggleTrackViewMode(): any { toggleTrackViewMode(_trackViewHooks()); }
@@ -485,7 +484,7 @@ export function startApp(): void {
         if (p.fav !== undefined) _view.filterFav = p.fav;
         if (p.genre !== undefined) _view.filterGenre = p.genre;
       },
-      locallyDeleted: function() { return _locallyDeletedPaths; },
+      locallyDeleted: function() { return locallyDeletedPaths; },
       esc: escHtml, fmtTime: fmtTime, toast: showToast,
       anyToolActive: _anyToolActive, toolFlags: _toolFlags,
       currentDupeIndex: function() { return currentDupeIndex(); },
@@ -577,7 +576,7 @@ export function startApp(): void {
   }, function() {
     return {
       esc: escHtml, toast: showToast, applyFilter: applyFilter, markActive: markActive,
-      showFolderView: showFolderView, showPlaylist: showPlaylist, playTrack: playTrack, itemsUnder: itemsUnder,
+      refreshView: _refreshView, showPlaylist: showPlaylist, playTrack: playTrack, itemsUnder: itemsUnder,
       destroyPlaylistDragDrop: destroyPlaylistDragDrop, enterTrackListView: _enterTrackListView,
       saveCatalogCache: _saveCatalogCache, isManualPlaylistView: _isManualPlaylistView,
       removeFromUserPlaylist: removeFromUserPlaylist,
@@ -587,6 +586,33 @@ export function startApp(): void {
   function _invalidateDupeMap(): any { _lw.invalidateDupeMap(); }
   function closeDupePanel(): any { _lw.closeDupePanel(); }
   function playDuplicates(): any { _lw.playDuplicates(); }
+  function _refreshView(): any {
+    refreshCurrentView({
+      showFolderView: showFolderView,
+      folderItems: function(path: string) { return _sortByFolderOrder(path, itemsUnder(path)); },
+      duplicates: function() { return _lw.duplicateItems(); },
+      resolvePlaylist: function(id: string) {
+        if (id === '__favorites__') {
+          return _sortFavoritesByOrder(_pb.allItems.filter(function(t: any) { return !!_pb.savedFavorites[t.relative_path]; }));
+        }
+        var r = _plw.resolvePlaylistItems(id);
+        return r ? r.resolved : null;
+      },
+      setTitle: function(title: string) { _fw.applyHeaderState({ title: title }); },
+      searchTerm: function() {
+        var inp = document.getElementById('global-search-input') as HTMLInputElement | null;
+        return inp ? inp.value.trim() : '';
+      },
+      globalSearch: globalSearch,
+      computeFiltered: function() { return _sfw.computeFiltered(); },
+      applyFilter: function(force: boolean) { applyFilter(force); },
+      playingPath: getProgressPath,
+      renderedRows: function() { return trackList.querySelectorAll('.track-item').length; },
+      ensureRenderedTo: function(i: number) { _sfw.ensureRenderedTo(i); },
+      markActive: markActive
+    });
+    if (_nav) _nav.refresh();
+  }
   function _removeGoneTrack(relativePath?: any): any { _lw.removeGoneTrack(relativePath); }
   function _deleteTrackFromList(filteredIdx?: any): any { _lw.deleteTrackFromList(filteredIdx); }
   function _getAllFolders(): any { return _lw.getAllFolders(); }
@@ -766,6 +792,7 @@ export function startApp(): void {
     contentsAt: contentsAt, itemsUnder: itemsUnder,
     showPlaylist: showPlaylist, showFolderView: showFolderView,
     showUserPlaylistView: showUserPlaylistView, openOfflineLibrary: openOfflineLibrary,
+    showDuplicates: function() { _lw.playDuplicates(true); },
     globalSearch: globalSearch, markActive: markActive, updateFilterChips: updateFilterChips,
     onChange: function() { if (_nav) _nav.syncActive(); }
   });

@@ -1,5 +1,7 @@
 """Tests for the shared streaming core — models, catalog, sync, server_utils."""
 
+from pathlib import Path
+
 from hometools.streaming.core.catalog import list_artists, parse_season_episode, query_items, sort_items
 from hometools.streaming.core.models import MediaItem, encode_relative_path
 from hometools.streaming.core.server_utils import render_media_page, resolve_media_path
@@ -529,6 +531,42 @@ class TestIndexCacheSnapshotFreshness:
         cache.invalidate()
         cache.get_cached(lib, cache_dir=tmp_path)  # must not re-arm freshness from snapshot
         assert cache._is_fresh(__import__("time").monotonic(), lib, tmp_path) is False
+
+
+class TestIndexCachePathChanges:
+    """Deleted/moved files must not come back from a stale index."""
+
+    LIB = Path("/fake-lib")
+
+    @staticmethod
+    def _item(path):
+        from hometools.streaming.core.models import encode_relative_path
+
+        return MediaItem(path, "T", "X", f"/s?path={encode_relative_path(path)}", "audio")
+
+    def _cache(self, on_build=None):
+        from hometools.streaming.core.index_cache import IndexCache
+
+        def builder(lib, *, cache_dir=None):
+            if on_build:
+                on_build()
+            return [self._item("A/x y.mp3"), self._item("b.mp3")]
+
+        return IndexCache(builder, ttl=900, label="paths")
+
+    def test_remove_and_move_apply_immediately_and_go_stale(self):
+        cache = self._cache()
+        cache.get(self.LIB)
+        cache.remove_item("b.mp3")
+        cache.move_item("A/x y.mp3", "B/x y.mp3")
+        assert cache.get_cached(self.LIB) == [self._item("B/x y.mp3")]
+        assert cache.status(self.LIB)["fresh"] is False
+
+    def test_change_during_build_survives_the_build(self):
+        cache = self._cache(lambda: cache.remove_item("b.mp3"))
+        cache._rebuild_now(self.LIB, cache_dir=None, reason="test")
+        assert [i.relative_path for i in cache.get_cached(self.LIB)] == ["A/x y.mp3"]
+        assert cache.status(self.LIB)["fresh"] is False
 
 
 class TestBuildIndexStatusProgressDetail:

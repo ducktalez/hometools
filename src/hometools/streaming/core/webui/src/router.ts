@@ -6,6 +6,7 @@
  */
 
 import { getState } from "./stateBridge";
+import { DUPLICATES_ID } from "./dupePanel";
 import { navIndex, setNavMax, notifyNavChange } from "./navHistory";
 
 export interface UrlState {
@@ -41,6 +42,8 @@ export interface RouterHooks {
   showPlaylist(items: CatalogItem[], autoplay: boolean, startIndex?: number): void;
   showFolderView(): void;
   showUserPlaylistView(id: string): void;
+  /** Must open the list even when no duplicates are known (yet). */
+  showDuplicates(): void;
   openOfflineLibrary(): void;
   globalSearch(q: string): void;
   markActive(): void;
@@ -132,6 +135,10 @@ export function createRouter(h: RouterHooks): Router {
     }
     if (st.currentPlaylistId === "__favorites__") {
       s.view = "favorites";
+      return collectUiState(s);
+    }
+    if (st.currentPlaylistId === DUPLICATES_ID) {
+      s.view = "duplicates";
       return collectUiState(s);
     }
     if (st.currentPlaylistId && st.currentPlaylistId !== "__folder__") {
@@ -291,6 +298,10 @@ export function createRouter(h: RouterHooks): Router {
         if (u.track) setTimeout(() => markTrack(u.track), 200);
       } else if (u.view === "favorites") {
         h.showUserPlaylistView("__favorites__");
+        markTrack(u.track);
+      } else if (u.view === "duplicates" || (u.view === "userplaylist" && u.id === DUPLICATES_ID)) {
+        // second form: links from before view=duplicates existed
+        h.showDuplicates();
         markTrack(u.track);
       } else if (u.view === "userplaylist" && u.id) {
         h.showUserPlaylistView(u.id);

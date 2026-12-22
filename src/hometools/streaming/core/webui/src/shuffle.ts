@@ -9,6 +9,7 @@
  */
 
 import { getState, type HtState } from "./stateBridge";
+import { resumeIndex } from "./removedItems";
 
 /** In-place Fisher-Yates. */
 export function fisherYates(arr: number[]): number[] {
@@ -59,7 +60,7 @@ export function rebuildShuffleQueue(startIndex?: number): void {
 
 /** Linear (non-shuffle) next index. -1 = stop. */
 function linearNext(s: HtState): number {
-  const ni = s.currentIndex + 1;
+  const ni = s.currentIndex < 0 ? Math.max(resumeIndex(), 0) : s.currentIndex + 1;
   if (ni >= s.filteredItems.length) return s.repeatMode === "all" ? 0 : -1;
   return ni;
 }
@@ -123,7 +124,7 @@ export function prevIndex(): number {
     s.shufflePos = (s.shufflePos - 1 + s.shuffleQueue.length) % s.shuffleQueue.length;
     return s.shuffleQueue[s.shufflePos];
   }
-  const pi = s.currentIndex - 1;
+  const pi = (s.currentIndex < 0 ? resumeIndex() : s.currentIndex) - 1;
   if (pi < 0) {
     if (s.repeatMode === "all") return s.filteredItems.length - 1;
     return 0;

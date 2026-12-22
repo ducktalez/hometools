@@ -35,10 +35,10 @@ export interface CatalogDeps {
   invalidateFolderCache(): void;
   saveCatalogCache(items: CatalogItem[]): void;
   clearCatalogCache(): void;
-  /** Clear in place: window._locallyDeletedPaths must keep its identity. */
+  /** Marks + placeholders (`removedItems.ts`). */
   clearLocalDeleted(): void;
   showFolderView(): void;
-  itemsUnder(path: string): CatalogItem[];
+  refreshView(): void;
   applyFilter(): void;
   toast(msg: string): void;
 }
@@ -74,8 +74,7 @@ export function createCatalogWiring(cfg: CatalogCfg, deps: () => CatalogDeps) {
       clearLocalDeleted: d.clearLocalDeleted,
       resetRatingRefresh,
       showFolderView: d.showFolderView,
-      itemsUnder: d.itemsUnder,
-      applyFilter: d.applyFilter,
+      refreshView: d.refreshView,
       toast: d.toast,
     };
   };

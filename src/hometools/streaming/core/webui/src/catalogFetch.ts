@@ -24,8 +24,8 @@ export interface CatalogFetchHooks {
   clearLocalDeleted(): void;
   resetRatingRefresh(): void;
   showFolderView(): void;
-  itemsUnder(path: string): CatalogItem[];
-  applyFilter(): void;
+  /** Recompute the open view in place (`viewRefresh.ts`). */
+  refreshView(): void;
   toast(msg: string): void;
 }
 
@@ -65,11 +65,11 @@ export function scheduleBackgroundRefresh(h: CatalogFetchHooks, delay?: number):
           if (data.refreshing) {
             h.showIndexingToast(data.detail || "Building index\u2026", data.cache);
             scheduleBackgroundRefresh(h);
-            const newItems = itemsOf(data);
+            const newItems = h.applyLocalMutations(itemsOf(data));
             if (newItems.length > s.allItems.length) {
               s.allItems = newItems;
               h.invalidateCaches();
-              h.showFolderView();
+              h.refreshView();
             }
             return;
           }
@@ -78,7 +78,7 @@ export function scheduleBackgroundRefresh(h: CatalogFetchHooks, delay?: number):
           h.invalidateCaches();
           h.saveCache(s.allItems);
           console.info("Background refresh complete:", s.allItems.length, "items");
-          h.showFolderView();
+          h.refreshView();
         })
         .catch(() => scheduleBackgroundRefresh(h));
     },
@@ -107,19 +107,7 @@ export function triggerSilentRefresh(h: CatalogFetchHooks): void {
       s.allItems = fresh;
       h.invalidateCaches();
       h.saveCache(s.allItems);
-      if (changed) {
-        if (s.inPlaylist) {
-          const newItems = h.itemsUnder(s.currentPath);
-          if (newItems.length) {
-            s.playlistItems = newItems;
-            h.applyFilter();
-          } else {
-            h.showFolderView();
-          }
-        } else {
-          h.showFolderView();
-        }
-      }
+      if (changed) h.refreshView();
       if (data.refreshing) scheduleBackgroundRefresh(h);
     })
     .catch(() => {
@@ -153,13 +141,7 @@ export function refreshPoll(h: CatalogFetchHooks): void {
         infoEl.textContent = catalogRefreshInfo(s.allItems.length, dt);
         infoEl.title = "Letzter Katalog-Refresh: " + dt.toLocaleString();
       }
-      if (s.inPlaylist) {
-        const newItems = h.itemsUnder(s.currentPath);
-        if (newItems.length) s.playlistItems = newItems;
-        h.applyFilter();
-      } else {
-        h.showFolderView();
-      }
+      h.refreshView();
       h.toast(refreshToastMessage(s.allItems.length, oldCount));
     })
     .catch(() => {
@@ -226,7 +208,7 @@ export function loadInitialCatalog(h: InitialCatalogHooks): Promise<CatalogItem[
         s.allItems = fresh;
         h.invalidateCaches();
         h.saveCache(s.allItems);
-        if (changed) h.showFolderView();
+        if (changed) h.refreshView();
         if (data.refreshing) scheduleBackgroundRefresh(h);
       })
       .catch(() => {
@@ -262,7 +244,7 @@ export function loadInitialCatalog(h: InitialCatalogHooks): Promise<CatalogItem[
       h.invalidateCaches();
       h.saveCache(s.allItems);
       console.info("Initial catalog parsed after", Date.now() - t0, "ms:", s.allItems.length, "items");
-      h.showFolderView();
+      h.refreshView(); // retry load: a deep link may already be open
       if (data && data.refreshing) {
         const rd = data.detail || "Building index in background\u2026";
         console.info("Catalog served from quick scan, index still building:", rd);

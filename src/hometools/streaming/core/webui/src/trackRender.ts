@@ -9,6 +9,8 @@
 import { getState } from "./stateBridge";
 import { ensureDupeIndex } from "./dupeState";
 import { anyToolActive, toolFlags } from "./toolsPanel";
+import { getProgressPath } from "./progress";
+import { updateResumeIndex, type RemovedRow } from "./removedItems";
 import { rebuildShuffleQueue } from "./shuffle";
 import { emptyManualPlaylistId, emptyPlaylistHtml, ADD_BTN_ID } from "./trackPicker";
 import { tableTitleLabel } from "./chromeHtml";
@@ -30,12 +32,12 @@ export interface RenderTracksHooks {
   effectiveThreshold(): number;
   showHidden(): boolean;
   stopRenderObserver(): void;
-  startWindowedRender(realTracks: CatalogItem[]): void;
+  startWindowedRender(rows: CatalogItem[]): void;
   markActive(): void;
   openTrackPicker(playlistId: string): void;
 }
 
-type Track = CatalogItem & { _debugReason?: string; _hiddenShown?: boolean };
+type Track = RemovedRow & { _debugReason?: string; _hiddenShown?: boolean };
 
 let _rgKey = "";
 
@@ -85,8 +87,11 @@ export function renderTracks(tracks: Track[], force: boolean | undefined, h: Ren
   /* Ensure dupe data is available when the dupe tool is active */
   if (toolFlags().duplicates) ensureDupeIndex(st.allItems);
   /* Debug-dimmed items stay out of filteredItems / shuffle */
-  const realTracks = h.debugFilter ? tracks.filter((t) => !t._debugReason) : tracks;
+  const rows = h.debugFilter ? tracks.filter((t) => !t._debugReason) : tracks;
+  /* Placeholders are rendered only, never playable */
+  const realTracks = rows.some((t) => t._removed) ? rows.filter((t) => !t._removed) : rows;
   st.filteredItems = realTracks;
+  updateResumeIndex(rows, st.currentIndex < 0 ? getProgressPath() : "");
   if (st.shuffleMode) rebuildShuffleQueue(st.currentIndex >= 0 ? st.currentIndex : 0);
 
   const hiddenShown = realTracks.filter((t) => !!t._hiddenShown).length;
@@ -131,6 +136,6 @@ export function renderTracks(tracks: Track[], force: boolean | undefined, h: Ren
     return;
   }
   /* Episode-gap placeholders, sentinel, first batch, lazy observer: trackRenderWindow.ts */
-  h.startWindowedRender(realTracks);
+  h.startWindowedRender(rows);
 }
 

@@ -56,6 +56,7 @@ describe("router restore/update", () => {
       showPlaylist: vi.fn(),
       showFolderView: vi.fn(),
       showUserPlaylistView: vi.fn(),
+      showDuplicates: vi.fn(),
       openOfflineLibrary: vi.fn(),
       globalSearch: vi.fn(),
       markActive: vi.fn(),
@@ -102,6 +103,23 @@ describe("router restore/update", () => {
     expect(h.showUserPlaylistView).toHaveBeenCalledWith("__favorites__");
     expect(h.setUi).toHaveBeenCalledWith({ rating: 4 });
     expect(h.setUi).toHaveBeenCalledWith({ showHidden: false });
+  });
+  it("duplicates list: own url, restorable, legacy userplaylist link too", () => {
+    const r = createRouter(hooks());
+    r.restore();
+    r.update();
+    st.inPlaylist = true;
+    st.currentPlaylistId = "__duplicates__";
+    r.update();
+    expect(pushState.mock.calls[0][2]).toBe("/?view=duplicates");
+    for (const q of ["?view=duplicates", "?view=userplaylist&id=__duplicates__"]) {
+      loc.search = q;
+      const h = hooks();
+      createRouter(h).restore();
+      expect(h.showDuplicates).toHaveBeenCalledTimes(1);
+      expect(h.showUserPlaylistView).not.toHaveBeenCalled();
+      expect(h.showFolderView).not.toHaveBeenCalled();
+    }
   });
   it("track-only change replaces history", () => {
     const r = createRouter(hooks());

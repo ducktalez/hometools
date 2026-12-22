@@ -8,6 +8,7 @@ import { getState } from "./stateBridge";
 import { applyFilterChain } from "./filterChain";
 import { sortTracks } from "./catalogQuery";
 import { filterCombinedChipView, filterHiddenChipView } from "./filterPopover";
+import { withPlaceholders } from "./removedItems";
 import type { FilterPopoverState } from "./filterPopover";
 
 export interface FilterApplyHooks {
@@ -60,13 +61,15 @@ export function updateFilterChips(h: FilterApplyHooks): void {
   }
 }
 
-/** Items to show for the current filter/search/sort settings. */
+/** Rows to show for the current filter/search/sort settings, placeholders included. */
 export function computeFilteredItems(h: FilterApplyHooks): CatalogItem[] {
   const st = getState();
   const base = st ? st.playlistItems : [];
   // Safety net: strip locally-deleted paths however playlistItems was last set.
   const deleted = h.locallyDeleted();
-  let items = Object.keys(deleted).length ? base.filter((it) => !deleted[it.relative_path]) : base;
+  let items: CatalogItem[] = withPlaceholders(
+    Object.keys(deleted).length ? base.filter((it) => !deleted[it.relative_path]) : base
+  );
   const f = h.getFilter();
   items = applyFilterChain(items, {
     needle: h.searchValue().trim().toLowerCase(),

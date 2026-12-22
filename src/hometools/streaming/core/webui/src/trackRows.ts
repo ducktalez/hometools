@@ -4,6 +4,7 @@
  */
 
 import { filenameFromPath, needsConversion } from "./pathUtils";
+import { REMOVED_LABEL, type RemovedRow } from "./removedItems";
 
 type Esc = (s: unknown) => string;
 
@@ -33,7 +34,7 @@ export interface TrackRowCtx {
   renderMoveWidget: (t: CatalogItem, idx: number) => string;
 }
 
-type RowItem = CatalogItem & { _missing?: boolean; _debugReason?: string; _hiddenShown?: boolean };
+type RowItem = RemovedRow & { _missing?: boolean; _debugReason?: string; _hiddenShown?: boolean };
 
 const pad2 = (n: unknown) => String(n).padStart(2, "0");
 const ratingBarHtml = (r: number | undefined) =>
@@ -49,6 +50,18 @@ export function trackRowHtml(t: RowItem, idx: number, c: TrackRowCtx): string {
       '<span class="track-num"><span class="num-text">' + seLabel + "</span></span>" +
       '<div class="track-info"><div class="track-title">Folge fehlt</div>' +
       '<div class="track-artist">' + seLabel + " \u2014 nicht in der Bibliothek</div></div></li>"
+    );
+  }
+  if (t._removed) {
+    return (
+      '<li class="track-item removed-item" aria-disabled="true">' +
+      '<span class="track-num"><span class="num-text">\u00b7</span></span>' +
+      '<div class="thumb-wrap track-thumb-wrap">' +
+      '<img class="track-thumb" src="' + esc(t.thumbnail_url || c.filePlaceholder) + '" alt="" loading="lazy"></div>' +
+      '<div class="track-info">' +
+      '<div class="track-title">' + esc(c.showOrig ? filenameFromPath(t.relative_path) : t.title) + "</div>" +
+      '<div class="track-artist">' + esc(t.artist || t.relative_path) + "</div></div>" +
+      '<div class="removed-overlay"><span>' + REMOVED_LABEL[t._removed] + "</span></div></li>"
     );
   }
   if (t._debugReason) {

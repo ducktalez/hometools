@@ -8,6 +8,7 @@
 
 import { getState } from "./stateBridge";
 import { indexOfPath } from "./catalogQuery";
+import { withPlaceholders } from "./removedItems";
 import { snapshotPlaylists, restorePlaylists } from "./playlistSync";
 import type { PlaylistLike } from "./playlistActions";
 
@@ -41,7 +42,7 @@ function showResolved(resolved: CatalogItem[], h: ReorderHooks): void {
     const i = indexOfPath(resolved, playing);
     if (i >= 0) st.currentIndex = i;
   }
-  h.renderTracks(resolved, true);
+  h.renderTracks(withPlaceholders(resolved), true);
 }
 
 /** Re-resolve a playlist's items against the catalog and show them. */

@@ -52,6 +52,14 @@ describe("playDuplicates", () => {
     playDuplicates({ k: [0, 1] }, h);
     expect(h.rebuildShuffleQueue).toHaveBeenCalledWith(0);
   });
+  it("allowEmpty (url restore): opens empty list without toast", () => {
+    const s = installState();
+    const h = hooks();
+    playDuplicates({}, { ...h, allowEmpty: true });
+    expect(h.toast).not.toHaveBeenCalled();
+    expect(s.currentPlaylistId).toBe("__duplicates__");
+    expect(h.enterTrackListView).toHaveBeenCalled();
+  });
   it("group indices all missing -> nothing happens", () => {
     installState({ allItems: [] });
     const h = hooks();

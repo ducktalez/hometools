@@ -38,7 +38,7 @@ export interface TrackListHooks {
   saveInlineTableEdit(editable: HTMLElement): void;
 }
 
-const ROW_SEL = ".track-item:not(.missing-episode):not(.debug-filtered)";
+const ROW_SEL = ".track-item:not(.missing-episode):not(.debug-filtered):not(.removed-item)";
 const EDITABLE_SEL = '.inline-editable[contenteditable="true"]';
 
 let _click: ((e: Event) => void) | null = null;

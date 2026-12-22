@@ -63,15 +63,15 @@ rendered with an empty list and `loadInitialCatalog()` always called
   and `_refreshPoll()`.
 - `_clearCatalogCache()` must be called at the start of `refreshCatalog()`
   (user-triggered explicit refresh) so the next load fetches fresh data.
-  Also reset `_locallyDeletedPaths = {}` in `refreshCatalog()` so the user
+  Also clear `locallyDeletedPaths` in place (`clearLocallyDeleted()`) in `refreshCatalog()` so the user
   gets the real server state.
 - The cache key is `'ht-catalog-' + API_PATH.replace(/\W+/g, '_')` — unique
   per server (audio ≠ video).
 - Max age is `_CATALOG_MAX_AGE_MS = 5 * 60 * 1000` (5 minutes).
 - All localStorage access is wrapped in try/catch (`QuotaExceededError`
   for large libraries, private-mode restrictions).
-- **Client-side mutation tracking (`_locallyDeletedPaths`):** After a
-  successful `POST /delete`, the relative path is added to `_locallyDeletedPaths`
+- **Client-side mutation tracking (`removedItems.ts::locallyDeletedPaths`, one shared object):** After a
+  successful `POST /delete`, the relative path is added to `locallyDeletedPaths`
   (an object used as a Set). Every background/silent fetch passes its result
   through `_applyLocalMutations(items)` which filters these paths out, so
   deleted items never reappear before the server has rescanned.

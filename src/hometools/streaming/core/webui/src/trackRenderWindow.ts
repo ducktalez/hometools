@@ -10,6 +10,7 @@ import { batchEnd, renderTargetFor } from "./renderWindow";
 import { trackRowsHtml } from "./trackRows";
 import type { TrackRowCtx } from "./trackRows";
 import { withMissingEpisodes } from "./episodeGaps";
+import type { RemovedRow } from "./removedItems";
 
 export interface RenderWindowHooks {
   /** `trackList` element */
@@ -26,7 +27,7 @@ export interface RenderWindowHooks {
   wireDelegation(): void;
 }
 
-type DisplayItem = CatalogItem & { _missing?: boolean; _debugReason?: string };
+type DisplayItem = RemovedRow & { _missing?: boolean; _debugReason?: string };
 
 let _displayItems: DisplayItem[] = [];
 let _realIdxMap: number[] = [];
@@ -35,10 +36,10 @@ let _sentinel: HTMLElement | null = null;
 let _observer: IntersectionObserver | null = null;
 
 /** Real-index map: display index -> filtered index (-1 for placeholder/debug rows). */
-export function buildRealIdxMap(display: Array<{ _missing?: boolean; _debugReason?: string }>): number[] {
+export function buildRealIdxMap(display: Array<{ _missing?: boolean; _debugReason?: string; _removed?: string }>): number[] {
   const map: number[] = [];
   let rc = 0;
-  for (const it of display) map.push(it._missing || it._debugReason ? -1 : rc++);
+  for (const it of display) map.push(it._missing || it._debugReason || it._removed ? -1 : rc++);
   return map;
 }
 
@@ -88,7 +89,7 @@ export function markActive(h: RenderWindowHooks): void {
   const st = getState();
   const cur = st ? st.currentIndex : -1;
   if (cur >= 0) ensureRenderedTo(cur, h);
-  document.querySelectorAll<HTMLElement>(".track-item:not(.missing-episode):not(.debug-filtered)").forEach((el) => {
+  document.querySelectorAll<HTMLElement>(".track-item:not(.missing-episode):not(.debug-filtered):not(.removed-item)").forEach((el) => {
     const idx = Number(el.dataset.index);
     el.classList.toggle("active", idx === cur);
     if (idx === cur) el.scrollIntoView({ block: "nearest" });
@@ -96,12 +97,12 @@ export function markActive(h: RenderWindowHooks): void {
 }
 
 /**
- * Reset the window for `realTracks` (episode-gap placeholders added), insert
+ * Reset the window for `rows` (episode-gap placeholders added), insert
  * the sentinel, render the first batch and set up lazy loading.
  */
-export function startWindowedRender(realTracks: CatalogItem[], h: RenderWindowHooks): void {
+export function startWindowedRender(rows: CatalogItem[], h: RenderWindowHooks): void {
   const tl = h.trackList();
-  _displayItems = withMissingEpisodes(realTracks as Array<CatalogItem & { season?: number; episode?: number }>) as DisplayItem[];
+  _displayItems = withMissingEpisodes(rows as Array<CatalogItem & { season?: number; episode?: number }>) as DisplayItem[];
   _realIdxMap = buildRealIdxMap(_displayItems);
   _batchOffset = 0;
 

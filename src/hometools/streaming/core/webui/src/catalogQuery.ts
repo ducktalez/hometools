@@ -128,15 +128,3 @@ export function ratingToastLabel(stars: number): string {
 export function withoutPath(items: CatalogItem[], path: string): CatalogItem[] {
   return items.filter((it) => it.relative_path !== path);
 }
-/**
- * True when `path` sits strictly before `currentIndex` in `items` (used to
- * shift the playing index after a removal). Index `currentIndex` itself and
- * beyond do not count; negative `currentIndex` -> false.
- */
-export function isBeforeIndex(items: CatalogItem[], path: string, currentIndex: number): boolean {
-  if (currentIndex < 0) return false;
-  for (let i = 0; i < currentIndex && i < items.length; i++) {
-    if (items[i].relative_path === path) return true;
-  }
-  return false;
-}

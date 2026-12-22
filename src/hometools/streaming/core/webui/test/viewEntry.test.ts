@@ -119,6 +119,13 @@ describe("enterTrackListView", () => {
     expect(t.calls).not.toContain("filter");
     expect(t.dom.filterBar.cls.has("view-hidden")).toBe(true);
   });
+  it("leaves search mode, except for the search result view itself", () => {
+    const s = installState({ globalSearchActive: true });
+    enterTrackListView({ skipFilter: true }, setup().h);
+    expect(s.globalSearchActive).toBe(true);
+    enterTrackListView({}, setup().h);
+    expect(s.globalSearchActive).toBe(false);
+  });
 });
 
 describe("enterFolderGridView", () => {

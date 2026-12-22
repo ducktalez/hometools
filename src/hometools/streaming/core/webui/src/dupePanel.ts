@@ -8,6 +8,13 @@ import { getState } from "./stateBridge";
 type Item = { relative_path?: string; [k: string]: unknown };
 type DupeMap = Record<string, number[]>;
 
+/** `currentPlaylistId` of the virtual duplicates list. */
+export const DUPLICATES_ID = "__duplicates__";
+
+export function dupeListTitle(groups: number): string {
+  return "Duplikate (" + groups + " Gruppen)";
+}
+
 export interface DupePanelData {
   allItems: Item[];
   dupeMap: DupeMap;
@@ -104,6 +111,8 @@ export interface PlayDuplicatesHooks {
   destroyPlaylistDragDrop(): void;
   enterTrackListView(opts: { title: string; collapseFilterBar: boolean; resetIndex: boolean }): void;
   rebuildShuffleQueue(startIndex: number): void;
+  /** URL restore: open even without groups, a catalog refresh fills the list. */
+  allowEmpty?: boolean;
 }
 /**
  * Show all duplicates as a virtual playlist (`__duplicates__`).
@@ -113,20 +122,20 @@ export function playDuplicates(dupeMap: DupeMap, h: PlayDuplicatesHooks): void {
   const st = getState();
   if (!st) return;
   const keys = Object.keys(dupeMap);
-  if (!keys.length) {
+  if (!keys.length && !h.allowEmpty) {
     h.toast("Keine Duplikate gefunden");
     return;
   }
   const dupeItems = collectDupeItems(dupeMap, st.allItems as Item[]);
-  if (!dupeItems.length) return;
+  if (!dupeItems.length && !h.allowEmpty) return;
   h.closePanel();
   h.destroyPlaylistDragDrop();
   st.inPlaylist = true;
-  st.currentPlaylistId = "__duplicates__";
+  st.currentPlaylistId = DUPLICATES_ID;
   st.currentPath = "";
   st.playlistItems = dupeItems as unknown as CatalogItem[];
   h.enterTrackListView({
-    title: "Duplikate (" + keys.length + " Gruppen)",
+    title: dupeListTitle(keys.length),
     collapseFilterBar: true,
     resetIndex: true,
   });

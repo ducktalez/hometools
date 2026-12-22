@@ -86,15 +86,18 @@
 .track-item--hidden-shown.active { background: rgba(24,51,32,0.55); opacity: 0.5; }
 /* filter-hidden chip: stable width so click target doesn't shift */
 #filter-hidden { min-width: 8.5rem; justify-content: flex-start; }
-/* fade-out animation for delete / move — item slides up and disappears */
-@keyframes ht-fadeout {
-  from { opacity: 1; max-height: 120px; }
-  to   { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; overflow: hidden; }
+/* deleted / moved track: unplayable placeholder until the list is reloaded */
+.track-item.removed-item { position: relative; cursor: default; background: none; }
+.track-item.removed-item > :not(.removed-overlay) { opacity: 0.25; filter: saturate(0.2); }
+.track-item.removed-item .track-title { text-decoration: line-through; }
+.removed-overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: repeating-linear-gradient(45deg, transparent, transparent 9px,
+    rgba(255,255,255,0.03) 9px, rgba(255,255,255,0.03) 18px);
 }
-.track-item--removing {
-  animation: ht-fadeout 0.32s ease forwards;
-  pointer-events: none;
-  overflow: hidden;
+.removed-overlay span {
+  padding: 0.15rem 0.7rem; border-radius: 4px; border: 1px solid #555;
+  background: rgba(0,0,0,0.75); color: #ddd; font-size: 0.75rem;
 }
 /* Deleted item in dupe panel */
 .dupe-group-item--deleted { opacity: 0.35; cursor: default; pointer-events: none; }
