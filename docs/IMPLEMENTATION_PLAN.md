@@ -1,9 +1,9 @@
-# Implementation Plan
+# Implementation Plan / Backlog
 
-Backlog + open design discussions only. Completed items removed, history
-in `git log`.
-
-## Backlog — Medium
+### Quick Fixes Audio-server
+- „Im Ordner anzeigen" + „Papierkorb" ins `...`-Menü statt eigener Buttons
+- BPM-Anzeige zu groß, Farbe + Balken zeigen dieselbe Info redundant an. Vorschlag für kompakteres Design? (Evtl. auch bpm/10 graue Balken unterhalb der Zahl - wie bei einer drum-machine. Oder andere Idee?)
+- Einheitliche Track-Row: Liste/Detail × Tools an/aus = heute 4 Höhen -> eine Basis, Höhe fix beim Tools-Toggle. Links Nr + Cover, Mitte view-spezifisch, rechts aktive Standardaktionen (Download/Favorit/...), ganz rechts `...`
 
 ### Web UI: app.ts typisieren
 
@@ -66,6 +66,12 @@ Restliche Endpoint-Pfade (recent, lyrics, playlists, bpm) noch per cfg durchgere
 - Native iOS Apps (WebView-Wrapper) → [plans/native_app_plan.md](plans/native_app_plan.md)
 
 ## Design Discussions
+
+### Server-Filter („Ausgeblendet") vs. User-Filter
+
+Getrennt lassen: Server steuert, was überhaupt geladen/indiziert wird.
+„Alle Titel anzeigen" (Server-Filter aus) als Tools-Option, Voll-Index über
+Scheduler drosseln.
 
 ### Tag-Bewertung: Index-/Schattentabelle bei großen Bibliotheken
 

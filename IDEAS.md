@@ -22,6 +22,8 @@ Der Indizierungsprozess soll neu strukturiert werden. Er soll ebenfalls Teil ein
 - Eintrag/Übersicht im Dashboard
   - Zeitpunkte der letzten Synchronisierung und Indizierung. 
   - Fortschrittsbalken, was schon erledigt worden ist und was noch aussteht. (zB. 10 von 100 Dateien synchronisiert). 
+- Topbar-Statusicon mit Fortschritt statt wegklickbarem Toast (`indexingToast.ts`); Klick = Details
+- „Alle Titel anzeigen" (Server-Filter aus) als Tools-Option — Voll-Index über Scheduler drosseln (Design-Frage „Server-Filter vs. User-Filter" im Plan)
 - Umsetzung Scheduler ist noch Unklar (zuerst scheduler, dann Indizierung, oder andersrum).
  
   ==> Dies ist nur eine Ansammlung von Gedanken. Vermutlich kennst du dich bei dem Thema viel besser aus, deshalb unterbreite gerne VOrschläge.
@@ -68,19 +70,20 @@ Der Indizierungsprozess soll neu strukturiert werden. Er soll ebenfalls Teil ein
   - Vermutlich ist eine schönere Track-Analyse hilfreich. 
 
 - Klangart/Tonart Mit Python herausfinden 
+- BPM: `librosa` (extra) vs. eigene Implementierung entscheiden, fehlende Installation sauber melden
 - "Tools"-funktionen immer am rechten Song-rand. 
   - Die "Tools"-Funktionen können momentan nur in der Listenansicht genutzt werden. Das soll auch in der Detailansicht möglich sein. 
-  - Hierfür sollen die Instructions für die generelle Anzeige überarbeitet werden. 
   - Es gibt standardfunktionen, die unabhängig von der Listen- oder Detailansicht sind. Diese sollten immer am rechten Rand zu finden sein. Als Teil dieser Funktionen könnte man auch die Tools einblenden. 
   - Standardfunktionen sind zum Beispiel (Download/zu Favoriten hinzufügen/Optionen)
 - "Tools & Einstellungen" Beinhaltet momentan Admin Tools (zb. Titelbearbeitung) sowie Einstellungen bezüglich der Benutzeroberfläche. Diese sollen getrennt werden. 
   - ANzeige/UserInterface:
-    - Funktional: Buttons zum Download, Favoriten, ...
+    - Wenn aktiv -> blendet die Funktionen in den Tracks zum direkten benutzen ein (zB. Buttons zum Download, Favoriten, ...)
     - Diese Funktionen sollen auch immer im 3-Punkte-Menu verfügbar gemacht werden (instructions anpassen). 
   - Edit-Tools / Admin-Tools:
     - Hier befinden sich alle Funktionen, die Änderungen im Fallsystem nach sich ziehen. 
-    - Auf der mobilen Version würde das bedeuten, dass nun Tasks an den Server geschickt werden. In der Desktop-Version können sie direkt geändert werden. 
-    Anzeige/User Interface wäre eine einzelne Pille ("Oberfläche"), die man nicht aktivieren oder deaktivieren kann. Es sind einfach die Anstellungen. Die Edit-Tools soll man weiterhin aktivieren oder deaktivieren können. 
+    - Auf der mobilen Version würde das bedeuten, dass nun Tasks an den Server geschickt werden. In der Desktop-Version können sie direkt geändert werden.
+    
+    
 - Entwicklung+Planung: Dynamische Audio-Wiedergabelisten
   - Mit Shift+click sollen mehrere Wiedergabelisten ausgewählt werden können. Diese kann man dann zu einer intelligenten/Embedded-playlist zusammenführen. Diese Playlist wäre eine art Session-playlist.
   - Die ertellte Playlist erscheint zusammen mit den anderen.
