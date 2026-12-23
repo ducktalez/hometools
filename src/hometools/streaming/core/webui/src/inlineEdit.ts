@@ -3,18 +3,20 @@
  * `beginInlineEdit` (Explorer-style slow second click) turns one cell
  * editable, `saveInlineTableEdit` (blur/Enter) writes + locks it again.
  * Field `name` = filename stem: rename via `renameFile` (extension kept).
- * Other fields (`artist`, `title`) = tag write via metadata edit endpoint.
+ * Other fields (`title`, `artist`, `album`, `genre`, `year`) = tag write (`metadataSave.ts`).
  * Reverts cell on error or Escape-cancel. State via `htState`.
  */
 
 import { getState } from "./stateBridge";
 import { filenameFromPath } from "./pathUtils";
-import { apiUrl } from "./apiPaths";
+import { fieldError, saveTags, type TagField } from "./metadataSave";
 
 export interface InlineEditHooks {
   toast(msg: string): void;
   /** Rename file in place; resolves new relative path or null. */
   renameFile?(relativePath: string, newName: string): Promise<string | null>;
+  /** Tags written: sync player bar + catalog cache. */
+  onTagsSaved?(relativePath: string): void;
 }
 
 /** Explorer-style delay: second click must come after this, edit starts after it. */
@@ -47,14 +49,15 @@ export function editValue(field: string, t: Rec | undefined, rp: string): string
   return t ? String(t[field] || "") : "";
 }
 
-/** Text shown in the locked cell (mirrors `trackRowHtml`). */
-function displayValue(field: string, t: Rec | undefined, rp: string): string {
-  if (field === "artist") return (t && String(t.artist || "")) || rp;
-  return editValue(field, t, rp);
+/** Show `text` in the locked cell; subtitle row falls back to the path (mirrors `trackRowHtml`). */
+function show(cell: HTMLElement, text: string, rp: string): void {
+  cell.textContent = text || (cell.classList?.contains("track-artist") ? rp : "");
+  if (cell.title) cell.title = text;
 }
 
 function lock(cell: HTMLElement): void {
   if (typeof cell.removeAttribute === "function") cell.removeAttribute("contenteditable");
+  cell.scrollLeft = 0; // caret scrolled long text
 }
 
 /** Make `cell` editable, fill with raw value, focus + select all. */
@@ -62,6 +65,7 @@ export function beginInlineEdit(cell: HTMLElement): void {
   const field = cell.dataset.field;
   const rp = cell.dataset.relativePath;
   if (!field || !rp || cell.isContentEditable) return;
+  cell.dataset.shown = cell.textContent || "";
   cell.textContent = editValue(field, findItem(rp), rp);
   cell.setAttribute("contenteditable", "true");
   cell.setAttribute("spellcheck", "false");
@@ -100,16 +104,20 @@ export function saveInlineTableEdit(editable: HTMLElement, h: InlineEditHooks): 
   const t = findItem(rp);
   const oldVal = editValue(field, t, rp);
   const newVal = normalizeCellText(editable.textContent);
+  const shown = editable.dataset.shown;
+  delete editable.dataset.shown;
   const revert = () => {
-    editable.textContent = displayValue(field, t, rp);
+    if (shown !== undefined) editable.textContent = shown;
+    else show(editable, oldVal, rp);
   };
   if (cancelled || newVal === oldVal) {
     revert();
     return;
   }
-  if (!newVal) {
+  const err = fieldError(field, newVal);
+  if (err) {
     revert();
-    h.toast("Feld darf nicht leer sein");
+    h.toast(err);
     return;
   }
   if (field === "name") {
@@ -128,26 +136,15 @@ export function saveInlineTableEdit(editable: HTMLElement, h: InlineEditHooks): 
     });
     return;
   }
-  const payload: Record<string, string> = { path: rp };
-  payload[field] = newVal;
-  fetch(apiUrl("metadataEdit"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((d) => {
-      if (!d || !d.ok) {
-        revert();
-        h.toast("Fehler beim Speichern");
-        return;
-      }
-      if (t) t[field] = newVal;
-      editable.textContent = newVal;
-      h.toast("Gespeichert");
-    })
-    .catch(() => {
+  editable.textContent = newVal;
+  void saveTags(rp, { [field as TagField]: newVal }).then((stored) => {
+    if (!stored) {
       revert();
       h.toast("Fehler beim Speichern");
-    });
+      return;
+    }
+    show(editable, String(stored[field] ?? newVal), rp);
+    h.onTagsSaved?.(rp);
+    h.toast("Gespeichert");
+  });
 }

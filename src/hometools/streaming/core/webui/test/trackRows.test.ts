@@ -1,26 +1,26 @@
 import { describe, it, expect } from "vitest";
-import { trackRowHtml, trackRowsHtml, searchFolderRowHtml, searchResultRowHtml, type TrackRowCtx } from "../src/trackRows";
+import { trackRowHtml, trackRowsHtml, searchFolderRowHtml, type TrackRowCtx } from "../src/trackRows";
+import { computeLayout, type LayoutInput } from "../src/trackLayout";
+import { env, editEnv } from "./helpers";
 
+const lay = (o: Partial<LayoutInput> = {}) => computeLayout({ env: env(), table: false, width: 0, ...o });
 const ctx = (p: Partial<TrackRowCtx> = {}): TrackRowCtx => ({
   escHtml: (s) => String(s).replace(/</g, "&lt;"),
   fmtTime: (n) => "T" + n,
-  showOrig: false,
+  layout: lay(),
   currentIndex: -1,
-  bpmCalcEnabled: false,
-  trackViewMode: "list",
   isVideoMode: false,
-  metadataEditEnabled: true,
-  playlistsEnabled: true,
-  itemNoun: "track",
   bpmMin: 60,
   bpmMax: 200,
   dupePaths: null,
   dupeSafety: null,
   filePlaceholder: "PH",
-  ic: { folderPlay: "P", trash: "TR", dl: "DL", pin: "PIN", edit: "ED", playlist: "PL", queue: "Q", dots: "D" },
+  ic: {
+    folderPlay: "P", dots: "D", bolt: "B", dl: "DL", pin: "PIN", queue: "Q", playlist: "PL",
+    folder: "FO", edit: "ED", move: "MV", trash: "TR", bpm: "BPM",
+  } as never,
   renderBpmPill: (bpm) => "<bpm:" + bpm + ">",
-  renderInlineRating: () => "<rating>",
-  renderMoveWidget: () => "<move>",
+  renderInlineRating: (_t, editable) => "<rating:" + editable + ">",
   ...p,
 });
 const item = (o: Record<string, unknown> = {}) =>
@@ -39,37 +39,61 @@ describe("trackRowHtml", () => {
     expect(h).toContain("why");
     expect(h).toContain("width:100%");
   });
-  it("normal row: numbering, escaping, buttons, flags", () => {
+  it("normal row: numbering, escaping, length, no tools", () => {
     const h = trackRowHtml(item({ bpm: 120 }), 3, ctx({ currentIndex: 3 }));
     expect(h).toContain('track-item active" data-index="3"');
     expect(h).toContain('num-text">4<');
     expect(h).toContain("T&lt;");
-    expect(h).toContain("T61");
+    expect(h).toContain('track-duration-cell">T61<');
     expect(h).toContain("<bpm:120>");
-    expect(h).toContain("track-edit-btn");
-    expect(h).toContain("track-playlist-btn");
-    expect(h).toContain("<rating><move></li>");
-    expect(h).toContain('data-media-type="track"');
-  });
-  it("series label, optional buttons off, video no bpm", () => {
-    const h = trackRowHtml(item({ season: 2, episode: 5 }), 0, ctx({ metadataEditEnabled: false, playlistsEnabled: false, isVideoMode: true }));
-    expect(h).toContain("S02E05");
+    expect(h).toContain("track-kebab-btn");
     expect(h).not.toContain("track-edit-btn");
-    expect(h).not.toContain("track-playlist-btn");
-    expect(h).not.toContain("track-bpm-cell");
+    expect(h).not.toContain("inline-editable");
+  });
+  it("same right edge in list and table view", () => {
+    const btns = (h: string) => h.match(/data-act="\w+"|track-kebab-btn/g);
+    for (const e of [env(), editEnv()]) {
+      const rows = trackRowHtml(item(), 0, ctx({ layout: lay({ env: e }) }));
+      const table = trackRowHtml(item(), 0, ctx({ layout: lay({ env: e, table: true }) }));
+      expect(btns(table)!.length).toBeGreaterThan(4);
+      expect(btns(table)).toEqual(btns(rows));
+    }
+  });
+  it("edit mode: tools left of standard actions, fields editable", () => {
+    const h = trackRowHtml(item({ artist: "A" }), 0, ctx({ layout: lay({ env: editEnv() }) }));
+    expect(h.indexOf('data-act="delete"')).toBeGreaterThan(0);
+    expect(h.indexOf('data-act="delete"')).toBeLessThan(h.indexOf('data-act="download"'));
+    expect(h).toContain('data-field="title"');
+    expect(h).toContain('data-field="artist"');
+  });
+  it("series label, video: no bpm, no edit", () => {
+    const h = trackRowHtml(
+      item({ season: 2, episode: 5 }), 0,
+      ctx({ isVideoMode: true, layout: lay({ env: editEnv({ isVideo: true, metadataEdit: false, playlists: false }) }) })
+    );
+    expect(h).toContain("S02E05");
+    expect(h).not.toContain('data-act="edit"');
+    expect(h).not.toContain('data-act="playlist"');
+    expect(h).not.toContain("<bpm");
+  });
+  it("search result shows folder", () => {
+    const h = trackRowHtml(item({ relative_path: "x/y.mp3" }), 0, ctx({ layout: lay({ showFolder: true }) }));
+    expect(h).toContain('search-result-folder">x<');
   });
   it("dupe badge safe vs warn", () => {
-    const base = { dupePaths: new Set(["a/b.mp4"]) };
+    const base = { dupePaths: new Set(["a/b.mp4"]), layout: lay({ env: editEnv(), dupes: true }) };
     expect(trackRowHtml(item(), 0, ctx({ ...base, dupeSafety: { "a/b.mp4": true } }))).toContain("track-delete-btn--safe");
     expect(trackRowHtml(item(), 0, ctx({ ...base, dupeSafety: {} }))).toContain("track-delete-btn--warn");
   });
-  it("table cells editable-marked only when tools active, locked by default", () => {
-    const h = trackRowHtml(item(), 0, ctx({ trackViewMode: "table", showOrig: true }));
-    expect(h).toContain("inline-editable");
-    expect(h).toContain('data-field="name"');
-    expect(h).toContain('data-field="artist"');
-    expect(h).not.toContain("contenteditable");
-    expect(trackRowHtml(item(), 0, ctx({ trackViewMode: "table" }))).not.toContain("inline-editable");
+  it("dupe badge without edit mode: mark only", () => {
+    const h = trackRowHtml(item(), 0, ctx({ dupePaths: new Set(["a/b.mp4"]), layout: lay({ dupes: true }) }));
+    expect(h).toContain("dupe-badge");
+    expect(h).not.toContain("track-delete-btn");
+  });
+  it("table: fields editable only in edit mode", () => {
+    const h = trackRowHtml(item({ album: "Alb" }), 0, ctx({ layout: lay({ table: true, env: editEnv() }) }));
+    ["title", "name", "artist", "album", "genre"].forEach((f) => expect(h).toContain('data-field="' + f + '"'));
+    expect(trackRowHtml(item(), 0, ctx({ layout: lay({ table: true }) }))).not.toContain("inline-editable");
   });
   it("convert badge for non-native ext", () => {
     expect(trackRowHtml(item({ relative_path: "x.avi" }), 0, ctx())).toContain("convert-badge");
@@ -94,12 +118,4 @@ describe("search rows", () => {
     expect(h).toContain('search-result-folder">a<');
     expect(searchFolderRowHtml({ path: "b", name: "b", count: 1 }, esc, "PH", "P")).not.toContain("search-result-folder");
   });
-  it("result row", () => {
-    const h = searchResultRowHtml({ relative_path: "x/y.mp3", title: "", rating: 5 } as never, 1, esc, "PH");
-    expect(h).toContain('track-number">2<');
-    expect(h).toContain("x/y.mp3");
-    expect(h).toContain("rating-bar");
-    expect(h).toContain('search-result-folder">x<');
-  });
 });
-

@@ -45,7 +45,6 @@ export type FolderWiringDeps = Pick<
   FolderViewHooks,
   | "esc"
   | "toast"
-  | "toolActive"
   | "contentsAt"
   | "loadRecentlyPlayed"
   | "openOfflineLibrary"
@@ -146,10 +145,9 @@ export function createFolderWiring(cfg: FolderWiringCfg, deps: () => FolderWirin
       icons: cfg.icons,
       esc: d.esc,
       toast: d.toast,
-      cardOpts: (showOrigNames) => ({
+      cardOpts: () => ({
         escHtml: d.esc,
         viewMode: d.viewMode(),
-        showOrigNames,
         isVideo: cfg.itemNoun === "video",
         itemNoun: cfg.itemNoun,
         defaultLang: cfg.defaultLang,
@@ -162,7 +160,6 @@ export function createFolderWiring(cfg: FolderWiringCfg, deps: () => FolderWirin
         compositeFlagHtml: d.compositeFlagHtml,
         langBadgesHtml: d.langBadgesHtml,
       }),
-      toolActive: d.toolActive,
       contentsAt: d.contentsAt,
       destroyPlaylistDragDrop: d.destroyPlaylistDragDrop,
       enterFolderGridView: enterFolderGrid,

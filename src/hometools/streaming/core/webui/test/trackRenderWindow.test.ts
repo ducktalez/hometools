@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { installState, item } from "./helpers";
+import { computeLayout } from "../src/trackLayout";
+import { env, installState, item } from "./helpers";
 import { buildRealIdxMap, startWindowedRender, appendTrackBatch, ensureRenderedTo, stopRenderObserver } from "../src/trackRenderWindow";
 import type { RenderWindowHooks } from "../src/trackRenderWindow";
 
@@ -33,22 +34,17 @@ function setup(count: number, batchSize: number) {
       ({
         escHtml: (s: unknown) => String(s),
         fmtTime: () => "0:00",
-        showOrig: false,
+        layout: computeLayout({ env: env(), table: false, width: 0 }),
         currentIndex: -1,
-        bpmCalcEnabled: false,
-        trackViewMode: "list",
         isVideoMode: false,
-        metadataEditEnabled: false,
-        playlistsEnabled: false,
-        itemNoun: "song",
         bpmMin: 0,
         bpmMax: 0,
         dupePaths: null,
         dupeSafety: null,
         filePlaceholder: "",
-        ic: { folderPlay: "", trash: "", dl: "", pin: "", edit: "", playlist: "", queue: "", dots: "" },
+        ic: {},
+        renderBpmPill: () => "",
         renderInlineRating: () => "",
-        renderMoveWidget: () => "",
       }) as never,
     decorateRows: vi.fn(),
     maybeInitPlaylistDragDrop: vi.fn(),

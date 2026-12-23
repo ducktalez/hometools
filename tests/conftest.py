@@ -100,6 +100,22 @@ def audio_server_url(_audio_library):
 
 
 @pytest.fixture(scope="session")
+def dupe_server_url(tmp_path_factory):
+    """Audio server whose library holds the same song in two folders."""
+    from hometools.streaming.audio.server import create_app
+
+    lib = tmp_path_factory.mktemp("dupe_lib")
+    for folder in ("Album A", "Album B"):
+        (lib / folder).mkdir()
+        (lib / folder / "Same Artist - Same Song.mp3").write_bytes(b"\x00" * 64)
+    (lib / "Album A" / "Same Artist - Other Song.mp3").write_bytes(b"\x00" * 64)
+    port = _free_port()
+    thread = _start_server(create_app(lib), port)
+    yield f"http://127.0.0.1:{port}"
+    thread.server.should_exit = True  # type: ignore[attr-defined]
+
+
+@pytest.fixture(scope="session")
 def video_server_url(_video_library):
     """Start a video streaming server and return its base URL."""
     from hometools.streaming.video.server import create_app

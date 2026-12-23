@@ -61,7 +61,7 @@ Design choices
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -348,24 +348,14 @@ def apply_overrides(
             result.append(item)
         else:
             result.append(
-                MediaItem(
-                    relative_path=item.relative_path,
+                replace(
+                    item,
                     title=new_title,
                     artist=new_artist,
-                    stream_url=item.stream_url,
-                    media_type=item.media_type,
-                    thumbnail_url=item.thumbnail_url,
-                    rating=item.rating,
                     season=new_season,
                     episode=new_episode,
-                    mtime=item.mtime,
-                    thumbnail_lg_url=item.thumbnail_lg_url,
-                    genre=item.genre,
                     language=new_language,
                     subtitle_language=new_subtitle_language,
-                    file_size=item.file_size,
-                    duration=item.duration,
-                    bitrate=item.bitrate,
                     intro_start=new_intro_start,
                     intro_end=new_intro_end,
                 )

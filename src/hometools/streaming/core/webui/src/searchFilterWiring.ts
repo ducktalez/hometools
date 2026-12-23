@@ -8,7 +8,7 @@
 import type { RemovedRow } from "./removedItems";
 import { getState } from "./stateBridge";
 import { getDom } from "./dom";
-import { globalSearch, exitGlobalSearch, type SearchViewHooks } from "./searchView";
+import { globalSearch, exitGlobalSearch, searchFolderRows, type SearchViewHooks } from "./searchView";
 import { updateFilterChips, applyFilter, computeFilteredItems, type FilterApplyHooks } from "./filterApply";
 import {
   renderFilterPopoverBody,
@@ -29,30 +29,16 @@ import { jumpToCurrentTrack, updatePlayerBarActions, type JumpHooks, type Player
 import { wireTrackListDelegation, type TrackListHooks } from "./trackListDelegation";
 import { beginInlineEdit, saveInlineTableEdit } from "./inlineEdit";
 import { collectGenres } from "./catalogQuery";
-
-type Fn = (...a: never[]) => unknown;
+import { destroyPlaylistDragDrop } from "./playlistDragDrop";
+import { trackLayout } from "./trackLayout";
+import type { TrackRowCtx } from "./trackRows";
 
 export interface SearchFilterCfg {
-  itemNoun: string;
   filePlaceholder: string;
-  icons: {
-    folderPlay: string;
-    filter: string;
-    eye: string;
-    starFilled: string;
-    starEmpty: string;
-    trash: string;
-    dl: string;
-    pin: string;
-    edit: string;
-    playlist: string;
-    queue: string;
-    dots: string;
-  };
+  icons: TrackRowCtx["ic"] & { filter: string; eye: string; starFilled: string; starEmpty: string };
   debugFilter: boolean;
   batchSize: number;
   isVideoMode: boolean;
-  metadataEditEnabled: boolean;
   playlistsEnabled: boolean;
   bpmMin: number;
   bpmMax: number;
@@ -63,23 +49,18 @@ export interface SearchFilterDeps {
   effectiveThreshold(): number;
   showHidden(): boolean;
   viewMode(): string;
-  trackViewMode(): string;
   getFilter: FilterApplyHooks["getFilter"];
   setFilter: FilterPopoverHooks["setFilter"];
   locallyDeleted: FilterApplyHooks["locallyDeleted"];
   esc: SearchViewHooks["esc"];
   fmtTime(sec: number): string;
-  toast: TrackListHooks["showToast"];
-  anyToolActive(): boolean;
-  toolFlags(): { active?: boolean; bpmCalc?: boolean };
+  toast(msg: string): void;
   currentDupeIndex(): { paths?: unknown; safety?: unknown } | null;
-  renderBpmPill: Fn;
-  renderInlineRating: Fn;
-  renderMoveWidget: Fn;
+  renderBpmPill: TrackRowCtx["renderBpmPill"];
+  renderInlineRating: TrackRowCtx["renderInlineRating"];
   showFolderView: SearchViewHooks["showFolderView"];
   showPlaylist: JumpHooks["showPlaylist"];
   enterTrackListView: SearchViewHooks["enterTrackListView"];
-  playItem: SearchViewHooks["playItem"];
   contentsAt(path: string): { files: CatalogItem[] };
   itemsUnder: JumpHooks["itemsUnder"];
   renderTracks: FilterApplyHooks["renderTracks"];
@@ -89,24 +70,20 @@ export interface SearchFilterDeps {
   initPlaylistDragDrop(): void;
   renderFilterPopoverBody(): void;
   routerUpdate(): void;
-  getAllFolders(): string[];
-  moveFileToFolder(idx: number, target: string): void;
-  deleteTrackFromList(idx: number): void;
   openTrackCtxMenu: PlayerBarActionsHooks["openTrackCtxMenu"];
   setInlineRating: TrackListHooks["setInlineRating"];
-  openBpmAdjustMenu: TrackListHooks["openBpmAdjustMenu"];
-  deleteTrackDownload: TrackListHooks["deleteTrackDownload"];
-  cancelDownload: TrackListHooks["cancelDownload"];
-  downloadTrack: TrackListHooks["downloadTrack"];
-  toggleFavorite: TrackListHooks["toggleFavorite"];
-  openEditModal: TrackListHooks["openEditModal"];
-  loadUserPlaylists(): Promise<unknown>;
-  openPlaylistModal(relativePath: string): void;
-  removeFromQueue: TrackListHooks["removeFromQueue"];
-  addToQueue: TrackListHooks["addToQueue"];
-  revealInExplorer: TrackListHooks["revealInExplorer"];
+  runAction: TrackListHooks["runAction"];
+  openTrackMenu: TrackListHooks["openTrackMenu"];
   playTrack: TrackListHooks["playTrack"];
   renameFile(relativePath: string, newName: string): Promise<string | null>;
+  /** Tags of a track were changed inline. */
+  onTagsSaved(relativePath: string): void;
+}
+
+/** Virtual lists and search hits keep their given order for sort "Reihenfolge". */
+export function hasOwnOrder(): boolean {
+  const st = getState();
+  return !!st && (!!st.currentPlaylistId || st.globalSearchActive);
 }
 
 export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => SearchFilterDeps) {
@@ -119,15 +96,11 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
     return {
       effectiveThreshold: d.effectiveThreshold,
       showHidden: d.showHidden,
-      itemNoun: cfg.itemNoun,
       esc: d.esc,
       filePlaceholder: cfg.filePlaceholder,
       icFolderPlay: cfg.icons.folderPlay,
-      trackList: () => el("trackList"),
       enterTrackListView: d.enterTrackListView,
       showFolderView: d.showFolderView,
-      playItem: d.playItem,
-      markActive: markActiveW,
     };
   };
 
@@ -150,7 +123,7 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
       debugFilter: cfg.debugFilter,
       justRatedPath: () => getState()?.justRatedPath ?? null,
       savedFavorites: () => getState()?.savedFavorites ?? {},
-      hasCustomPlaylist: () => !!getState()?.currentPlaylistId,
+      hasCustomPlaylist: () => hasOwnOrder(),
       renderTracks: d.renderTracks,
     };
   };
@@ -165,7 +138,7 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
       esc: d.esc,
       onChange: () => {
         updateFilterChips(filterApplyHooks());
-        applyFilter(undefined, filterApplyHooks());
+        applyFilterW();
         d.routerUpdate();
       },
     };
@@ -177,38 +150,23 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
       trackList: () => el("trackList"),
       batchSize: cfg.batchSize,
       rowCtx: () => {
-        const tf = d.toolFlags();
-        const dupe = d.currentDupeIndex() || {};
+        const layout = trackLayout();
+        const dupe = (layout.dupes && d.currentDupeIndex()) || {};
         return {
           escHtml: d.esc,
           fmtTime: d.fmtTime,
-          showOrig: d.anyToolActive(),
+          layout,
           currentIndex: getState()?.currentIndex ?? -1,
-          bpmCalcEnabled: !!(tf.active && tf.bpmCalc),
-          trackViewMode: d.trackViewMode(),
           isVideoMode: cfg.isVideoMode,
-          metadataEditEnabled: cfg.metadataEditEnabled,
-          playlistsEnabled: cfg.playlistsEnabled,
-          itemNoun: cfg.itemNoun,
           bpmMin: cfg.bpmMin,
           bpmMax: cfg.bpmMax,
-          dupePaths: dupe.paths || null,
-          dupeSafety: dupe.safety || null,
+          dupePaths: (dupe.paths as TrackRowCtx["dupePaths"]) || null,
+          dupeSafety: (dupe.safety as TrackRowCtx["dupeSafety"]) || null,
           filePlaceholder: cfg.filePlaceholder,
-          ic: {
-            folderPlay: cfg.icons.folderPlay,
-            trash: cfg.icons.trash,
-            dl: cfg.icons.dl,
-            pin: cfg.icons.pin,
-            edit: cfg.icons.edit,
-            playlist: cfg.icons.playlist,
-            queue: cfg.icons.queue,
-            dots: cfg.icons.dots,
-          },
+          ic: cfg.icons,
           renderBpmPill: d.renderBpmPill,
           renderInlineRating: d.renderInlineRating,
-          renderMoveWidget: d.renderMoveWidget,
-        } as unknown as ReturnType<RenderWindowHooks["rowCtx"]>;
+        };
       },
       decorateRows: () => {
         d.updateFavoriteButtons();
@@ -217,9 +175,11 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
       },
       maybeInitPlaylistDragDrop: () => {
         const st = getState();
-        if (cfg.playlistsEnabled && st && st.inPlaylist && st.currentPlaylistId && d.viewMode() === "list") {
+        // Dragging only makes sense while rows show the stored order.
+        const ordered = !!st && !st.globalSearchActive && sortSel().value === "custom";
+        if (cfg.playlistsEnabled && ordered && st.inPlaylist && st.currentPlaylistId && d.viewMode() === "list") {
           d.initPlaylistDragDrop();
-        }
+        } else destroyPlaylistDragDrop();
       },
       wireDelegation: wireDelegation,
     };
@@ -232,26 +192,9 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
   function wireDelegation(): void {
     const d = deps();
     wireTrackListDelegation(el("trackList"), {
-      metadataEditEnabled: cfg.metadataEditEnabled,
-      playlistsEnabled: cfg.playlistsEnabled,
-      itemNoun: cfg.itemNoun,
       setInlineRating: d.setInlineRating,
-      openBpmAdjustMenu: d.openBpmAdjustMenu,
-      deleteTrackDownload: d.deleteTrackDownload,
-      cancelDownload: d.cancelDownload,
-      downloadTrack: d.downloadTrack,
-      toggleFavorite: d.toggleFavorite,
-      openEditModal: d.openEditModal,
-      openPlaylistModalFor: (rp) => {
-        void d.loadUserPlaylists().then(() => d.openPlaylistModal(rp));
-      },
-      removeFromQueue: d.removeFromQueue,
-      addToQueue: d.addToQueue,
-      showToast: d.toast,
-      moveFileToFolder: d.moveFileToFolder,
-      deleteTrackFromList: d.deleteTrackFromList,
-      openTrackCtxMenu: d.openTrackCtxMenu,
-      revealInExplorer: d.revealInExplorer,
+      runAction: d.runAction,
+      openTrackMenu: d.openTrackMenu,
       playTrack: d.playTrack,
       selectTrackRow: (idx) => selectTrackRow(el("trackList"), idx),
       beginInlineEdit: (e) => beginInlineEdit(e),
@@ -261,8 +204,10 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
 
   const inlineHooks = () => {
     const d = deps();
-    return { toast: d.toast, renameFile: d.renameFile };
+    return { toast: d.toast, renameFile: d.renameFile, onTagsSaved: d.onTagsSaved };
   };
+
+  const applyFilterW = (force?: boolean): void => applyFilter(force, filterApplyHooks());
 
   const updatePlayerBarActionsW = (): void => {
     const d = deps();
@@ -278,7 +223,7 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
     globalSearch: (needle: string) => globalSearch(needle, searchHooks()),
     exitGlobalSearch: () => exitGlobalSearch(searchHooks()),
     updateFilterChips: () => updateFilterChips(filterApplyHooks()),
-    applyFilter: (force?: boolean) => applyFilter(force, filterApplyHooks()),
+    applyFilter: applyFilterW,
     /** Same list `renderTracks` stores in `filteredItems` (debug-dimmed rows + placeholders excluded). */
     computeFiltered: (): CatalogItem[] =>
       computeFilteredItems(filterApplyHooks()).filter(
@@ -291,7 +236,10 @@ export function createSearchFilterWiring(cfg: SearchFilterCfg, deps: () => Searc
     appendTrackBatch: () => appendTrackBatch(renderWindowHooks()),
     ensureRenderedTo: (idx: number) => ensureRenderedTo(idx, renderWindowHooks()),
     markActive: markActiveW,
-    startWindowedRender: (tracks: CatalogItem[]) => startWindowedRender(tracks, renderWindowHooks()),
+    /** Episode gaps only make sense for a complete list, not for search hits. */
+    startWindowedRender: (tracks: CatalogItem[]) =>
+      startWindowedRender(tracks, renderWindowHooks(), !getState()?.globalSearchActive),
+    searchFolderRows: () => searchFolderRows(input().value, searchHooks()),
     selectTrackRow: (idx: number) => selectTrackRow(el("trackList"), idx),
     jumpToCurrentTrack: () => {
       const d = deps();

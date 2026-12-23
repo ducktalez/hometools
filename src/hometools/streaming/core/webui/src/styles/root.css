@@ -48,6 +48,15 @@ header {
 .hdr-actions > * { flex-shrink: 0; }
 /* Search is the only elastic action; may collapse fully so pills/buttons never get covered. */
 header #global-search-input { flex: 0 1 220px; min-width: 0; width: 220px; }
+/* Phone: two rows (nav + pills | address bar + search), else address bar and search get no room. */
+@media (max-width: 600px) {
+  :root { --header-h: 88px; }
+  header { flex-wrap: wrap; align-content: space-evenly; gap: 0 0.5rem; padding-left: max(0.75rem, var(--sal)); padding-right: max(0.75rem, var(--sar)); }
+  .hdr-nav { gap: 0.25rem; margin-right: auto; }
+  .hdr-actions { display: contents; }
+  header > .breadcrumb { order: 1; flex: 1 1 50%; }
+  header #global-search-input { order: 1; flex: 0 1 45%; margin: 0; }
+}
 .offline-close, .offline-action-btn {
   background: var(--surface2); color: var(--text); border: 1px solid #444;
   border-radius: 999px; cursor: pointer; padding: 0.4rem 0.8rem;

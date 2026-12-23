@@ -89,7 +89,7 @@ export function markActive(h: RenderWindowHooks): void {
   const st = getState();
   const cur = st ? st.currentIndex : -1;
   if (cur >= 0) ensureRenderedTo(cur, h);
-  document.querySelectorAll<HTMLElement>(".track-item:not(.missing-episode):not(.debug-filtered):not(.removed-item)").forEach((el) => {
+  document.querySelectorAll<HTMLElement>(".track-item[data-index]").forEach((el) => {
     const idx = Number(el.dataset.index);
     el.classList.toggle("active", idx === cur);
     if (idx === cur) el.scrollIntoView({ block: "nearest" });
@@ -100,9 +100,11 @@ export function markActive(h: RenderWindowHooks): void {
  * Reset the window for `rows` (episode-gap placeholders added), insert
  * the sentinel, render the first batch and set up lazy loading.
  */
-export function startWindowedRender(rows: CatalogItem[], h: RenderWindowHooks): void {
+export function startWindowedRender(rows: CatalogItem[], h: RenderWindowHooks, episodeGaps = true): void {
   const tl = h.trackList();
-  _displayItems = withMissingEpisodes(rows as Array<CatalogItem & { season?: number; episode?: number }>) as DisplayItem[];
+  _displayItems = (
+    episodeGaps ? withMissingEpisodes(rows as Array<CatalogItem & { season?: number; episode?: number }>) : rows.slice()
+  ) as DisplayItem[];
   _realIdxMap = buildRealIdxMap(_displayItems);
   _batchOffset = 0;
 

@@ -14,10 +14,19 @@ interface CatalogItem {
   thumbnail_url?: string;
   thumbnail_lg_url?: string;
   rating?: number;
+  album?: string;
   genre?: string;
+  /** `YYYY` or `YYYY-MM-DD`. */
+  year?: string;
   duration?: number;
   file_size?: number;
   mtime?: number;
+  /** Unix time of first sighting in the library. */
+  added_at?: number;
+  bitrate?: number;
+  sample_rate?: number;
+  language?: string;
+  subtitle_language?: string;
   season?: number;
   episode?: number;
   bpm?: number;

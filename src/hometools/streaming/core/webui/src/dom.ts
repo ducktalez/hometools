@@ -23,6 +23,7 @@ const BY_ID = {
   sortField: "sort-field",
   filterCombinedBtn: "filter-combined",
   filterHiddenBtn: "filter-hidden",
+  columnsBtn: "columns-btn",
   folderGrid: "folder-grid",
   trackView: "track-view",
   backBtn: "back-btn",

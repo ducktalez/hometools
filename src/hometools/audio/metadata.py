@@ -3,14 +3,17 @@
 import logging
 import re
 import struct
+from dataclasses import dataclass
 from pathlib import Path
 
 from mutagen import File
+from mutagen.asf import ASFTags
 from mutagen.easyid3 import EasyID3
 from mutagen.flac import FLAC
 from mutagen.id3 import ID3, POPM
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4
+from mutagen.oggopus import OggOpus
 
 from hometools.audio.sanitize import split_stem
 from hometools.utils import run_text_subprocess
@@ -61,62 +64,92 @@ def write_all_tags(p: Path, tags: dict) -> bool:
     return True
 
 
-def write_track_tags(p: Path, *, title: str | None = None, artist: str | None = None, album: str | None = None) -> bool:
-    """Write title/artist/album tags to an audio file.
+# Text tags editable from the UI, per container format.
+TEXT_TAG_FIELDS = ("title", "artist", "album", "genre", "year")
+_ID3_KEYS = {"title": "TIT2", "artist": "TPE1", "album": "TALB", "genre": "TCON", "year": "TDRC"}
+_MP4_KEYS = {"title": "\xa9nam", "artist": "\xa9ART", "album": "\xa9alb", "genre": "\xa9gen", "year": "\xa9day"}
+_VORBIS_KEYS = {"title": "title", "artist": "artist", "album": "album", "genre": "genre", "year": "date"}
+_ASF_KEYS = {"title": "Title", "artist": "Author", "album": "WM/AlbumTitle", "genre": "WM/Genre", "year": "WM/Year"}
 
-    Supports MP3 (ID3), M4A/MP4 (iTunes atoms), FLAC, OGG/Vorbis, WMA.
-    Skips fields that are ``None`` (not provided).
+
+def _set_text_tags(tags, keys: dict[str, str], values: dict[str, str], wrap) -> None:
+    """Set each field in *values*; an empty string removes the tag."""
+    for field, value in values.items():
+        key = keys[field]
+        if value:
+            tags[key] = wrap(key, value)
+        elif key in tags:
+            del tags[key]
+
+
+def _id3_text_frame(key: str, value: str):
+    from mutagen import id3
+
+    return getattr(id3, key)(encoding=3, text=value)
+
+
+def _plain_text_value(_key: str, value: str) -> list[str]:
+    return [value]
+
+
+def write_track_tags(
+    p: Path,
+    *,
+    title: str | None = None,
+    artist: str | None = None,
+    album: str | None = None,
+    genre: str | None = None,
+    year: str | None = None,
+) -> bool:
+    """Write text tags to an audio file.
+
+    Supports MP3/WAV (ID3), M4A/MP4 (iTunes atoms), FLAC/OGG/Opus (Vorbis), WMA (ASF).
+    ``None`` leaves a field unchanged, ``""`` removes the tag.
     Never raises — returns False on failure.
     """
-    if title is None and artist is None and album is None:
+    given = {"title": title, "artist": artist, "album": album, "genre": genre, "year": year}
+    values = {field: value for field, value in given.items() if value is not None}
+    if not values:
         return True  # nothing to do
 
     ext = p.suffix.lower()
     try:
         if ext == ".mp3":
-            from mutagen.id3 import ID3, TALB, TIT2, TPE1, ID3NoHeaderError
+            from mutagen.id3 import ID3NoHeaderError
 
             try:
                 tags = ID3(p)
             except ID3NoHeaderError:
                 tags = ID3()
-            if title is not None:
-                tags["TIT2"] = TIT2(encoding=3, text=title)
-            if artist is not None:
-                tags["TPE1"] = TPE1(encoding=3, text=artist)
-            if album is not None:
-                tags["TALB"] = TALB(encoding=3, text=album)
+            _set_text_tags(tags, _ID3_KEYS, values, _id3_text_frame)
             tags.save(p)
 
         elif ext in (".m4a", ".mp4", ".aac"):
             audio = MP4(p)
             if audio.tags is None:
                 audio.add_tags()
-            if title is not None:
-                audio.tags["\xa9nam"] = [title]
-            if artist is not None:
-                audio.tags["\xa9ART"] = [artist]
-            if album is not None:
-                audio.tags["\xa9alb"] = [album]
+            _set_text_tags(audio.tags, _MP4_KEYS, values, _plain_text_value)
             audio.save()
 
         else:
-            # FLAC, OGG, Opus, WMA — generic Vorbis / ASF tags via mutagen.File
             audio = File(p)
             if audio is None:
                 logger.error("write_track_tags: could not open %s", p.name)
                 return False
             if audio.tags is None:
                 audio.add_tags()
-            if title is not None:
-                audio.tags["title"] = [title]
-            if artist is not None:
-                audio.tags["artist"] = [artist]
-            if album is not None:
-                audio.tags["album"] = [album]
+            if isinstance(audio.tags, ID3):
+                _set_text_tags(audio.tags, _ID3_KEYS, values, _id3_text_frame)
+            elif isinstance(audio.tags, ASFTags):
+                _set_text_tags(audio.tags, _ASF_KEYS, values, _plain_text_value)
+            else:
+                _set_text_tags(audio.tags, _VORBIS_KEYS, values, _plain_text_value)
+                # Some taggers use YEAR instead of DATE; keep them from disagreeing.
+                if "year" in values and "year" in audio.tags:
+                    del audio.tags["year"]
             audio.save()
 
-        logger.info("write_track_tags: updated %s (title=%r, artist=%r, album=%r)", p.name, title, artist, album)
+        logger.info("write_track_tags: updated %s (%r)", p.name, values)
         return True
 
     except Exception as exc:
@@ -248,24 +281,23 @@ def _read_m4a_rating(p: Path) -> float:
     # 2) Fallback: iTunes freeform atom
     try:
         audio = MP4(p)
-        if audio.tags is None:
-            return 0.0
-        val = audio.tags.get(_M4A_RATING_ATOM)
-        if val:
-            raw_bytes = bytes(val[0])
-            try:
-                raw = int(raw_bytes.decode("utf-8", errors="ignore").strip())
-            except (ValueError, UnicodeDecodeError):
-                if len(raw_bytes) == 1:
-                    raw = raw_bytes[0]
-                elif raw_bytes:
-                    raw = int.from_bytes(raw_bytes, byteorder="big")
-                else:
-                    raw = 0
-            return _m4a_rating_to_stars(raw)
+        return _m4a_atom_rating(audio.tags)
     except Exception as exc:
         logger.debug("_read_m4a_rating %s: %s", p.name, exc)
     return 0.0
+
+
+def _m4a_atom_rating(tags) -> float:
+    """Star rating from the iTunes freeform atom of already loaded MP4 *tags*."""
+    val = tags.get(_M4A_RATING_ATOM) if tags else None
+    if not val:
+        return 0.0
+    raw_bytes = bytes(val[0])
+    try:
+        raw = int(raw_bytes.decode("utf-8", errors="ignore").strip())
+    except ValueError:
+        raw = int.from_bytes(raw_bytes, byteorder="big")
+    return _m4a_rating_to_stars(raw)
 
 
 def _write_m4a_rating(p: Path, stars: float) -> bool:
@@ -354,6 +386,28 @@ def _find_mp4_box(data: bytes | bytearray, name: bytes, start: int, end: int) ->
     return None
 
 
+def _read_moov_box(p: Path) -> bytes:
+    """Return the raw ``moov`` box without loading the media data (``b""`` if absent)."""
+    with p.open("rb") as fh:
+        while True:
+            header = fh.read(8)
+            if len(header) < 8:
+                return b""
+            size, name = struct.unpack(">I4s", header)
+            header_len = 8
+            if size == 1:  # 64-bit size follows
+                large = fh.read(8)
+                if len(large) < 8:
+                    return b""
+                size = struct.unpack(">Q", large)[0]
+                header_len = 16
+            if size < header_len:
+                return b""
+            if name == b"moov":
+                return header + fh.read(size - header_len) if header_len == 8 else b""
+            fh.seek(size - header_len, 1)
+
+
 def _read_xtra_rating(p: Path) -> float | None:
     """Read ``WM/SharedUserRating`` from the Xtra box in an MP4/M4A file.
 
@@ -361,14 +415,11 @@ def _read_xtra_rating(p: Path) -> float | None:
     not present.
     """
     try:
-        data = p.read_bytes()
-
-        moov = _find_mp4_box(data, b"moov", 0, len(data))
-        if moov is None:
+        data = _read_moov_box(p)
+        if not data:
             return None
-        moov_size = struct.unpack(">I", data[moov : moov + 4])[0]
 
-        udta = _find_mp4_box(data, b"udta", moov + 8, moov + moov_size)
+        udta = _find_mp4_box(data, b"udta", 8, len(data))
         if udta is None:
             return None
         udta_size = struct.unpack(">I", data[udta : udta + 4])[0]
@@ -509,8 +560,15 @@ def _read_vorbis_rating(p: Path) -> float:
         audio = File(p)
         if audio is None or not audio.tags:
             return 0.0
-        tags = audio.tags
+        return _vorbis_tags_rating(audio.tags)
+    except Exception as exc:
+        logger.debug("_read_vorbis_rating %s: %s", p.name, exc)
+    return 0.0
 
+
+def _vorbis_tags_rating(tags) -> float:
+    """Star rating from already loaded Vorbis comment *tags*."""
+    try:
         # 1. FMPS_RATING — 0.0–1.0 float (Free Music Player Specifications)
         for key in ("FMPS_RATING", "fmps_rating"):
             val = tags.get(key)
@@ -527,8 +585,8 @@ def _read_vorbis_rating(p: Path) -> float:
                     return float(max(0, round(ival)))
                 # 0–100 percentage scale
                 return min(5.0, round(ival / 20))
-    except Exception as exc:
-        logger.debug("_read_vorbis_rating %s: %s", p.name, exc)
+    except (TypeError, ValueError) as exc:
+        logger.debug("_vorbis_tags_rating: %s", exc)
     return 0.0
 
 
@@ -638,8 +696,11 @@ def _first_text(value) -> str:
 def _find_tag(tags, *keys: str) -> str:
     """Return the first matching tag value from *tags* for the given *keys*."""
     for key in keys:
-        if key in tags:
-            return _first_text(tags[key])
+        try:
+            if key in tags:
+                return _first_text(tags[key])
+        except ValueError:
+            continue  # Vorbis rejects non-ASCII keys such as MP4's "\xa9nam"
     return ""
 
 
@@ -747,6 +808,7 @@ def get_genre(p: Path) -> str:
             "genre",
             "GENRE",  # Vorbis (FLAC/OGG)
             "TCON",  # ID3 (MP3)
+            "WM/Genre",  # ASF (WMA)
         )
     except Exception as exc:
         logger.debug("get_genre %s: %s", p.name, exc)
@@ -800,17 +862,19 @@ def get_bpm(p: Path) -> float:
         audio = File(p)
         if audio is None or not audio.tags:
             return 0.0
-        raw_text = _find_tag(audio.tags, "TBPM", "BPM", "bpm", "WM/BeatsPerMinute")
-        if not raw_text:
-            raw_text = _find_txxx_tag(audio.tags, "BPM", "TEMPO", "BEATS PER MINUTE")
-        if not raw_text:
-            return 0.0
-        # Some taggers store "128.00" or "128 BPM" — keep only the leading number.
-        match = re.match(r"[\d.]+", raw_text.strip())
-        return float(match.group()) if match else 0.0
+        return _bpm_from_tags(audio.tags)
     except Exception as exc:
         logger.debug("get_bpm %s: %s", p.name, exc)
     return 0.0
+
+
+def _bpm_from_tags(tags) -> float:
+    raw_text = _find_tag(tags, "tmpo", "TBPM", "BPM", "bpm", "WM/BeatsPerMinute")
+    if not raw_text:
+        raw_text = _find_txxx_tag(tags, "BPM", "TEMPO", "BEATS PER MINUTE")
+    # Some taggers store "128.00" or "128 BPM" — keep only the leading number.
+    match = re.match(r"\d+(\.\d+)?", raw_text.strip())
+    return float(match.group()) if match else 0.0
 
 
 def set_bpm(p: Path, bpm: float) -> bool:
@@ -931,3 +995,105 @@ def audiofile_assume_artist_title(p: Path, lut: dict | None = None) -> tuple[str
         title = tag.get("title", title)
 
     return artist, title
+
+
+# ---------------------------------------------------------------------------
+# One-pass reading (catalog build)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TrackInfo:
+    """Everything the audio catalog needs from one file."""
+
+    title: str
+    artist: str
+    album: str = ""
+    genre: str = ""
+    year: int = 0
+    bpm: float = 0.0
+    rating: float = 0.0
+    duration: float = 0.0
+    bitrate: int = 0  # kbps
+    sample_rate: int = 0  # Hz
+
+
+def _text_tags(tags) -> dict[str, str]:
+    """Text tags by field name; missing tags are ``""``."""
+    result = {}
+    for field in TEXT_TAG_FIELDS:
+        keys = [mapping[field] for mapping in (_MP4_KEYS, _VORBIS_KEYS, _ID3_KEYS, _ASF_KEYS)]
+        if field == "year":
+            keys.append("year")
+        result[field] = _find_tag(tags, *keys) if tags else ""
+    return result
+
+
+def read_text_tags(p: Path) -> dict[str, str]:
+    """Raw text tags of a file, without filename fallbacks. Never raises."""
+    try:
+        audio = File(p)
+        return _text_tags(audio.tags if audio is not None else None)
+    except Exception as exc:
+        logger.debug("read_text_tags %s: %s", p.name, exc)
+        return dict.fromkeys(TEXT_TAG_FIELDS, "")
+
+
+def parse_year(text: str) -> int:
+    """First four-digit year in *text* (``2021-05-03`` gives 2021), 0 if none."""
+    match = re.search(r"\d{4}", text or "")
+    return int(match.group()) if match else 0
+
+
+def _rating_from_audio(p: Path, tags) -> float:
+    ext = p.suffix.lower()
+    if ext == ".mp3":
+        popm = tags.getall("POPM") if tags else []
+        return popm_raw_to_stars(popm[0].rating) if popm else 0.0
+    if ext in (".m4a", ".mp4", ".aac"):
+        xtra = _read_xtra_rating(p)
+        return xtra if xtra is not None else _m4a_atom_rating(tags)
+    if ext in (".flac", ".ogg", ".opus"):
+        return _vorbis_tags_rating(tags) if tags else 0.0
+    return 0.0
+
+
+def read_track_info(p: Path) -> TrackInfo:
+    """Read all catalog fields while opening the file with mutagen only once.
+
+    Title/artist fall back to ffprobe, then to the filename. Never raises.
+    """
+    parts = split_stem(p.stem)
+    artist = parts[0] if parts else "Unknown"
+    title = parts[1] if len(parts) > 1 else "MISSING"
+
+    try:
+        audio = File(p)
+    except Exception as exc:
+        logger.debug("read_track_info %s: %s", p.name, exc)
+        audio = None
+    tags = audio.tags if audio is not None else None
+    info = getattr(audio, "info", None)
+
+    text = _text_tags(tags)
+    if not text["title"] and not text["artist"]:
+        text.update(_read_metadata_ffprobe(p) or {})
+
+    try:
+        rating = _rating_from_audio(p, tags)
+    except Exception as exc:
+        logger.debug("read_track_info rating %s: %s", p.name, exc)
+        rating = 0.0
+
+    return TrackInfo(
+        title=text["title"].strip() or title,
+        artist=text["artist"].strip() or artist,
+        album=text["album"],
+        genre=text["genre"],
+        year=parse_year(text["year"]),
+        bpm=_bpm_from_tags(tags) if tags else 0.0,
+        rating=rating,
+        duration=float(getattr(info, "length", 0.0) or 0.0),
+        bitrate=int(getattr(info, "bitrate", 0) or 0) // 1000,
+        sample_rate=int(getattr(info, "sample_rate", 0) or (48000 if isinstance(audio, OggOpus) else 0)),
+    )

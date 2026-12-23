@@ -31,8 +31,8 @@ function el() {
     value: "x",
     currentSrc: "",
     classList: {
-      add: (c: string) => cls.add(c),
-      remove: (c: string) => cls.delete(c),
+      add: (...c: string[]) => c.forEach((x) => cls.add(x)),
+      remove: (...c: string[]) => c.forEach((x) => cls.delete(x)),
       toggle: (c: string, on: boolean) => (on ? cls.add(c) : cls.delete(c)),
     },
   };
@@ -100,10 +100,10 @@ describe("enterTrackListView", () => {
   it("shows track view, hides grid + recent strip, resets filter box, keeps search shown", () => {
     const s = installState({ allItems: [item("a")], currentIndex: 5 });
     const t = setup();
-    enterTrackListView({ resetIndex: true, trackCount: "3 tracks", collapseFilterBar: true }, t.h);
+    enterTrackListView({ resetIndex: true, trackCount: "3 tracks" }, t.h);
     expect(t.dom.folderGrid.cls.has("view-hidden")).toBe(true);
     expect(t.dom.trackView.cls.has("view-hidden")).toBe(false);
-    expect(t.dom.filterBar.cls.has("fb-scroll-hidden")).toBe(true);
+    expect(t.dom.filterBar.cls.has("fb-scroll-hidden")).toBe(false);
     expect(t.dom.playerBar.cls.has("view-hidden")).toBe(false);
     expect(t.recent!.hidden).toBe(true);
     expect(t.dom.searchInput.value).toBe("");
@@ -112,16 +112,17 @@ describe("enterTrackListView", () => {
     expect(t.calls).not.toContain("hideSearch");
     expect(t.calls.slice(-4)).toEqual(["scroll", "viewMode", "filter", "router"]);
   });
-  it("skipFilter skips applyFilter; hideFilterBar hides bar; no recent section is fine", () => {
+  it("search results use the same filter bar and filter step; no recent section is fine", () => {
     installState();
     const t = setup(null);
-    enterTrackListView({ skipFilter: true, hideFilterBar: true }, t.h);
-    expect(t.calls).not.toContain("filter");
-    expect(t.dom.filterBar.cls.has("view-hidden")).toBe(true);
+    t.dom.filterBar.classList.add("view-hidden", "fb-scroll-hidden");
+    enterTrackListView({ isSearch: true }, t.h);
+    expect(t.calls).toContain("filter");
+    expect(t.dom.filterBar.cls.size).toBe(0);
   });
   it("leaves search mode, except for the search result view itself", () => {
     const s = installState({ globalSearchActive: true });
-    enterTrackListView({ skipFilter: true }, setup().h);
+    enterTrackListView({ isSearch: true }, setup().h);
     expect(s.globalSearchActive).toBe(true);
     enterTrackListView({}, setup().h);
     expect(s.globalSearchActive).toBe(false);

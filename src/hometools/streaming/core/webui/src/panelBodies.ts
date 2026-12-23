@@ -100,12 +100,14 @@ export interface CtxMenuEntry {
   label: string;
   icon?: string;
   danger?: boolean;
+  heading?: string;
 }
 /** Buttons of the generic context menu. */
 export function ctxMenuHtml(items: CtxMenuEntry[], esc: Esc): string {
   return items
     .map(
       (it, i) =>
+        (it.heading ? '<div class="ht-ctx-heading">' + esc(it.heading) + "</div>" : "") +
         '<button class="ht-ctx-item' + (it.danger ? " ht-ctx-item--danger" : "") + '" data-idx="' + i + '">' +
         (it.icon || "") + " " + esc(it.label) +
         "</button>"

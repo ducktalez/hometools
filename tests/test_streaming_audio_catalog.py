@@ -91,7 +91,7 @@ def test_build_audio_index_prefers_embedded_metadata(tmp_path):
 
     fake_meta = {"title": "Real Song", "artist": "Real Artist"}
 
-    with patch("hometools.audio.metadata.read_embedded_metadata", return_value=fake_meta):
+    with patch("hometools.audio.metadata._read_metadata_ffprobe", return_value=fake_meta):
         tracks = build_audio_index(tmp_path)
 
     assert len(tracks) == 1
@@ -103,7 +103,7 @@ def test_build_audio_index_falls_back_to_filename_without_metadata(tmp_path):
     """Without embedded metadata, filename parsing still works."""
     (tmp_path / "Cool Artist - Great Song.mp3").write_bytes(b"")
 
-    with patch("hometools.audio.metadata.read_embedded_metadata", return_value=None):
+    with patch("hometools.audio.metadata._read_metadata_ffprobe", return_value=None):
         tracks = build_audio_index(tmp_path)
 
     assert len(tracks) == 1
@@ -117,7 +117,7 @@ def test_build_audio_index_partial_metadata_supplements_filename(tmp_path):
 
     fake_meta = {"title": "Embedded Title", "artist": ""}
 
-    with patch("hometools.audio.metadata.read_embedded_metadata", return_value=fake_meta):
+    with patch("hometools.audio.metadata._read_metadata_ffprobe", return_value=fake_meta):
         tracks = build_audio_index(tmp_path)
 
     assert len(tracks) == 1

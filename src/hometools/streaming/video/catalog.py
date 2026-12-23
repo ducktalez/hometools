@@ -26,6 +26,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from hometools.constants import VIDEO_SUFFIX
+from hometools.streaming.core.added_at import AddedAtTracker
 from hometools.streaming.core.catalog import list_artists, parse_season_episode
 from hometools.streaming.core.catalog import query_items as query_videos
 from hometools.streaming.core.catalog import sort_items as sort_videos
@@ -254,6 +255,7 @@ def build_video_index(
     stale_cache_entries = 0
     mutagen_reads = 0
     seen_relative_paths: set[str] = set()
+    added_at = AddedAtTracker(cache_dir, "video")
 
     total_files = len(video_files)
     # Report progress every ~0.5 % (and at least every 25 files) to keep it cheap.
@@ -361,12 +363,14 @@ def build_video_index(
                 file_size=file_size,
                 duration=duration,
                 bitrate=bitrate,
+                added_at=added_at.stamp(relative_path, video_file),
             )
         )
 
         if (file_index % progress_step) == 0:
             _progress(file_index + 1, total_files, "metadata")
 
+    added_at.save()
     _progress(total_files, total_files, "finalizing")
 
     if cache_dir is not None:

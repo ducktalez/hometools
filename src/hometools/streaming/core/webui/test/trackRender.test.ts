@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { initTrackLayout, layoutKey, trackLayout } from "../src/trackLayout";
 import { installState, item } from "./helpers";
-import { renderTracks, renderGuardKey, resetRenderGuard, toolsGuardKey } from "../src/trackRender";
+import { renderTracks, renderGuardKey, resetRenderGuard } from "../src/trackRender";
 import type { RenderTracksHooks } from "../src/trackRender";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -25,9 +26,11 @@ function hooks(over: Partial<RenderTracksHooks> = {}): RenderTracksHooks {
     effectiveThreshold: () => 0,
     showHidden: () => true,
     stopRenderObserver: vi.fn(),
+    leadingRows: () => [],
     startWindowedRender: vi.fn(),
     markActive: vi.fn(),
     openTrackPicker: vi.fn(),
+    syncHeader: vi.fn(),
     ...over,
   };
 }
@@ -48,7 +51,9 @@ describe("renderGuardKey", () => {
     const on = renderGuardKey("p", "a", "", "", 3, f, 0, true, null, "1100");
     const off = renderGuardKey("p", "a", "", "", 3, f, 0, true, null, "0000");
     expect(on).not.toBe(off);
-    expect(toolsGuardKey()).toMatch(/^[01]{4}$/);
+    installState();
+    initTrackLayout({ isVideo: false, metadataEdit: true, playlists: true, manualPlaylist: () => false, table: () => false, width: () => 0 });
+    expect(layoutKey(trackLayout())).toContain("download,favorite");
   });
 });
 

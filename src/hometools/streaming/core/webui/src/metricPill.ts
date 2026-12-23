@@ -6,14 +6,8 @@
  * Architecture (see docs/architecture.md → "Metric Pill Architecture" and
  * docs/IMPLEMENTATION_PLAN.md for the full design writeup):
  *
- * - List view ("Listenansicht"): the pill renders inline next to the track
- *   (a small rounded badge).
- * - Table/detail view ("Detailansicht"): the *same* markup becomes a grid
- *   column via CSS alone (`.track-list.table-mode .track-bpm-cell`) — no
- *   separate "column renderer" is needed, one render call serves both
- *   views. This generalizes past the older genre/duration columns (which
- *   only ever existed in table mode) — see the Design Discussion entry for
- *   the follow-up to upgrade those the same way.
+ * - Same markup in every view: next to the duration in list rows, inside the
+ *   `bpm` column in the table (`trackColumns.ts`).
  * - Unknown value (``value <= 0``): renders a grey "?" pill. If the calling
  *   context marks the metric as calculable (`opts.calcEnabled`), the pill
  *   becomes a clickable `<button>` with a pulsing yellow glow — the visual

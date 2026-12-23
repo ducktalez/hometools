@@ -30,7 +30,8 @@ __all__ = ["IndexCache"]
 #          3 = M4A / FLAC / Vorbis rating support,
 #          4 = M4A rating read fix (force rebuild after race-condition fix)
 #          8 = added file_size, duration, bitrate fields to MediaItem
-_SNAPSHOT_VERSION = 8
+#          9 = added album, year, sample_rate, added_at
+_SNAPSHOT_VERSION = 9
 
 # Max age of an empty index before rescan (caps rebuild rate for empty/offline libraries).
 _EMPTY_TTL = 30.0

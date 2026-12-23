@@ -24,6 +24,35 @@ When adding or changing a feature:
    `/icon-*.png`, `/thumb` — these are generic. If both servers need it,
    it belongs in `core/server_factory.py`.
 
+## Track lists: rows, buttons, columns
+
+Architecture: `docs/architecture.md` §7. Rules:
+
+- **New per-track action = one entry in `trackActions.ts::TRACK_ACTIONS`.**
+  Never hand-write a row button, kebab entry or click branch.
+- **Kebab always complete:** every row button also in kebab menu. "Layout"
+  toggles only hide the direct button, never the menu entry.
+- **Actions sit at right edge**, same order in detail and table view. Edit tools
+  left of standard buttons.
+- **Layout vs. Edit-Tools vs. Bibliothek:** pure UI/playback/user data =
+  `display` (`displaySettings.ts`, menu "Layout"). Anything changing files or
+  tags = `edit` (`editSettings.ts`), visible only in edit mode. Read-only library
+  functions (rescan, duplicates) = block "Bibliothek", independent of edit mode.
+- **New setting = one entry in `settingsRegistry.ts::SETTING_BLOCKS`.** No
+  hand-written toggles in `_html.py`, no wiring per checkbox.
+- **New column = one entry in `trackColumns.ts::TRACK_COLUMNS`** (header, cell,
+  width, sort, picker, drag follow). Order = user choice, never rely on registry order.
+- **Every track list = same base display** (folder, playlist, favorites, all
+  titles, duplicates, search, offline): enter via `enterTrackListView`, render via
+  `applyFilter` → `renderTracks` → `trackRowHtml`. Same filter bar (search, sort,
+  "Filtern", "Spalten"), header, rows. View sets only title + items. No own row
+  templates, no per-view option hiding/collapsing bar parts. Extra rows only via
+  `leadingRows`. New list → extend `test_every_list_has_same_filter_bar`.
+- **Row height constant:** edit mode must not shift rows. Row parts depend on
+  `TrackLayout` only; new layout input → add to `layoutKey`.
+- **Tag/BPM writes only via `metadataSave.ts`.**
+- Size constants in `trackLayout.ts` and `styles/trackList.css` must match.
+
 ## Adding a new media type
 
 1. `streaming/<type>/catalog.py` → `list[MediaItem]`

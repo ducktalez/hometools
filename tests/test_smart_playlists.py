@@ -460,3 +460,14 @@ class TestJsInjection:
     def test_refresh_button_handler_present(self):
         js = _js()
         assert "refreshSmartPlaylist" in js
+
+
+def test_added_at_wins_over_mtime():
+    now = time.time()
+    items = [
+        {"relative_path": "retagged.mp3", "added_at": now - 400 * 86400, "mtime": now},
+        {"relative_path": "new.mp3", "added_at": now - 86400, "mtime": now - 400 * 86400},
+    ]
+    smart = {"match": "all", "rules": [{"field": "added_at", "op": "within_days", "value": 60}]}
+
+    assert evaluate_smart(smart, items) == ["new.mp3"]

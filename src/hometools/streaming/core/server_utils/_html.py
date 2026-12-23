@@ -11,12 +11,15 @@ from ._static import get_static_css_tags, get_static_script_tag
 from ._svg import (
     SVG_BACK,
     SVG_BOARD,
+    SVG_BOLT,
+    SVG_BPM,
     SVG_CAST,
     SVG_CHECK,
     SVG_CHEVRON_RIGHT,
     SVG_CHEVRONS_DOWN,
     SVG_CHEVRONS_UP,
     SVG_CLOSE_X,
+    SVG_COLUMNS,
     SVG_DOTS,
     SVG_DOWNLOAD,
     SVG_EDIT,
@@ -36,11 +39,13 @@ from ._svg import (
     SVG_FOLDER_PLAY,
     SVG_FULLSCREEN,
     SVG_GRID,
+    SVG_GRIP,
     SVG_HIST_BACK,
     SVG_HIST_FWD,
     SVG_HISTORY,
     SVG_HOME,
     SVG_LYRICS,
+    SVG_MOVE,
     SVG_NEXT,
     SVG_PAUSE,
     SVG_PIN,
@@ -56,6 +61,7 @@ from ._svg import (
     SVG_SIDEBAR,
     SVG_SKIP_INTRO,
     SVG_SMART_PLAYLIST,
+    SVG_SORT_DIR,
     SVG_STAR,
     SVG_STAR_EMPTY,
     SVG_TRASH,
@@ -124,6 +130,11 @@ def _render_player_config_json(
         "HISTORY": SVG_HISTORY,
         "FOLDER": SVG_FOLDER,
         "PLUS": SVG_PLUS,
+        "MOVE": SVG_MOVE,
+        "BPM": SVG_BPM,
+        "BOLT": SVG_BOLT,
+        "GRIP": SVG_GRIP,
+        "SORT_DIR": SVG_SORT_DIR,
         "CHEVRONS_DOWN": SVG_CHEVRONS_DOWN,
         "CHEVRONS_UP": SVG_CHEVRONS_UP,
         "FLAG_DE": SVG_FLAG_DE,
@@ -167,6 +178,30 @@ def _render_player_config_json(
     return json.dumps(config).replace("</", "<\\/")
 
 
+def _pill_html(name: str, label: str, title: str, extra: str = "") -> str:
+    """Header pill: menu button, on/off dot, optional extra segment (``webui/src/toolsPanel.ts``)."""
+    return (
+        f'<span class="tools-pill-wrap" id="{name}-pill-wrap">'
+        f'<button type="button" class="tools-pill" id="{name}-pill" title="{title}">{label}</button>'
+        f'<button type="button" class="tools-pill-toggle" id="{name}-pill-toggle"></button>{extra}</span>'
+    )
+
+
+def _menu_html(name: str, title: str, links: str = "") -> str:
+    """Empty menu dialog; body rendered by ``webui/src/settingsRegistry.ts``."""
+    return f"""
+  <div class="tools-panel-backdrop" id="{name}-panel-backdrop" hidden>
+    <div class="tools-panel" role="dialog" aria-modal="true" aria-label="{title}">
+      <div class="tools-panel-header">
+        <div class="tools-panel-title">{title}</div>
+        <div class="tools-panel-links">{links}</div>
+      </div>
+      <div id="{name}-menu-body"></div>
+      <button type="button" class="tools-panel-close" id="{name}-panel-close">Schlie&szlig;en</button>
+    </div>
+  </div>"""
+
+
 def render_media_page(
     *,
     title: str,
@@ -205,8 +240,8 @@ def render_media_page(
     *enable_rating_write* adds clickable rating stars to the player bar
     and wires up the ``POST /api/<media>/rating`` endpoint (audio only).
 
-    *enable_metadata_edit* adds a pencil edit button per track that opens
-    an inline modal for editing title / artist / album tags (audio only).
+    *enable_metadata_edit* adds the "Metadaten" edit tool: inline-editable
+    cells plus a modal for tags, BPM, rating and filename (audio only).
     Wires up to ``POST /api/<media>/metadata/edit``.
     """
     css = render_base_css() + extra_css
@@ -269,108 +304,17 @@ def render_media_page(
     }
   </script>"""
     )
-    _tools_toggle_btn = '<button type="button" class="tools-pill-toggle" id="tools-pill-toggle" title="Tool-Modus aktivieren"></button>'
+    view_toggle_html = f'<button type="button" class="view-toggle" id="view-toggle" title="Ansicht wechseln">{SVG_GRID}</button>'
     mode_controls_html = (
-        '<span class="downloaded-pill is-offline" id="downloaded-pill">Safe Mode</span>'
-        f'<span class="tools-pill-wrap" id="tools-pill-wrap">'
-        f'<span class="tools-pill" id="tools-pill" title="Tools &amp; Einstellungen \u00f6ffnen">Tools</span>'
-        f"{_tools_toggle_btn}</span>"
-        if safe_mode
-        else (
-            f'<span class="tools-pill-wrap" id="tools-pill-wrap">'
-            f'<span class="tools-pill" id="tools-pill" title="Tools &amp; Einstellungen \u00f6ffnen">Tools</span>'
-            f"{_tools_toggle_btn}</span>"
-        )
+        ('<span class="downloaded-pill is-offline" id="downloaded-pill">Safe Mode</span>' if safe_mode else "")
+        + _pill_html("layout", "Layout", "Anzeige-Einstellungen \u00f6ffnen", view_toggle_html)
+        + _pill_html("tools", "Tools", "Bibliothek &amp; Edit-Tools \u00f6ffnen")
     )
     board_link_html = (
         f'<a class="audit-btn" id="board-btn" href="/board" title="Aufgaben-Board (fehlende Folgen)">{SVG_BOARD}</a>' if is_video else ""
     )
-    tools_panel_html = f"""
-  <div class="tools-panel-backdrop" id="tools-panel-backdrop" hidden>
-    <div class="tools-panel">
-      <div class="tools-panel-header">
-        <div class="tools-panel-title">Tools &amp; Einstellungen</div>
-        {board_link_html}<a class="audit-btn" id="audit-btn" href="/audit" title="\u00c4nderungsverlauf">{SVG_HISTORY}</a>
-      </div>
-      <button class="tools-activate-all" id="tools-activate-all" title="Tool-Modus mit den konfigurierten Einstellungen aktivieren">Tool-Modus aktivieren</button>
-
-      <div class="tools-section-heading">Titelbearbeitung</div>
-      <div class="tools-item">
-        <div>
-          <div class="tools-item-label">Inline-Ratings</div>
-          <div class="tools-item-desc">Bewertungssterne direkt in der Track-Liste anzeigen</div>
-        </div>
-        <label class="tools-toggle">
-          <input type="checkbox" id="tool-inline-ratings">
-          <span class="tools-toggle-track"></span>
-        </label>
-      </div>
-      <div class="tools-item">
-        <div>
-          <div class="tools-item-label">BPM berechnen</div>
-          <div class="tools-item-desc">Fehlende BPM-Werte per Klick auf die Pille automatisch berechnen und speichern</div>
-        </div>
-        <label class="tools-toggle">
-          <input type="checkbox" id="tool-bpm-calc">
-          <span class="tools-toggle-track"></span>
-        </label>
-      </div>
-      <div class="tools-item">
-        <div>
-          <div class="tools-item-label">Dateien verschieben</div>
-          <div class="tools-item-desc">Songs in andere Ordner verschieben (2x2 Schnellwahl + Dropdown)</div>
-        </div>
-        <label class="tools-toggle">
-          <input type="checkbox" id="tool-file-mover">
-          <span class="tools-toggle-track"></span>
-        </label>
-      </div>
-
-      <div class="tools-section-heading">Bibliothek</div>
-      <div class="tools-item">
-        <div>
-          <div class="tools-item-label">Downloads</div>
-          <div class="tools-item-desc">Download-Buttons pro Track anzeigen</div>
-        </div>
-        <label class="tools-toggle">
-          <input type="checkbox" id="tool-downloads" checked>
-          <span class="tools-toggle-track"></span>
-        </label>
-      </div>
-      <div class="tools-item">
-        <div>
-          <div class="tools-item-label">Zur Playlist hinzuf&uuml;gen</div>
-          <div class="tools-item-desc">Playlist-Buttons pro Track anzeigen</div>
-        </div>
-        <label class="tools-toggle">
-          <input type="checkbox" id="tool-playlists" checked>
-          <span class="tools-toggle-track"></span>
-        </label>
-      </div>
-      <div class="tools-item">
-        <div>
-          <div class="tools-item-label">Duplikate suchen</div>
-          <div class="tools-item-desc">Doppelte Dateien in der Bibliothek finden</div>
-          <button class="dupe-show-link" id="dupe-show-link"></button>
-        </div>
-        <label class="tools-toggle">
-          <input type="checkbox" id="tool-duplicates">
-          <span class="tools-toggle-track"></span>
-        </label>
-      </div>
-
-      <div class="tools-section-heading">Globale Tools</div>
-      <div class="tools-item">
-        <div>
-          <div class="tools-item-label">Ordnerdaten aller Ordner erneuern</div>
-          <div class="tools-item-desc">Katalog komplett neu einlesen und Ordnermetadaten aktualisieren</div>
-        </div>
-        <button type="button" class="tools-global-refresh-btn" id="tools-global-refresh-btn">Jetzt erneuern</button>
-      </div>
-
-      <button class="tools-panel-close" id="tools-panel-close">Schlie&szlig;en</button>
-    </div>
-  </div>
+    audit_link_html = f'<a class="audit-btn" id="audit-btn" href="/audit" title="\u00c4nderungsverlauf">{SVG_HISTORY}</a>'
+    tools_panel_html = f"""{_menu_html("layout", "Layout")}{_menu_html("tools", "Tools", board_link_html + audit_link_html)}
   <div class="dupe-panel-backdrop" id="dupe-panel-backdrop" hidden>
     <div class="dupe-panel">
       <div class="dupe-panel-title">Duplikate</div>
@@ -427,15 +371,31 @@ def render_media_page(
         <input id="edit-modal-artist-input" type="text" autocomplete="off" />
       </div>
       <div class="edit-field">
-        <label for="edit-modal-album-input">Album <span style="color:var(--sub);font-size:0.75rem">(optional)</span></label>
+        <label for="edit-modal-album-input">Album</label>
         <input id="edit-modal-album-input" type="text" autocomplete="off" />
+      </div>
+      <div class="edit-field">
+        <label for="edit-modal-genre-input">Genre</label>
+        <input id="edit-modal-genre-input" type="text" autocomplete="off" />
+      </div>
+      <div class="edit-field-row">
+        <div class="edit-field">
+          <label for="edit-modal-year-input">Jahr</label>
+          <input id="edit-modal-year-input" type="text" inputmode="numeric" autocomplete="off" />
+        </div>
+        <div class="edit-field">
+          <label for="edit-modal-bpm-input">BPM</label>
+          <input id="edit-modal-bpm-input" type="text" inputmode="decimal" autocomplete="off" />
+        </div>
+      </div>
+      <div class="edit-field">
+        <label for="edit-modal-name-input">Dateiname (ohne Endung)</label>
+        <input id="edit-modal-name-input" type="text" autocomplete="off" />
       </div>
       <div class="edit-field" id="edit-modal-rating-field">
         <label>Bewertung</label>
         <div class="edit-modal-rating" id="edit-modal-rating"></div>
       </div>
-      <input type="hidden" id="edit-modal-path" />
-      <input type="hidden" id="edit-modal-idx" />
       <div class="edit-modal-actions">
         <button class="edit-modal-cancel" id="edit-modal-cancel-btn">Abbrechen</button>
         <button class="edit-modal-save" id="edit-modal-save-btn">Speichern</button>
@@ -602,7 +562,6 @@ def render_media_page(
     </div>
     <nav class="breadcrumb" id="breadcrumb"></nav>
     <div class="hdr-actions">
-      <button class="view-toggle" id="view-toggle" title="Ansicht wechseln">{SVG_GRID}</button>
       {mode_controls_html}
       {playlist_pill_html}
       <input id="global-search-input" class="header-search ht-search-box view-hidden" type="search" autocomplete="off" />
@@ -627,13 +586,14 @@ def render_media_page(
       <span class="track-count" id="track-count"></span>
     </div>
     <select id="sort-field">
-      <option value="custom">Liste &#x21C5;</option>
-      <option value="title">Title &#x21C5;</option>
-      <option value="artist">Artist &#x21C5;</option>
-      <option value="path">Path &#x21C5;</option>
-      <option value="recent">Neueste &#x21C5;</option>
+      <option value="custom">Reihenfolge</option>
+      <option value="title">Titel</option>
+      <option value="artist">Interpret</option>
+      <option value="path">Pfad</option>
+      <option value="recent">Neueste</option>
     </select>
     <button class="filter-chip" id="filter-combined" title="Filtern (Bewertung, Favoriten, Genre)"></button>
+    <button class="filter-chip" id="columns-btn" title="Spalten wählen und verschieben">{SVG_COLUMNS}<span class="chip-label">Spalten</span></button>
     <button class="filter-chip" id="filter-hidden" title="Ausgeblendete Songs anzeigen" style="display:none"></button>
   </div>
 

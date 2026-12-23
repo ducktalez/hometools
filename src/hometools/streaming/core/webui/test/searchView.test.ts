@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { installState, item } from "./helpers";
-import { searchTitle, searchTrackCountLabel, globalSearch, exitGlobalSearch, navigateToSearchFolder } from "../src/searchView";
+import { searchTitle, searchFolderRows, globalSearch, exitGlobalSearch, navigateToSearchFolder } from "../src/searchView";
 import type { SearchViewHooks } from "../src/searchView";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -9,11 +9,9 @@ function hooks(over: Partial<SearchViewHooks> = {}): SearchViewHooks {
   return {
     effectiveThreshold: () => 0,
     showHidden: () => false,
-    itemNoun: "song",
     esc: (s) => String(s),
     filePlaceholder: "ph",
     icFolderPlay: "ic",
-    trackList: () => null,
     enterTrackListView: vi.fn(),
     showFolderView: vi.fn(),
     playItem: vi.fn(),
@@ -28,15 +26,10 @@ describe("labels", () => {
     expect(searchTitle(0)).toBe("0 Ergebnisse");
     expect(searchTitle(5)).toBe("5 Ergebnisse");
   });
-  it("track count label with folders", () => {
-    expect(searchTrackCountLabel(1, 0, "song")).toBe("1 song");
-    expect(searchTrackCountLabel(2, 0, "song")).toBe("2 songs");
-    expect(searchTrackCountLabel(2, 3, "song")).toBe("3 Ordner · 2 songs");
-  });
 });
 
 describe("globalSearch", () => {
-  it("sets state before entering list view and passes skipFilter/hideFilterBar", () => {
+  it("sets state before entering the shared list view", () => {
     const s = installState({ allItems: [item("x/Abba.mp3", { title: "Abba" }), item("y/Other.mp3", { title: "Other" })] });
     const order: string[] = [];
     const h = hooks({
@@ -44,16 +37,31 @@ describe("globalSearch", () => {
         order.push("enter");
         expect(s.inPlaylist).toBe(true);
         expect(s.playlistItems).toHaveLength(1);
-        expect(o.skipFilter).toBe(true);
-        expect(o.hideFilterBar).toBe(true);
-        expect(o.title).toBe("1 Ergebnis");
-        expect(o.trackCount).toBe("1 song");
+        expect(o).toEqual({ title: "1 Ergebnis", isSearch: true });
       }),
     });
     globalSearch("ABBA", h);
     expect(order).toEqual(["enter"]);
     expect(s.globalSearchActive).toBe(true);
-    expect(s.filteredItems).toBe(s.playlistItems);
+  });
+
+  it("hidden tracks stay in the list for the filter chain, but not in the title count", () => {
+    const s = installState({ allItems: [item("Abba 1.mp3", { rating: 1 }), item("Abba 2.mp3")] });
+    const h = hooks({ effectiveThreshold: () => 2 });
+    globalSearch("abba", h);
+    expect(s.playlistItems).toHaveLength(2);
+    expect(h.enterTrackListView).toHaveBeenCalledWith({ title: "1 Ergebnis", isSearch: true });
+  });
+
+  it("folder rows only in search mode, narrowed by the in-list filter", () => {
+    vi.stubGlobal("document", { createElement: () => ({ addEventListener: vi.fn() }) });
+    const s = installState({ allItems: [item("Abba/x.mp3"), item("Abba Live/y.mp3")] });
+    const h = hooks();
+    globalSearch("abba", h);
+    expect(searchFolderRows("", h)).toHaveLength(2);
+    expect(searchFolderRows("live", h)).toHaveLength(1);
+    s.globalSearchActive = false;
+    expect(searchFolderRows("", h)).toHaveLength(0);
   });
 
   it("no state bridge -> no-op", () => {

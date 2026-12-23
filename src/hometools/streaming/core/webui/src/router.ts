@@ -5,6 +5,7 @@
  * Shared state via htState; UI filter state + view actions via hooks.
  */
 
+import { ensureSortOption } from "./trackColumns";
 import { getState } from "./stateBridge";
 import { DUPLICATES_ID } from "./dupePanel";
 import { navIndex, setNavMax, notifyNavChange } from "./navHistory";
@@ -204,6 +205,7 @@ export function createRouter(h: RouterHooks): Router {
     const sortField = document.getElementById("sort-field") as HTMLSelectElement | null;
     if (u.sort && sortField) {
       try {
+        ensureSortOption(sortField, u.sort);
         sortField.value = u.sort;
       } catch {
         /* unknown option */

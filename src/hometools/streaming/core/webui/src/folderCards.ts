@@ -7,7 +7,6 @@ import type { FolderEntry } from "./folderContents";
 export interface FolderCardOpts {
   escHtml: (s: unknown) => string;
   viewMode: string;
-  showOrigNames: boolean;
   isVideo: boolean;
   itemNoun: string;
   defaultLang: string;
@@ -41,10 +40,10 @@ export function folderCardHtml(f: FolderEntry, o: FolderCardOpts): string {
     o.viewMode !== "list"
       ? f.thumbnail_lg_url || f.thumbnail_url || o.folderPlaceholder
       : f.thumbnail_url || o.folderPlaceholder;
-  const displayLabel = o.showOrigNames ? f.name : f.displayName;
+  const displayLabel = f.displayName;
   const favBadge =
-    f.isFavorite && !o.showOrigNames ? '<span class="fav-badge" title="Favorit">' + o.icStar + "</span>" : "";
-  let langBadges = !o.showOrigNames ? o.langBadgesHtml(f.languages) : "";
+    f.isFavorite ? '<span class="fav-badge" title="Favorit">' + o.icStar + "</span>" : "";
+  let langBadges = o.langBadgesHtml(f.languages);
   const isAudiobook = o.audiobookDirs.some((d) => f.name.toLowerCase().startsWith(d.toLowerCase()));
   const variants = f.variants;
   const hasVariants = !!(variants && variants.length > 1);
@@ -70,7 +69,7 @@ export function folderCardHtml(f: FolderEntry, o: FolderCardOpts): string {
   };
 
   let countContent: string;
-  if (hasVariants && !o.showOrigNames && variants) {
+  if (hasVariants && variants) {
     // Table row: [others...] [EN column] [main-language column, right-aligned]
     const cols = { other: "", en: "", main: "" };
     variants
@@ -96,7 +95,7 @@ export function folderCardHtml(f: FolderEntry, o: FolderCardOpts): string {
   } else {
     countContent = countLabel(f.count, o.itemNoun);
     // Video, single language: same cell as variants (flag + count) in its table column
-    if (o.isVideo && !o.showOrigNames) {
+    if (o.isVideo) {
       const lang = (f.languages && f.languages[0]) || mainLang;
       const pf = o.compositeFlagHtml(lang, f.subLang || "");
       if (pf) {

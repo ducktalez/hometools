@@ -9,6 +9,7 @@ from __future__ import annotations
 import json as _json
 import logging
 import mimetypes
+import re
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -32,6 +33,7 @@ from hometools.streaming.audio.catalog import (
     list_artists,
     query_tracks,
 )
+from hometools.streaming.core.added_at import move_added_at
 from hometools.streaming.core.index_cache import IndexCache
 from hometools.streaming.core.openapi_schema import install_filtered_openapi
 from hometools.streaming.core.server_factory import (
@@ -49,6 +51,8 @@ from hometools.streaming.core.server_factory import (
     register_todo_state_route,
 )
 from hometools.streaming.core.server_utils import (
+    SVG_MUSIC,
+    active_marker_css,
     check_library_accessible,
     mount_static_assets,
     render_error_page,
@@ -66,10 +70,14 @@ from hometools.streaming.core.waveform import (
 
 _audio_index_cache = IndexCache(build_audio_index, ttl=float(get_stream_index_cache_ttl()), label="audio-index")
 
-AUDIO_CSS_EXTRA = """
-.track-item.active .track-num::before { content: '♪'; color: var(--accent); }
+AUDIO_CSS_EXTRA = (
+    """
+"""
+    + active_marker_css(SVG_MUSIC)
+    + """
 #player { display: none; }
 """
+)
 
 logger = logging.getLogger(__name__)
 
@@ -443,59 +451,75 @@ def create_app(
             entry_id = entry.entry_id
         return {"ok": ok, "rating": stars, "raw": new_raw, "entry_id": entry_id}
 
+    def _refresh_text_tags(path: str, file_path: Path) -> dict[str, object]:
+        """Re-read text tags after a write so the cached catalog is right immediately."""
+        from hometools.audio.metadata import read_track_info
+
+        info = read_track_info(file_path)
+        fields: dict[str, object] = {
+            "title": info.title,
+            "artist": info.artist,
+            "album": info.album,
+            "genre": info.genre,
+            "year": info.year,
+        }
+        _audio_index_cache.patch_items({path: fields})
+        _audio_index_cache.invalidate()
+        return fields
+
+    def _file_moved(old_path: str, new_path: str) -> None:
+        move_added_at(resolved_cache_dir, "audio", old_path, new_path)
+        _audio_index_cache.move_item(old_path, new_path)
+
     @app.post("/api/audio/metadata/edit")
     def audio_metadata_edit(payload: dict[str, object]) -> dict[str, object]:
-        """Write text tags (title / artist / album) to an audio file.
+        """Write text tags (title / artist / album / genre / year) to an audio file.
 
-        Body: ``{"path": "...", "title": "...", "artist": "...", "album": "..."}``
-        Missing / null fields are left unchanged.
-        Returns ``{"ok": bool, "entry_ids": [...]}`` with one audit entry per changed field.
+        Body: ``{"path": "...", "title": "...", "genre": "...", ...}``
+        Missing / null fields are left unchanged, ``""`` removes the tag
+        (not allowed for the title).
+        Returns ``{"ok": bool, "entry_ids": [...], "item": {...}}`` with one audit
+        entry per changed field and the resulting catalog fields.
         """
-        from hometools.audio.metadata import audiofile_assume_artist_title, write_track_tags
+        from hometools.audio.metadata import TEXT_TAG_FIELDS, read_text_tags, write_track_tags
         from hometools.streaming.core.audit_log import log_tag_write
 
         path = str(payload.get("path") or "").strip()
         if not path:
             raise HTTPException(status_code=400, detail="path is required")
 
+        new_values = {field: str(payload[field]).strip() for field in TEXT_TAG_FIELDS if payload.get(field) is not None}
+        if new_values.get("title") == "":
+            raise HTTPException(status_code=400, detail="Titel darf nicht leer sein.")
+        year = new_values.get("year")
+        if year and not re.fullmatch(r"\d{4}(-\d{2}){0,2}", year):
+            raise HTTPException(status_code=400, detail="Jahr muss vierstellig sein.")
+
         try:
             file_path = resolve_audio_path(resolved_library_dir, path)
         except (FileNotFoundError, ValueError) as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-        new_title = str(payload["title"]).strip() if payload.get("title") is not None else None
-        new_artist = str(payload["artist"]).strip() if payload.get("artist") is not None else None
-        new_album = str(payload["album"]).strip() if payload.get("album") is not None else None
+        old_values = read_text_tags(file_path)
+        # The UI edits the year only; do not degrade a full date to it unasked.
+        if year and len(year) == 4 and old_values["year"].startswith(year):
+            del new_values["year"]
+        changed = {field: value for field, value in new_values.items() if value != old_values[field]}
+        if not write_track_tags(file_path, **changed):
+            return {"ok": False, "entry_ids": [], "item": {}}
 
-        # Read current values for audit log
-        try:
-            cur_artist, cur_title = audiofile_assume_artist_title(file_path)
-        except Exception:
-            cur_artist, cur_title = "", ""
-        cur_album = ""
-
-        ok = write_track_tags(file_path, title=new_title, artist=new_artist, album=new_album)
-
-        entry_ids: list[str] = []
-        if ok:
-            _audio_index_cache.invalidate()
-            for field, old_val, new_val in [
-                ("title", cur_title, new_title),
-                ("artist", cur_artist, new_artist),
-                ("album", cur_album, new_album),
-            ]:
-                if new_val is not None and new_val != old_val:
-                    entry = log_tag_write(
-                        resolved_audit_dir,
-                        server="audio",
-                        path=path,
-                        field=field,
-                        old_value=old_val,
-                        new_value=new_val,
-                    )
-                    entry_ids.append(entry.entry_id)
-
-        return {"ok": ok, "entry_ids": entry_ids}
+        entry_ids = [
+            log_tag_write(
+                resolved_audit_dir,
+                server="audio",
+                path=path,
+                field=field,
+                old_value=old_values[field],
+                new_value=value,
+            ).entry_id
+            for field, value in changed.items()
+        ]
+        return {"ok": True, "entry_ids": entry_ids, "item": _refresh_text_tags(path, file_path)}
 
     @app.post("/api/audio/bpm/calculate")
     async def audio_bpm_calculate(payload: dict[str, object]) -> dict[str, object]:
@@ -758,7 +782,7 @@ def create_app(
             new_path=new_relative,
         )
 
-        _audio_index_cache.move_item(path, new_relative)
+        _file_moved(path, new_relative)
 
         return {"ok": True, "new_path": new_relative, "entry_id": entry.entry_id}
 
@@ -818,7 +842,7 @@ def create_app(
 
         new_relative = safe_resolve(target_file).relative_to(safe_resolve(resolved_library_dir)).as_posix()
         entry = log_file_rename(resolved_audit_dir, server="audio", old_path=path, new_path=new_relative)
-        _audio_index_cache.move_item(path, new_relative)
+        _file_moved(path, new_relative)
         return {"ok": True, "new_path": new_relative, "entry_id": entry.entry_id}
 
     @app.get("/api/audio/recent")
@@ -896,7 +920,7 @@ def create_app(
             raise HTTPException(status_code=500, detail="Failed to restore bpm")
 
         if action == "tag_write":
-            from hometools.audio.metadata import write_track_tags
+            from hometools.audio.metadata import TEXT_TAG_FIELDS, write_track_tags
 
             path = str(undo.get("path") or "").strip()
             field = str(undo.get("field") or "").strip()
@@ -905,11 +929,12 @@ def create_app(
                 file_path = resolve_audio_path(resolved_library_dir, path)
             except (FileNotFoundError, ValueError) as exc:
                 raise HTTPException(status_code=404, detail=str(exc)) from exc
-            kwargs = {field: value} if field in ("title", "artist", "album") else {}
-            ok = write_track_tags(file_path, **kwargs)
+            if field not in TEXT_TAG_FIELDS:
+                raise HTTPException(status_code=422, detail=f"Unknown tag field: {field}")
+            ok = write_track_tags(file_path, **{field: value})
             if ok:
                 mark_undone(resolved_audit_dir, entry_id)
-                _audio_index_cache.invalidate()
+                _refresh_text_tags(path, file_path)
                 return {"ok": True, "action": action, "restored_field": field, "restored_value": value}
             raise HTTPException(status_code=500, detail="Failed to restore tag")
 
@@ -938,7 +963,7 @@ def create_app(
             except Exception as exc:
                 raise HTTPException(status_code=500, detail=f"Move-back failed: {exc}") from exc
             mark_undone(resolved_audit_dir, entry_id)
-            _audio_index_cache.move_item(new_path, old_path)
+            _file_moved(new_path, old_path)
             return {"ok": True, "action": action, "restored_path": old_path}
 
         raise HTTPException(status_code=422, detail=f"Undo not supported for action '{action}'")

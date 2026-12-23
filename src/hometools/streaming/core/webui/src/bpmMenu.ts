@@ -3,8 +3,7 @@
  * icons and toast via `BpmMenuHooks`.
  */
 
-import { getState } from "./stateBridge";
-import { replaceItemFields } from "./catalogQuery";
+import { patchTrack } from "./metadataSave";
 import { bpmAdjustMenuHtml, type BpmMenuIcons } from "./playerBarHtml";
 import { renderBpmPill } from "./metricPill";
 
@@ -38,11 +37,8 @@ export function closeBpmAdjustMenu(): void {
 }
 
 /** langsamer/schneller halves/doubles the value; server biases future recalculations. */
-export function openBpmAdjustMenu(idx: number, btnEl: HTMLElement, h: BpmMenuHooks): void {
+export function openBpmAdjustMenu(t: CatalogItem, btnEl: HTMLElement, h: BpmMenuHooks): void {
   closeBpmAdjustMenu();
-  const st = getState();
-  if (!st) return;
-  const t = st.filteredItems[idx];
   if (!t || !t.relative_path) return;
   const path = t.relative_path;
 
@@ -72,17 +68,19 @@ export function openBpmAdjustMenu(idx: number, btnEl: HTMLElement, h: BpmMenuHoo
       h.toast((d && d.error) || fallbackErr);
       return;
     }
-    t.bpm = d.bpm;
-    replaceItemFields([st.allItems], path, { bpm: d.bpm });
-    if (btnEl.parentNode) {
+    patchTrack(path, { bpm: d.bpm });
+    // Opened from kebab: update the row's pill, never replace the kebab.
+    const oldPill = btnEl.classList.contains("meta-pill")
+      ? btnEl
+      : btnEl.closest(".track-item")?.querySelector<HTMLElement>(".meta-pill") || null;
+    if (oldPill && oldPill.parentNode) {
       const wrap = document.createElement("span");
       wrap.innerHTML = renderBpmPill(d.bpm, h.bpmMin, h.bpmMax, {
-        index: idx,
         relativePath: path,
         calcEnabled: h.calcEnabled(),
       });
       const pill = wrap.firstChild;
-      if (pill) btnEl.parentNode.replaceChild(pill, btnEl);
+      if (pill) oldPill.parentNode.replaceChild(pill, oldPill);
     }
     h.toast("BPM: " + Math.round(d.bpm));
     closeBpmAdjustMenu();

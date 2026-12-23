@@ -18,9 +18,12 @@ import {
   deleteTrackDownload,
   checkIfMediaCached,
   playOfflineOrStream,
+  downloadState,
   type DownloadHooks,
 } from "./downloadButtons";
-import { initToolsPanel, toolFlags, anyToolActive, openToolsPanel, closeToolsPanel } from "./toolsPanel";
+import { initToolsPanel, openToolsPanel, closeToolsPanel } from "./toolsPanel";
+import { editFlags, toolFlags } from "./editSettings";
+import { actionEnv } from "./trackLayout";
 import { openBpmAdjustMenu } from "./bpmMenu";
 import { inlineRatingHtml } from "./inlineWidgets";
 
@@ -54,6 +57,7 @@ export interface TrackRenderDeps {
   showHidden(): boolean;
   stopRenderObserver(): void;
   startWindowedRender: RenderTracksHooks["startWindowedRender"];
+  leadingRows: RenderTracksHooks["leadingRows"];
   markActive(): void;
   openTrackPicker: RenderTracksHooks["openTrackPicker"];
   applyFilter(force?: boolean): void;
@@ -63,12 +67,12 @@ export interface TrackRenderDeps {
   enterTrackListView(o: Record<string, unknown>): void;
   destroyPlaylistDragDrop(): void;
   applyViewMode(): void;
-  updatePlayerBarActions(): void;
-  invalidateDupeMap(): void;
   refreshCatalog(): void;
   playDuplicates(): void;
   closeDupePanel(): void;
   routerUpdate(): void;
+  /** Table header + column widths of the current layout. */
+  syncHeader(): void;
 }
 
 export function createTrackRenderWiring(cfg: TrackRenderCfg, deps: () => TrackRenderDeps) {
@@ -89,7 +93,7 @@ export function createTrackRenderWiring(cfg: TrackRenderCfg, deps: () => TrackRe
 
   const dlIcons = { icDl: cfg.icDl, icCheck: cfg.icCheck };
   const updateButtons = (): void => {
-    void updateAllDownloadButtons(dlIcons);
+    void updateAllDownloadButtons(dlIcons, activeDownloads);
   };
   const dlHooks = (): DownloadHooks => {
     const d = deps();
@@ -107,12 +111,11 @@ export function createTrackRenderWiring(cfg: TrackRenderCfg, deps: () => TrackRe
   };
 
   const startToolsPanel = (): void => initToolsPanel({
+    env: { ...actionEnv(), ratingWrite: cfg.ratingWriteEnabled },
     folderGrid: el("folderGrid"),
     showFolderView: () => deps().showFolderView(),
     applyViewMode: () => deps().applyViewMode(),
     applyFilter: (force) => deps().applyFilter(force),
-    updatePlayerBarActions: () => deps().updatePlayerBarActions(),
-    invalidateDupeMap: () => deps().invalidateDupeMap(),
     refreshCatalog: () => deps().refreshCatalog(),
     playDuplicates: () => deps().playDuplicates(),
     closeDupePanel: () => deps().closeDupePanel(),
@@ -136,8 +139,10 @@ export function createTrackRenderWiring(cfg: TrackRenderCfg, deps: () => TrackRe
         showHidden: d.showHidden,
         stopRenderObserver: d.stopRenderObserver,
         startWindowedRender: d.startWindowedRender,
+        leadingRows: d.leadingRows,
         markActive: d.markActive,
         openTrackPicker: d.openTrackPicker,
+        syncHeader: d.syncHeader,
       });
     },
     cancelDownload: (url: string, btn: Parameters<typeof cancelDownload>[1]) =>
@@ -163,14 +168,14 @@ export function createTrackRenderWiring(cfg: TrackRenderCfg, deps: () => TrackRe
       deleteTrackDownload(url, btn, dlHooks()),
     checkIfMediaCached,
     playOfflineOrStream,
-    anyToolActive,
+    downloadState: (url: string) => downloadState(url, activeDownloads),
     toolFlags,
     openToolsPanel,
     closeToolsPanel,
-    renderInlineRating: (t: { rating?: number }, idx: number) =>
-      inlineRatingHtml(t.rating, idx, cfg.ratingWriteEnabled, cfg.icStarFilled, cfg.icStarEmpty),
-    openBpmAdjustMenu: (idx: number, btn: HTMLElement) =>
-      openBpmAdjustMenu(idx, btn, {
+    renderInlineRating: (t: { rating?: number }, editable: boolean) =>
+      inlineRatingHtml(t.rating, editable && cfg.ratingWriteEnabled, cfg.icStarFilled, cfg.icStarEmpty),
+    openBpmAdjustMenu: (item: CatalogItem, btn: HTMLElement) =>
+      openBpmAdjustMenu(item, btn, {
         calcPath: cfg.bpmCalcApiPath,
         adjustPath: cfg.bpmAdjustApiPath,
         setPath: cfg.bpmSetApiPath,
@@ -178,8 +183,8 @@ export function createTrackRenderWiring(cfg: TrackRenderCfg, deps: () => TrackRe
         bpmMax: cfg.bpmMax,
         icons: { chevronsDown: cfg.icChevronsDown, refresh: cfg.icRefresh, chevronsUp: cfg.icChevronsUp },
         calcEnabled: () => {
-          const f = toolFlags() as { active?: boolean; bpmCalc?: boolean };
-          return !!(f.active && f.bpmCalc);
+          const f = editFlags();
+          return f.active && f.bpm;
         },
         toast: deps().toast,
       }),

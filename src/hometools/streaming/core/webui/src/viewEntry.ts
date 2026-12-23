@@ -47,11 +47,9 @@ export interface HeaderOpts {
 }
 
 export interface TrackListOpts extends HeaderOpts {
-  hideFilterBar?: boolean;
-  collapseFilterBar?: boolean;
   resetIndex?: boolean;
-  /** Views that render their own list (global search results). */
-  skipFilter?: boolean;
+  /** Global search results: stay in search mode. */
+  isSearch?: boolean;
   trackCount?: string | null;
 }
 
@@ -77,6 +75,7 @@ export function applyHeaderState(opts: HeaderOpts | null | undefined, h: ViewHoo
   const d = h.dom;
   const loc = buildLocation(h.rootLabel, st ? st.currentPath : "", o.title);
   d.backBtn.classList.toggle("disabled", !loc.canUp);
+  (d.backBtn as HTMLButtonElement).disabled = !loc.canUp;
   h.renderBreadcrumb(loc);
   // View-toggle icon depends on the current view -> refresh on every change.
   h.applyViewMode();
@@ -92,14 +91,13 @@ export function enterTrackListView(opts: TrackListOpts | null | undefined, h: Vi
   const st = getState();
   const d = h.dom;
   clearPlaceholders();
-  // skipFilter = search results; every other list leaves the search view.
-  if (st && !o.skipFilter) st.globalSearchActive = false;
+  if (st && !o.isSearch) st.globalSearchActive = false;
   applyHeaderState({ title: o.title }, h);
 
   d.folderGrid.classList.add("view-hidden");
   d.trackView.classList.remove("view-hidden");
-  d.filterBar.classList.toggle("view-hidden", !!o.hideFilterBar);
-  d.filterBar.classList.toggle("fb-scroll-hidden", !!o.collapseFilterBar);
+  // Same filter bar in every list, never hidden on entry.
+  d.filterBar.classList.remove("view-hidden", "fb-scroll-hidden");
   h.initFilterBarScrollReveal();
   d.playerBar.classList.remove("view-hidden");
   // Re-apply: header call ran while folder grid was still the visible view.
@@ -110,7 +108,7 @@ export function enterTrackListView(opts: TrackListOpts | null | undefined, h: Vi
   // In-list filter box: reset so a previous list's filter doesn't hide items.
   d.searchInput.value = "";
   if (o.resetIndex && st) st.currentIndex = -1;
-  if (!o.skipFilter) h.applyFilter();
+  h.applyFilter();
   if (o.trackCount != null) d.trackCount.textContent = o.trackCount;
   h.routerUpdate();
 }

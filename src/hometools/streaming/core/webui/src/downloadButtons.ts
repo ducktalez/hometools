@@ -23,16 +23,48 @@ export interface DlIcons {
   icDl: string;
   icCheck: string;
 }
+export type DownloadState = "none" | "active" | "ready";
+type ActiveMap = Record<string, { abort(): void }>;
+let _ready: Record<string, unknown> = {};
+/** Download state by URL; works without a visible row button (kebab, player bar). */
+export function downloadState(streamUrl: string, active: ActiveMap): DownloadState {
+  if (active[streamUrl]) return "active";
+  return _ready[streamUrl] ? "ready" : "none";
+}
+/** Given button if still in DOM, else the current row button(s) for `streamUrl` (list re-rendered / kebab). */
+function liveButtons(streamUrl: string, btn: DlButton | null | undefined): DlButton[] {
+  if (btn && (btn as { isConnected?: boolean }).isConnected !== false) return [btn];
+  if (typeof document === "undefined") return [];
+  return Array.from(document.querySelectorAll<HTMLElement>(".track-dl-btn"))
+    .map((e) => e as unknown as DlButton)
+    .filter((b) => b.dataset.streamUrl === streamUrl);
+}
+function paint(streamUrl: string, btn: DlButton | null | undefined, state: DownloadState, html: string, title: string): void {
+  liveButtons(streamUrl, btn).forEach((b) => {
+    b.classList.remove(state === "ready" ? "downloading" : "cached");
+    if (state === "none") b.classList.remove("downloading");
+    else b.classList.add(state === "ready" ? "cached" : "downloading");
+    b.innerHTML = html;
+    b.title = title;
+  });
+}
+const TITLE_READY = "Offline gespeichert \u2014 klicken zum Entfernen";
+const TITLE_ACTIVE = "Download l\u00e4uft \u2014 klicken zum Abbrechen";
 /** Sync every `.track-dl-btn` with the ready-set from IndexedDB. Never rejects. */
-export function updateAllDownloadButtons(icons: DlIcons): Promise<void> {
+export function updateAllDownloadButtons(icons: DlIcons, active: ActiveMap = {}): Promise<void> {
   if (!isDownloadDbReady()) return Promise.resolve();
   return getAllDownloads()
     .then((downloads) => {
       const cached = readyStreamUrls(downloads);
+      _ready = cached;
       document.querySelectorAll<HTMLElement>(".track-dl-btn").forEach((el) => {
         const btn = el as unknown as DlButton & HTMLElement;
         const url = btn.dataset.streamUrl || "";
         btn.classList.remove("cached");
+        if (active[url]) {
+          btn.classList.add("downloading"); // re-rendered row of a running download
+          btn.title = TITLE_ACTIVE;
+        }
         if (!btn.classList.contains("downloading")) {
           btn.innerHTML = icons.icDl;
           btn.title = "Download";
@@ -41,7 +73,7 @@ export function updateAllDownloadButtons(icons: DlIcons): Promise<void> {
           btn.classList.add("cached");
           btn.classList.remove("downloading");
           btn.innerHTML = icons.icCheck;
-          btn.title = "Offline gespeichert \u2014 klicken zum Entfernen";
+          btn.title = TITLE_READY;
         }
       });
     })
@@ -63,12 +95,7 @@ export function cancelDownload(
     }
     delete active[streamUrl];
   }
-  if (btn) {
-    btn.classList.remove("downloading");
-    btn.classList.remove("cached");
-    btn.innerHTML = h.icDl;
-    btn.title = "Download";
-  }
+  paint(streamUrl, btn, "none", h.icDl, "Download");
   h.toast("Download abgebrochen");
 }
 export interface DownloadHooks {
@@ -97,16 +124,13 @@ export interface DownloadMeta {
 export async function downloadTrack(
   streamUrl: string,
   title: string | undefined,
-  btn: DlButton,
+  btn: DlButton | null | undefined,
   meta: DownloadMeta | undefined,
   active: Record<string, { abort(): void }>,
   h: DownloadHooks,
 ): Promise<void> {
   if (!isDownloadDbReady()) return;
-  btn.classList.add("downloading");
-  btn.classList.remove("cached");
-  btn.textContent = "0%";
-  btn.title = "Download l\u00e4uft \u2014 klicken zum Abbrechen";
+  paint(streamUrl, btn, "active", "0%", TITLE_ACTIVE);
   const controller = new AbortController();
   active[streamUrl] = controller;
   try {
@@ -128,7 +152,10 @@ export async function downloadTrack(
       if (r.done) break;
       chunks.push(r.value);
       received += r.value.length;
-      if (total > 0) btn.textContent = Math.round((received / total) * 100) + "%";
+      if (total > 0) {
+        const pct = Math.round((received / total) * 100) + "%";
+        liveButtons(streamUrl, btn).forEach((b) => (b.textContent = pct));
+      }
     }
     const blob = new Blob(chunks as BlobPart[], { type: response.headers.get("content-type") || "application/octet-stream" });
     if (!(await h.ensureStorageBudget(blob.size, streamUrl))) throw new Error("Offline-Speicher voll");
@@ -146,10 +173,8 @@ export async function downloadTrack(
       status: "ready",
     });
     delete active[streamUrl];
-    btn.classList.remove("downloading");
-    btn.classList.add("cached");
-    btn.innerHTML = h.icCheck;
-    btn.title = "Offline gespeichert \u2014 klicken zum Entfernen";
+    _ready = { ..._ready, [streamUrl]: true };
+    paint(streamUrl, btn, "ready", h.icCheck, TITLE_READY);
     h.updateButtons();
     h.refreshLibrary();
   } catch (err) {
@@ -157,10 +182,7 @@ export async function downloadTrack(
     const e = err as { name?: string; message?: string } | null;
     if (e && e.name === "AbortError") return;
     console.error("Download failed:", err);
-    btn.classList.remove("downloading");
-    btn.classList.remove("cached");
-    btn.innerHTML = h.icDl;
-    btn.title = "Download fehlgeschlagen";
+    paint(streamUrl, btn, "none", h.icDl, "Download fehlgeschlagen");
     h.toast(e && e.message ? e.message : "Download fehlgeschlagen");
     h.refreshLibrary();
   }
@@ -174,12 +196,9 @@ export function deleteTrackDownload(
   return deleteDownloadByStreamUrl(streamUrl)
     .then((deleted) => {
       if (!deleted) return;
-      if (btn) {
-        btn.classList.remove("cached");
-        btn.classList.remove("downloading");
-        btn.innerHTML = h.icDl;
-        btn.title = "Download";
-      }
+      _ready = { ..._ready };
+      delete _ready[streamUrl];
+      paint(streamUrl, btn, "none", h.icDl, "Download");
       h.refreshLibrary();
       h.updateButtons();
     })

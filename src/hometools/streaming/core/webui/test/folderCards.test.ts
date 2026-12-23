@@ -5,7 +5,6 @@ import type { FolderEntry } from "../src/folderContents";
 const o: FolderCardOpts = {
   escHtml: (s) => String(s).replace(/</g, "&lt;"),
   viewMode: "grid",
-  showOrigNames: false,
   isVideo: false,
   itemNoun: "track",
   defaultLang: "de",
@@ -45,12 +44,6 @@ describe("folderCardHtml", () => {
     expect(h).toContain("fav-folder audiobook-folder");
     expect(h).toContain("fav-badge");
     expect(h).toContain("A <de>");
-  });
-  it("showOrigNames hides badges, uses raw name", () => {
-    const h = folderCardHtml(f({ name: "#A", displayName: "A", isFavorite: true, languages: ["de"] }), { ...o, showOrigNames: true });
-    expect(h).not.toContain("fav-badge");
-    expect(h).toContain(">#A<");
-    expect(h).not.toContain("<de>");
   });
   it("video single lang: flag in table column, default lang fallback, no inline badge", () => {
     const h = folderCardHtml(f({ languages: [] }), { ...o, isVideo: true });

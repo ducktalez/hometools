@@ -1,4 +1,4 @@
-/* Edit-metadata modal, per-track playlist button, playlist drag-and-drop
+/* Edit-metadata modal, playlist drag-and-drop
    reorder, add-to/create playlist modal. Ported verbatim from
    server_utils/css/_modals.py::render_modals_css(). */
 .edit-modal-backdrop {
@@ -7,7 +7,7 @@
 }
 .edit-modal-backdrop[hidden] { display: none; }
 .edit-modal {
-  width: min(480px, 100%); background: var(--surface);
+  width: min(480px, 100%); max-height: 92vh; overflow-y: auto; background: var(--surface);
   border: 1px solid #444; border-radius: 14px;
   padding: 1.25rem 1.25rem 1rem;
   box-shadow: 0 20px 48px rgba(0,0,0,0.55);
@@ -15,6 +15,8 @@
 .edit-modal-heading { font-size: 1rem; font-weight: 700; margin-bottom: 1rem; }
 .edit-field { margin-bottom: 0.75rem; }
 .edit-field label { display: block; font-size: 0.78rem; color: var(--sub); margin-bottom: 0.25rem; }
+.edit-field-row { display: flex; gap: 0.75rem; }
+.edit-field-row > .edit-field { flex: 1 1 0; min-width: 0; }
 .edit-field input {
   width: 100%; box-sizing: border-box;
   background: var(--surface2); border: 1px solid #444; border-radius: 6px;
@@ -45,18 +47,6 @@
 .edit-modal-rating-star svg { width: 22px; height: 22px; }
 .edit-modal-rating-star.active { color: #ffd700; }
 .edit-modal-rating-star.hover { color: #ffd700; }
-/* ── Playlist add button (per track) ── */
-.track-playlist-btn {
-  background: none; border: 1px solid #555; color: var(--sub);
-  border-radius: 50%; width: 28px; height: 28px;
-  cursor: pointer; flex-shrink: 0; margin-left: 4px;
-  display: flex; align-items: center; justify-content: center;
-  transition: color 0.15s, border-color 0.15s;
-  -webkit-tap-highlight-color: transparent;
-  padding: 0; line-height: 1;
-}
-.track-playlist-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; pointer-events: none; }
-.track-playlist-btn:hover { color: var(--accent); border-color: var(--accent); }
 /* ── Playlist drag-and-drop reorder ── */
 .track-item.dragging { opacity: 0.25; pointer-events: none; }
 .track-item.drag-over-above { box-shadow: 0 3px 0 0 var(--accent) inset; }
@@ -65,7 +55,7 @@
   position: fixed; z-index: 200; pointer-events: none;
   background: var(--surface2); border: 1px solid var(--accent);
   border-radius: 8px; padding: 0.5rem 1rem; opacity: 0.92;
-  font-size: 0.88rem; color: var(--fg); white-space: nowrap;
+  font-size: 0.88rem; color: var(--text); white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; max-width: 280px;
   box-shadow: 0 8px 24px rgba(0,0,0,0.5);
   display: flex; align-items: center; gap: 0.5rem;

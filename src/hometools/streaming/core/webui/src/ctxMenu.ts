@@ -8,6 +8,8 @@ export interface CtxItem {
   label: string;
   icon?: string;
   danger?: boolean;
+  /** Section heading rendered above this entry. */
+  heading?: string;
   onClick?: () => void;
 }
 
@@ -89,22 +91,4 @@ export function revealInExplorer(relativePath: string, h: RevealHooks): Promise<
       h.toast(d.revealed ? "Explorer ge\u00f6ffnet" : "Pfad: " + d.path);
     })
     .catch(() => h.toast("Fehler beim Anzeigen"));
-}
-
-export interface TrackCtxHandlers {
-  icFolderOpen: string;
-  icTrash: string;
-  /** True when the current view is a manual (user-editable) playlist. */
-  isManualPlaylist: boolean;
-  reveal(): void;
-  removeFromPlaylist(): void;
-}
-
-/** Kebab items for a track row: reveal always, remove only in manual playlists. */
-export function trackCtxMenuItems(h: TrackCtxHandlers): CtxItem[] {
-  const items: CtxItem[] = [{ icon: h.icFolderOpen, label: "Im Explorer anzeigen", onClick: h.reveal }];
-  if (h.isManualPlaylist) {
-    items.push({ icon: h.icTrash, label: "Aus Playlist entfernen", danger: true, onClick: h.removeFromPlaylist });
-  }
-  return items;
 }

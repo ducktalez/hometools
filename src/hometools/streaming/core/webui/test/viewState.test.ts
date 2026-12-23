@@ -5,7 +5,7 @@ const store = (o: Record<string, string>) => ({ getItem: (k: string) => (k in o 
 
 describe("initViewState", () => {
   it("defaults", () => {
-    expect(initViewState(false, store({}))).toEqual({
+    expect(initViewState(store({}))).toEqual({
       filterRating: 0,
       filterFav: false,
       filterGenre: "",
@@ -16,7 +16,6 @@ describe("initViewState", () => {
   });
   it("reads persisted values", () => {
     const s = initViewState(
-      false,
       store({
         "ht-filter-rating": "4",
         "ht-filter-fav": "1",
@@ -28,11 +27,11 @@ describe("initViewState", () => {
     );
     expect(s).toEqual({ filterRating: 4, filterFav: true, filterGenre: "Rock", showHidden: false, viewMode: "grid", trackViewMode: "table" });
   });
-  it("video never starts in table mode", () => {
-    expect(initViewState(true, store({ "ht-track-view-mode": "table" })).trackViewMode).toBe("rows");
+  it("starts in table mode", () => {
+    expect(initViewState(store({ "ht-track-view-mode": "table" })).trackViewMode).toBe("table");
   });
   it("garbage values fall back", () => {
-    const s = initViewState(false, store({ "ht-filter-rating": "x", "ht-view-mode": "zzz" }));
+    const s = initViewState(store({ "ht-filter-rating": "x", "ht-view-mode": "zzz" }));
     expect(s.filterRating).toBe(0);
     expect(s.viewMode).toBe("list");
   });
@@ -42,6 +41,6 @@ describe("initViewState", () => {
         throw new Error("denied");
       },
     };
-    expect(initViewState(false, bad).viewMode).toBe("list");
+    expect(initViewState(bad).viewMode).toBe("list");
   });
 });

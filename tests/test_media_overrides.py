@@ -488,3 +488,14 @@ class TestBuildVideoIndexWithOverrides:
         # Check chronological order
         assert items[0].episode == 1
         assert items[1].episode == 2
+
+
+def test_override_keeps_unrelated_item_fields(tmp_path):
+    (tmp_path / "Show").mkdir()
+    (tmp_path / "Show" / OVERRIDE_FILENAME).write_text(yaml.dump({"episodes": {"a.mp4": {"title": "Pilot"}}}), encoding="utf-8")
+    item = MediaItem("Show/a.mp4", "a", "Show", "u", "video", bpm=128.0, album="Al", year=2001, sample_rate=48000, added_at=5.0)
+
+    result = apply_overrides([item], tmp_path)[0]
+
+    assert result.title == "Pilot"
+    assert (result.bpm, result.album, result.year, result.sample_rate, result.added_at) == (128.0, "Al", 2001, 48000, 5.0)

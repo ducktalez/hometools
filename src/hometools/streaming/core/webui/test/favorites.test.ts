@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { installState } from "./helpers";
 import { loadFavorites, toggleFavorite } from "../src/favorites";
 import type { FavoritesHooks } from "../src/favorites";
@@ -6,7 +6,7 @@ import type { FavoritesHooks } from "../src/favorites";
 afterEach(() => vi.unstubAllGlobals());
 
 function hooks(over: Partial<FavoritesHooks> = {}): FavoritesHooks {
-  return { apiBase: "/api/audio", toast: vi.fn(), applyFilter: vi.fn(), filterFavActive: () => false, ...over };
+  return { apiBase: "/api/audio", toast: vi.fn(), applyFilter: vi.fn(), filterFavActive: () => false, onChanged: vi.fn(), ...over };
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -32,22 +32,24 @@ describe("loadFavorites", () => {
 });
 
 describe("toggleFavorite", () => {
+  beforeEach(() => vi.stubGlobal("document", { querySelectorAll: () => [] }));
   it("adds when not pinned", async () => {
     const s = installState();
     const f = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }));
     vi.stubGlobal("fetch", f);
     vi.stubGlobal("navigator", {});
     const h = hooks();
-    toggleFavorite({ relative_path: "a/b.mp3", title: "T" }, null, h);
+    toggleFavorite({ relative_path: "a/b.mp3", title: "T" }, h);
     await flush();
     expect(s.savedFavorites["a/b.mp3"]).toBe(true);
     expect(h.toast).toHaveBeenCalledWith("Als Favorit gespeichert");
+    expect(h.onChanged).toHaveBeenCalled();
   });
   it("removes when pinned", async () => {
     const s = installState({ savedFavorites: { "a/b.mp3": true } });
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({}) })));
     const h = hooks();
-    toggleFavorite({ relative_path: "a/b.mp3" }, null, h);
+    toggleFavorite({ relative_path: "a/b.mp3" }, h);
     await flush();
     expect(s.savedFavorites["a/b.mp3"]).toBeUndefined();
     expect(h.toast).toHaveBeenCalledWith("Favorit entfernt");

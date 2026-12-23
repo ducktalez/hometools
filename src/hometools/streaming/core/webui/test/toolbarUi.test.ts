@@ -26,10 +26,10 @@ function hooks(over: Partial<ToolbarHooks> = {}): ToolbarHooks {
     sortField: null,
     filterCombinedBtn: null,
     filterHiddenBtn: null,
-    isVideoMode: false,
+    columnsBtn: null,
+    toggleColumnPicker: vi.fn(),
     isTrackViewVisible: () => false,
     toggleTrackViewMode: vi.fn(),
-    anyToolActive: () => false,
     getViewMode: () => mode,
     setViewMode: (m) => (mode = m),
     getShowHidden: () => hidden,
@@ -45,13 +45,11 @@ function hooks(over: Partial<ToolbarHooks> = {}): ToolbarHooks {
 }
 
 describe("onViewToggle", () => {
-  it("track view: toggles table mode (audio only)", () => {
+  it("track view: toggles table mode", () => {
     const h = hooks({ isTrackViewVisible: () => true });
     onViewToggle(h);
     expect(h.toggleTrackViewMode).toHaveBeenCalled();
-    const v = hooks({ isTrackViewVisible: () => true, isVideoMode: true });
-    onViewToggle(v);
-    expect(v.toggleTrackViewMode).not.toHaveBeenCalled();
+    expect(h.getViewMode()).toBe("list");
   });
   it("folder view: list->grid, re-shows folders, updates router", () => {
     const h = hooks();
@@ -67,11 +65,6 @@ describe("onViewToggle", () => {
     expect(h.applyViewMode).toHaveBeenCalled();
     expect(h.applyFilter).toHaveBeenCalled();
     expect(h.showFolderView).not.toHaveBeenCalled();
-  });
-  it("locked while tools active", () => {
-    const h = hooks({ anyToolActive: () => true });
-    onViewToggle(h);
-    expect(h.getViewMode()).toBe("list");
   });
 });
 

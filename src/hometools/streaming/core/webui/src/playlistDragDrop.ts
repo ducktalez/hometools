@@ -16,7 +16,7 @@ export interface DragDropHooks {
 const LONG_PRESS_MS = 500;
 const MOVE_THRESHOLD = 10;
 const NO_DRAG_SELECTOR =
-  ".track-dl-btn,.track-pin-btn,.track-edit-btn,.track-playlist-btn,.track-queue-btn,.track-inline-rating-star,.track-title-text,.track-artist";
+  ".track-act-btn,.track-inline-rating-star,.meta-pill,.track-delete-btn,.track-title-text,.track-artist,.inline-editable";
 
 let _dndCleanup: (() => void) | null = null;
 

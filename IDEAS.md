@@ -71,17 +71,7 @@ Der Indizierungsprozess soll neu strukturiert werden. Er soll ebenfalls Teil ein
 
 - Klangart/Tonart Mit Python herausfinden 
 - BPM: `librosa` (extra) vs. eigene Implementierung entscheiden, fehlende Installation sauber melden
-- "Tools"-funktionen immer am rechten Song-rand. 
-  - Die "Tools"-Funktionen können momentan nur in der Listenansicht genutzt werden. Das soll auch in der Detailansicht möglich sein. 
-  - Es gibt standardfunktionen, die unabhängig von der Listen- oder Detailansicht sind. Diese sollten immer am rechten Rand zu finden sein. Als Teil dieser Funktionen könnte man auch die Tools einblenden. 
-  - Standardfunktionen sind zum Beispiel (Download/zu Favoriten hinzufügen/Optionen)
-- "Tools & Einstellungen" Beinhaltet momentan Admin Tools (zb. Titelbearbeitung) sowie Einstellungen bezüglich der Benutzeroberfläche. Diese sollen getrennt werden. 
-  - ANzeige/UserInterface:
-    - Wenn aktiv -> blendet die Funktionen in den Tracks zum direkten benutzen ein (zB. Buttons zum Download, Favoriten, ...)
-    - Diese Funktionen sollen auch immer im 3-Punkte-Menu verfügbar gemacht werden (instructions anpassen). 
-  - Edit-Tools / Admin-Tools:
-    - Hier befinden sich alle Funktionen, die Änderungen im Fallsystem nach sich ziehen. 
-    - Auf der mobilen Version würde das bedeuten, dass nun Tasks an den Server geschickt werden. In der Desktop-Version können sie direkt geändert werden.
+
     
     
 - Entwicklung+Planung: Dynamische Audio-Wiedergabelisten
@@ -128,26 +118,33 @@ Der Indizierungsprozess soll neu strukturiert werden. Er soll ebenfalls Teil ein
     - Wird ein neuer Titel zur Warteschlange hinzugefügt, sollte der Handle sanft grün blinken. SOlang Titel in der Warteschlange sind, glowt der Handle grün.
   - Die Bewertungs-Sterne sollten weniger Sättigung haben als bisher. dennoch passt die Farbe Gelb, da diese Info wichtig ist.
   - Bitte frage bei konkreten Ideen oder Problemen nach
+
 - Strg+Z um die letzte Aktion rückgängig machen zu können? (Gute Idee? Zu komplex?)
+
 - Ich hätte gerne eine zusätzliche Funktion bei Videos: die Möglichkeit, Clips zu erstellen. Die Idee ist, dass man einfach eine normale Serie schaut und Momente sieht, die sich gut für einen Clip eignen, ausgeschneiden werden können. Auch das Markieren interessanter Momente wäre hilfreich. Es handelt sich um eine etwas separate Entwicklung. Das ist mir klar.
-- Im tools-modus sollen die anderen Metadaten wysiwig geändert werden können (z.B. Album, Interpret, Genre, Jahr, etc.). Das ist teilweise schon möglich, aber noch nicht vollständig umgesetzt.
-- Es soll eine Listenansicht für Titel geben, in der (wie im windows ordner) die Metadaten Spaltenmäßig angezeigt werden. Die Spalten sollen auch ausgewählt werden können.
+
+
 - wav/mp3 Organisation für DJs.
 - bug: Deleted files landen in delete_me statt in den Papierkorb. Da es oft keinen gibt: Hier ist eigentlich der Windows-Papierkorb gemeint. Bitte prüfen, ob das möglich ist. Sonst würde der delete_me Ordner passen oder die Titel könnten umbenannt werden (leading-".", damit versteckt und nicht mehr in Liste sichtbar). Papierkorb-dateien im delete-me Ordner sollten im Dashboard als final löschbar angezeigt werden.
-- Bei Serien sollte in der Listenanzeige nur Staffel/Folge 
+
 - original-downloadname vs. syntaktisch korrekter Name
-- podcast & Musik gleichzeitig laufen lassen
+
+- podcast & Musik gleichzeitig laufen lassen?
+
 - TV-Idee: Stream der Wer wird Millionär Show aus dem Quiz Repository. Hier kann eine zufällige Person online teilnehmen. 
+
 - Check if audiobook from metadata is possible too 
+
 - Option zur Erweiterung/Anreicherung mit YouTube Downloads. 
+
 - Drei ??? Alben sind aufeinanderfolgende Titel . automatisch erkennen/automatisch mergen?
 - Tests haben immer eine Auswirkung auf den Serverzustand. Kann man tests iwie besser mocken?
-- Musik abspielen, während man ein Hörbuch hört?
-- Layout Erweiterung: In Spotify und iTunes sind Wiedergabelisten üblicherweise an der linken Seite und die Titel in einem Fenster an der rechten. Dieses Design soll hier auch so umgesetzt werden. 
+
 - alle docs ins englische überseetzen.
 
 - Funktion: Metadaten zu Liedern/Serien aus bestimmten Schnittstellen laden und in die Datenbank eintragen. (zB. Albumcover, Interpret, Genre, Jahr, ...). Metadaten nicht automatisch ändern (Eintrag im Dashboard)
 
+- Bei Serien sollte in der Listenanzeige nur Staffel/Folge 
 
 
 ### Channel (TV)

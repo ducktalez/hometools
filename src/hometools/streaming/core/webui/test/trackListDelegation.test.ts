@@ -11,24 +11,9 @@ afterEach(() => {
 function hooks(over: Partial<TrackListHooks> = {}): TrackListHooks {
   const fn = () => vi.fn();
   return {
-    metadataEditEnabled: true,
-    playlistsEnabled: true,
-    itemNoun: "song",
     setInlineRating: fn(),
-    openBpmAdjustMenu: fn(),
-    deleteTrackDownload: fn(),
-    cancelDownload: fn(),
-    downloadTrack: fn(),
-    toggleFavorite: fn(),
-    openEditModal: fn(),
-    openPlaylistModalFor: fn(),
-    removeFromQueue: fn(),
-    addToQueue: fn(),
-    showToast: fn(),
-    moveFileToFolder: fn(),
-    deleteTrackFromList: fn(),
-    openTrackCtxMenu: fn(),
-    revealInExplorer: fn(),
+    runAction: fn(),
+    openTrackMenu: fn(),
     playTrack: fn(),
     selectTrackRow: fn(),
     beginInlineEdit: fn(),
@@ -61,49 +46,44 @@ function setup(h: TrackListHooks) {
 const ev = (t: unknown) => ({ target: t, stopPropagation: vi.fn(), preventDefault: vi.fn(), clientX: 0, clientY: 0 });
 
 describe("wireTrackListDelegation", () => {
+  const row = (index: string) => ({ ".track-item": { dataset: { index } } });
+
   it("rating star toggles to 0 when clicking the active rating", () => {
     installState({ filteredItems: [item("a", { rating: 3 })] });
     const h = hooks();
     const { l } = setup(h);
-    l.click(ev(target({ ".track-inline-rating-star": { dataset: { index: "0", star: "3" } } })));
+    l.click(ev(target({ ...row("0"), ".track-inline-rating-star": { dataset: { star: "3" } } })));
     expect(h.setInlineRating).toHaveBeenCalledWith(0, 0);
-    l.click(ev(target({ ".track-inline-rating-star": { dataset: { index: "0", star: "4" } } })));
+    l.click(ev(target({ ...row("0"), ".track-inline-rating-star": { dataset: { star: "4" } } })));
     expect(h.setInlineRating).toHaveBeenLastCalledWith(0, 4);
   });
 
-  it("download button routes by state class", () => {
+  it("any row button runs its registry action with the row index", () => {
     installState();
     const h = hooks();
     const { l } = setup(h);
-    const mk = (cls: string) => ({ ".track-dl-btn": { dataset: { streamUrl: "/s", title: "T" }, classList: { contains: (c: string) => c === cls } } });
-    l.click(ev(target(mk("cached"))));
-    expect(h.deleteTrackDownload).toHaveBeenCalled();
-    l.click(ev(target(mk("downloading"))));
-    expect(h.cancelDownload).toHaveBeenCalled();
-    l.click(ev(target(mk("none"))));
-    expect(h.downloadTrack).toHaveBeenCalledWith("/s", "T", expect.anything(), expect.objectContaining({ mediaType: "song" }));
+    l.click(ev(target({ ...row("2"), "[data-act]": { dataset: { act: "queue" } } })));
+    expect(h.runAction).toHaveBeenCalledWith("queue", 2, expect.anything());
+    expect(h.playTrack).not.toHaveBeenCalled();
+    expect(h.selectTrackRow).not.toHaveBeenCalled();
   });
 
-  it("queue button adds when absent, removes when present", () => {
-    const a = item("a");
-    installState({ filteredItems: [a], userQueue: [] });
+  it("kebab opens the menu, play button plays", () => {
+    installState();
     const h = hooks();
     const { l } = setup(h);
-    const q = { ".track-queue-btn": { dataset: { relativePath: "a", index: "0" } } };
-    l.click(ev(target(q)));
-    expect(h.addToQueue).toHaveBeenCalledWith(a);
-    installState({ filteredItems: [a], userQueue: [a] });
-    l.click(ev(target(q)));
-    expect(h.removeFromQueue).toHaveBeenCalledWith(0);
-    expect(h.showToast).toHaveBeenCalledWith("Aus Warteschlange entfernt");
+    l.click(ev(target({ ...row("1"), ".track-kebab-btn": {} })));
+    expect(h.openTrackMenu).toHaveBeenCalledWith(1, expect.anything());
+    l.click(ev(target({ ...row("1"), ".track-play-btn": {} })));
+    expect(h.playTrack).toHaveBeenCalledWith(1);
   });
 
-  it("edit button gated by metadataEditEnabled", () => {
+  it("rows without index (gap, folder match) are ignored", () => {
     installState();
-    const off = hooks({ metadataEditEnabled: false });
-    const { l } = setup(off);
-    l.click(ev(target({ ".track-edit-btn": { dataset: { index: "2" } } })));
-    expect(off.openEditModal).not.toHaveBeenCalled();
+    const h = hooks();
+    const { l } = setup(h);
+    l.click(ev(target({ "[data-act]": { dataset: { act: "queue" } } })));
+    expect(h.runAction).not.toHaveBeenCalled();
   });
 
   it("row click: hover device selects, touch device plays", () => {
@@ -119,17 +99,17 @@ describe("wireTrackListDelegation", () => {
     expect(h.playTrack).toHaveBeenCalledWith(5);
   });
 
-  it("re-wire removes all five previous listeners (incl. dblclick)", () => {
+  it("re-wire removes all previous listeners (incl. dblclick)", () => {
     installState();
     const h = hooks();
     const first = setup(h);
-    expect(Object.keys(first.l).sort()).toEqual(["change", "click", "dblclick", "focusout", "keydown"]);
+    expect(Object.keys(first.l).sort()).toEqual(["click", "dblclick", "focusout", "keydown"]);
     const second = setup(h);
     // second wire detached the listeners from the first list
-    expect(first.removed.sort()).toEqual(["change", "click", "dblclick", "focusout", "keydown"]);
+    expect(first.removed.sort()).toEqual(["click", "dblclick", "focusout", "keydown"]);
     expect(second.removed.length).toBe(0);
     unwireTrackListDelegation();
-    expect(second.removed.sort()).toEqual(["change", "click", "dblclick", "focusout", "keydown"]);
+    expect(second.removed.sort()).toEqual(["click", "dblclick", "focusout", "keydown"]);
   });
 
   it("keydown Enter blurs editable, Escape cancels", () => {

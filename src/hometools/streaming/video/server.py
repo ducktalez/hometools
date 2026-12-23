@@ -41,6 +41,8 @@ from hometools.streaming.core.server_factory import (
     register_todo_state_route,
 )
 from hometools.streaming.core.server_utils import (
+    SVG_PLAY,
+    active_marker_css,
     check_library_accessible,
     mount_static_assets,
     render_error_page,
@@ -54,16 +56,19 @@ logger = logging.getLogger(__name__)
 
 _video_index_cache = IndexCache(build_video_index, ttl=float(get_stream_index_cache_ttl()), label="video-index")
 
-VIDEO_CSS_EXTRA = """
+VIDEO_CSS_EXTRA = (
+    """
 :root { --accent: #bb86fc; }
-.track-item.active .track-num::before { content: '▶'; color: var(--accent); }
+"""
+    + active_marker_css(SVG_PLAY)
+    + """
 .ctrl-btn.play-pause:hover { background: #d1a3ff; }
 .card-cover-play:hover { background: #d1a3ff; }
 .back-btn:hover { color: #d1a3ff; }
-.view-toggle:hover { color: var(--accent); border-color: var(--accent); }
 .breadcrumb a:hover { color: #d1a3ff; }
 input[type=range]:hover::-webkit-slider-thumb { background: var(--accent); }
 """
+)
 
 
 def resolve_video_path(library_dir: Path, encoded_relative_path: str) -> Path:

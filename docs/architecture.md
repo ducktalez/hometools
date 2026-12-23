@@ -290,6 +290,33 @@ Details + usage: `webui/README.md`.
   `folderContents.ts`, `viewLocation.ts` (pure location model for header breadcrumb), `trackRows.ts`, `router.ts`, `navHistory.ts` (header back/forward buttons), `offlineDb.ts`, ...);
   pure ones take explicit params. `offlineDb.ts` name/version = contract with
   the SW in `_pwa.py`.
+- **Track lists (one architecture for folder, playlist, favorites, duplicates,
+  search, offline; audio + video; detail + table view):**
+  `trackLayout.ts::trackLayout()` computes one `TrackLayout` (visible columns,
+  buttons, editable parts, grid template) from settings, edit mode, view mode
+  and width. Row template `trackRows.ts::trackRowHtml`, table header, render
+  guard and windowed renderer (`trackRenderWindow.ts`) all read only that object.
+  Every view: `viewEntry.ts::enterTrackListView` → `applyFilter` → `renderTracks`,
+  same filter bar. Search adds folder hits on top (`leadingRows`).
+  - `trackActions.ts::TRACK_ACTIONS` = action registry: row buttons (right edge),
+    kebab menu and click handling (`[data-act]`, `trackListDelegation.ts`).
+    `display` actions always in kebab, as row button if switched on; `edit`
+    actions only in edit mode, own kebab section.
+  - `trackColumns.ts::TRACK_COLUMNS` = column registry: header, cells, widths,
+    sort, picker (`columnPicker.ts`, button "Spalten" in filter bar). Choice +
+    order = ID list in `localStorage['ht-columns']`; reorder by dragging table
+    header or picker grip (`columnDrag.ts`). Detail view: only `folder` so far.
+    Narrow list drops columns by `prio`; below 720 px kebab only.
+  - `metadataSave.ts` = only write path for tags/BPM (edit modal, inline cells,
+    BPM menu); patches all lists copy-on-write with values stored by server.
+- **Header pills "Layout" / "Tools"** (independent; text = menu, dot = on/off):
+  - Layout: dot = all direct row buttons, last segment = view toggle. State
+    `displaySettings.ts` (`ht-display`; `active` = master, single choices kept).
+  - Tools: dot = edit mode. Menu blocks "Bibliothek" (rescan, duplicate list,
+    mark duplicates; no edit mode needed) and "Edit-Tools" (changes files).
+    State `editSettings.ts` (`ht-tools`).
+  - `settingsRegistry.ts::SETTING_BLOCKS` = all menu entries (label, storage,
+    parent, availability); `toolsPanel.ts` = open/close, pill dots, apply.
 - **View refresh:** after any catalog change (delete, move, gone track,
   background/manual refresh) call `viewRefresh.ts::refreshCurrentView` (app:
   `_refreshView`), never `showFolderView()`. Recomputes items of the open view
@@ -344,7 +371,7 @@ Quick "where does X live" lookup — one line each, grouped by area.
 
 **UI/rendering** (`server_utils/`): header `<header>` (`_html.py`, 3 zones
 `.hdr-nav` (hist back/fwd, Home, `>` up) | `.breadcrumb` (address bar) |
-`.hdr-actions` (view-toggle, Tools, Suche); identical in every view, audio+video;
+`.hdr-actions` (Layout pill incl. view-toggle, Tools pill, Suche; phone: address bar + search in 2nd row); identical in every view, audio+video;
 `rootLabel` from `#ht-config`; no unicode icons) · location model
 `viewLocation.ts::buildLocation` → `breadcrumb.ts::renderBreadcrumb` ·
 header state: `applyHeaderState()` (`viewEntry.ts`) is the
@@ -356,15 +383,22 @@ content/enabled state · **view hierarchy / audio-video boundary**: L1 header
 see §7 "Core player" · kebab menu `_openCtxMenu()`
 (`ctxMenu.ts`) · playlists `playlists.py` +
 `playlistWiring.ts` · smart playlists `smart_playlists.py` +
-`smartPlaylist.ts` · queue `queue.ts` · tools panel `localStorage['ht-tools']`
-(tool mode + sub-options persist across reload) + `body.tool-*` · duplicate detection `dupeUtils.ts`,
+`smartPlaylist.ts` · queue `queue.ts` · track row/table: layout `trackLayout.ts`,
+row HTML `trackRows.ts`, actions `trackActions.ts`, columns `trackColumns.ts` +
+`columnPicker.ts` + `columnDrag.ts`, view switch + header `trackViewMode.ts`, CSS
+`styles/trackList.css` + `styles/tableView.css` · pills + menus Layout/Tools
+(`_html.py::_pill_html`/`_menu_html`): entries `settingsRegistry.ts`, wiring
+`toolsPanel.ts`, state `displaySettings.ts` (`ht-display`) + `editSettings.ts` (`ht-tools`) · edit modal (tags, BPM, rating, filename)
+`editModal.ts` · tag/BPM write client `metadataSave.ts`, server
+`POST /api/audio/metadata/edit` (`audio/metadata.py`, audit + undo) ·
+"Hinzugefügt" timestamp `core/added_at.py` (`<cache>/added_at/<media>.json`) · duplicate detection `dupeUtils.ts`,
 list + panel `dupePanel.ts` (`DUPLICATES_ID`, URL `?view=duplicates` via `router.ts`) ·
 in-place refresh of the open view `viewRefresh.ts` · removed-track placeholders `removedItems.ts` · file mover
 `POST /api/audio/move-file` · file rename `POST /api/audio/rename-file`
 (same folder, extension fixed, audit `file_rename` + undo) · table inline edit
 (tools mode, audio) `inlineEdit.ts` + `trackListDelegation.ts::isSlowSecondClick`:
-cells locked, Explorer-style slow second click on selected row unlocks; first
-column = `Name` (filename stem, rename), `Interpret` = tag write · windowed rendering `trackRenderWindow.ts` ·
+cells locked, Explorer-style slow second click on selected row unlocks; column
+`Dateiname` (joins automatically in edit mode) = rename, all others = tag write · windowed rendering `trackRenderWindow.ts` ·
 catalog cache `localStorage` (`webui/src/catalogCache.ts`, TTL `CATALOG_MAX_AGE_MS`) · skip-intro
 `GET/POST/DELETE /api/video/intro` · video extra folders (outside library;
 virtual top-level folder `<alias>/…`, stored `<cache>/extra_folders/video.json`)

@@ -1033,7 +1033,8 @@ def test_edit_modal_rating_submit_sends_rating():
     ts = _webui_src("editModal.ts")
     assert 'apiUrl("rating")' in ts
     assert "ratingChanged" in ts
-    assert "Promise.all" in ts
+    # Tag/BPM/rating writes rewrite the same file: must run one after another
+    assert "Promise.all" not in ts
 
 
 def test_audio_server_has_rating_endpoint():
@@ -1449,8 +1450,9 @@ def test_global_search_function_exists():
     assert "function exitGlobalSearch" in js
     ts = _webui_src("searchView.ts")
     assert "export function navigateToSearchFolder" in ts
-    assert "export function renderSearchResults" in ts
-    assert "h.playItem(t, i)" in ts
+    # Same renderer as every other track list, only folder hits on top
+    assert "export function searchFolderRows" in ts
+    assert "startWindowedRender" not in ts
 
 
 def test_global_search_respects_min_rating():
@@ -1544,13 +1546,11 @@ def test_folder_grid_view_shows_global_search_only_when_catalog_loaded():
 
 def test_global_search_uses_shared_track_list_entry_point():
     """globalSearch() must delegate to _enterTrackListView() — it was the
-    only track-list view skipping breadcrumb/view-toggle/router updates.
-    skipFilter because renderSearchResults() renders the list itself."""
+    only track-list view skipping breadcrumb/view-toggle/router updates."""
     ts = _webui_src("searchView.ts")
     fn = ts.split("export function globalSearch(", 1)[1]
     assert "h.enterTrackListView({" in fn
-    assert "skipFilter: true" in fn
-    assert "hideFilterBar: true" in fn
+    assert "isSearch: true" in fn
     assert "headerTitle.textContent" not in fn
     assert "enterTrackListView: _enterTrackListView" in all_ts()
 
@@ -1566,13 +1566,18 @@ def test_enter_track_list_view_hides_recent_section():
 
 
 def test_play_duplicates_uses_shared_track_list_entry_point():
-    """playDuplicates() must delegate to _enterTrackListView() too, with a
-    collapsed filter bar (dupe list keeps its own compact layout)."""
+    """playDuplicates() must delegate to _enterTrackListView() too."""
     js = all_ts()
     assert "function playDuplicates()" in js
     assert "enterTrackListView: _enterTrackListView" in js  # deps thunk of _lw
     assert "enterTrackListView: d.enterTrackListView" in _webui_src("libraryWiring.ts")
-    assert "collapseFilterBar: true" in _webui_src("dupePanel.ts")
+
+
+def test_no_track_list_hides_the_filter_bar():
+    """Search, sort, filter and column choice exist in every track list."""
+    _, track, _ = _view_entry_bodies()
+    assert 'filterBar.classList.remove("view-hidden", "fb-scroll-hidden")' in track
+    assert "FilterBar?:" not in _webui_src("viewEntry.ts")
 
 
 def test_enter_track_list_view_refreshes_view_toggle():
@@ -2193,9 +2198,9 @@ class TestCatalogLocalStorageCache:
 
 
 class TestTrackDetailTableView:
-    """Audio-only "table" view toggled from the view-toggle button: shows
-    title/artist/duration/genre/rating as columns and allows inline editing
-    of title/artist while a tool is active."""
+    """ "Table" view toggled from the view-toggle button (audio + video):
+    metadata as configurable columns from the registry in trackColumns.ts,
+    same row template and right-edge buttons as the detail view."""
 
     def test_table_view_toggle_present_in_audio_js(self):
         js = all_ts()
@@ -2203,21 +2208,14 @@ class TestTrackDetailTableView:
         assert "trackViewMode" in js
         assert "IC_TABLE" in js
 
-    def test_table_view_locked_out_for_video(self):
-        # Toggling is a no-op for video (detail/table view is audio-only)
-        assert "detail/table view is audio-only" in _webui_src("toolbarUi.ts")
-
-    def test_track_row_has_duration_and_genre_cells(self):
-        ts = _webui_src("trackRows.ts")
-        assert "track-duration-cell" in ts
-        assert "track-genre-cell" in ts
+    def test_track_row_has_duration(self):
+        assert "track-duration-cell" in _webui_src("trackRows.ts")
 
     def test_table_header_columns(self):
         assert "track-table-header" in _webui_src("trackViewMode.ts")
-        ts = _webui_src("chromeHtml.ts")
-        assert "Interpret" in ts
-        assert "Dauer" in ts
-        assert "Genre" in ts
+        ts = _webui_src("trackColumns.ts")
+        for column in ("title", "artist", "album", "genre", "year", "duration", "folder", "ext", "samplerate", "added"):
+            assert f'id: "{column}"' in ts
 
     def test_css_defines_table_mode_grid(self):
         """Table-view rules ported to webui/src/styles/tableView.css."""

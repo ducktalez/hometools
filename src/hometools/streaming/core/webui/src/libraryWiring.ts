@@ -19,9 +19,13 @@ import {
 } from "./libraryOps";
 import { getAllFolders, invalidateFolderCache } from "./folderCache";
 import { getRecentMoveTargets } from "./recentMoveTargets";
-import { moveWidgetHtml } from "./inlineWidgets";
 import { currentFolderOf } from "./pathUtils";
-import { openCtxMenu, trackCtxMenuItems, revealInExplorer, type CtxItem } from "./ctxMenu";
+import { openCtxMenu, revealInExplorer, type CtxItem } from "./ctxMenu";
+import { actionById, trackMenuItems, type ActionHooks, type ActionIcons } from "./trackActions";
+import { actionEnv } from "./trackLayout";
+import { indexOfPath } from "./catalogQuery";
+import { queueIndexOf } from "./queue";
+import { isCurrentTrack } from "./metadataSave";
 import {
   renderPlayerRating,
   patchAllItemsRating,
@@ -44,13 +48,15 @@ import { getProgressPath } from "./progress";
 import { rebuildShuffleQueue } from "./shuffle";
 
 export interface LibraryCfg {
+  itemNoun: string;
+  /** Icons of the track action registry. */
+  icActions: ActionIcons;
   filePlaceholder: string;
   ratingWriteEnabled: boolean;
   metadataEditEnabled: boolean;
   icPlay: string;
   icDuplicate: string;
   icTrash: string;
-  icFolderOpen: string;
   icStarFilled: string;
   icStarEmpty: string;
 }
@@ -65,9 +71,19 @@ export interface LibraryDeps {
   playTrack(idx: number): void;
   itemsUnder(path: string): CatalogItem[];
   destroyPlaylistDragDrop(): void;
-  enterTrackListView(opts: { title: string; collapseFilterBar: boolean; resetIndex: boolean }): void;
+  enterTrackListView(opts: { title: string; resetIndex: boolean }): void;
   saveCatalogCache(items: unknown[]): void;
-  isManualPlaylistView(): boolean;
+  downloadState: ActionHooks["downloadState"];
+  downloadTrack: ActionHooks["downloadTrack"];
+  cancelDownload: ActionHooks["cancelDownload"];
+  deleteTrackDownload: ActionHooks["deleteTrackDownload"];
+  addToQueue: ActionHooks["addToQueue"];
+  removeFromQueue: ActionHooks["removeFromQueue"];
+  openBpmMenu(item: CatalogItem, btn: HTMLElement): void;
+  loadUserPlaylists(): Promise<unknown>;
+  openPlaylistModal(relativePath: string): void;
+  /** After favorites changed (nav sidebar). */
+  onFavoritesChanged(): void;
   removeFromUserPlaylist(relativePath: string): void;
   filterFavActive(): boolean;
 }
@@ -76,6 +92,11 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
   const text = (k: "playerTitle" | "playerArtist", v: string): void => {
     const e = getDom()[k];
     if (e) e.textContent = v;
+  };
+
+  const setPlayerText = (title: string, artist: string): void => {
+    text("playerTitle", title);
+    text("playerArtist", artist);
   };
 
   const invalidateDupeMap = (): void => {
@@ -118,7 +139,7 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
 
   const favHooks = (): FavoritesHooks => {
     const d = deps();
-    return { apiBase: apiBase(), toast: d.toast, applyFilter: d.applyFilter, filterFavActive: d.filterFavActive };
+    return { apiBase: apiBase(), toast: d.toast, applyFilter: d.applyFilter, filterFavActive: d.filterFavActive, onChanged: d.onFavoritesChanged };
   };
 
   const editHooks = (): EditModalHooks => {
@@ -132,10 +153,9 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
       applyFilter: d.applyFilter,
       renderPlayerRating: (s) => renderPlayerRating(s, ratingHooks()),
       rebuildShuffleQueue,
-      setPlayerText: (title, artist) => {
-        text("playerTitle", title);
-        text("playerArtist", artist);
-      },
+      setPlayerText,
+      saveCatalogCache: () => d.saveCatalogCache(getState()?.allItems ?? []),
+      renameFile: (rp, newName) => renameFile(rp, newName, opsHooks()),
     };
   };
 
@@ -161,6 +181,61 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
   const openCtx = (btn: HTMLElement, items: CtxItem[]): void => openCtxMenu(btn, items, deps().esc);
   const reveal = (relativePath: string | undefined): void => {
     void revealInExplorer(relativePath ?? "", { apiPath: apiUrl("reveal"), toast: deps().toast });
+  };
+
+  /** Second menu level: recent targets first, then every folder. */
+  const openMoveMenu = (item: CatalogItem, index: number, btn: HTMLElement): void => {
+    const current = currentFolderOf(item);
+    const all = allFolders().filter((f) => f !== current);
+    const recent = getRecentMoveTargets().filter((f) => all.includes(f));
+    if (!all.length) {
+      deps().toast("Keine anderen Ordner vorhanden");
+      return;
+    }
+    const entry = (f: string, heading?: string): CtxItem => ({
+      icon: cfg.icActions.folder,
+      label: f,
+      heading,
+      onClick: () => moveFileToFolder(index, f, opsHooks()),
+    });
+    const rest = all.filter((f) => !recent.includes(f));
+    openCtx(
+      btn,
+      recent
+        .map((f, i) => entry(f, i === 0 ? "Zuletzt verwendet" : undefined))
+        .concat(rest.map((f, i) => entry(f, i === 0 ? "Verschieben nach" : undefined))),
+    );
+  };
+
+  /** Everything registry actions need; same set for row button, kebab and player bar. */
+  const actionHooks = (): ActionHooks => {
+    const d = deps();
+    return {
+      itemNoun: cfg.itemNoun,
+      downloadState: d.downloadState,
+      downloadTrack: d.downloadTrack,
+      cancelDownload: d.cancelDownload,
+      deleteTrackDownload: d.deleteTrackDownload,
+      isFavorite: (rp) => !!getState()?.savedFavorites[rp],
+      toggleFavorite: (item) => toggleFavorite(item, favHooks()),
+      queueIndexOf: (rp) => queueIndexOf(getState()?.userQueue, rp),
+      addToQueue: d.addToQueue,
+      removeFromQueue: d.removeFromQueue,
+      openPlaylistModalFor: (rp) => {
+        void d.loadUserPlaylists().then(() => d.openPlaylistModal(rp));
+      },
+      removeFromPlaylist: d.removeFromUserPlaylist,
+      revealInExplorer: reveal,
+      openEditModal: (item) => openEditModal(item, editHooks()),
+      openMoveMenu,
+      openBpmMenu: (item, _index, btn) => d.openBpmMenu(item, btn),
+      deleteTrackFromList: (i) => deleteTrackFromList(i, opsHooks()),
+      showToast: d.toast,
+    };
+  };
+
+  const openMenuFor = (item: CatalogItem | undefined, index: number, btn: HTMLElement): void => {
+    if (item) openCtx(btn, trackMenuItems(item, index, btn, actionEnv(), cfg.icActions, actionHooks()));
   };
 
   const orderKey = (p: string): string => folderOrderKey(p);
@@ -191,21 +266,19 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
     moveFileToFolder: (i: number, target: string) => moveFileToFolder(i, target, opsHooks()),
     renameFile: (rp: string, newName: string) => renameFile(rp, newName, opsHooks()),
     getAllFolders: allFolders,
-    renderMoveWidget: (t: { relative_path?: string }, idx: number) =>
-      moveWidgetHtml(idx, currentFolderOf(t), getRecentMoveTargets(), allFolders(), deps().esc, cfg.icTrash),
+    runAction(id: string, index: number, btn: HTMLElement): void {
+      const item = getState()?.filteredItems[index];
+      if (item) actionById(id)?.run({ item, index, btn, h: actionHooks() });
+    },
+    openTrackMenu: (index: number, btn: HTMLElement): void =>
+      openMenuFor(getState()?.filteredItems[index], index, btn),
     openCtxMenu: openCtx,
-    openTrackCtxMenu(btn: HTMLElement, relativePath: string | undefined, _title?: string): void {
-      const d = deps();
-      openCtx(
-        btn,
-        trackCtxMenuItems({
-          icFolderOpen: cfg.icFolderOpen,
-          icTrash: cfg.icTrash,
-          isManualPlaylist: d.isManualPlaylistView(),
-          reveal: () => reveal(relativePath),
-          removeFromPlaylist: () => d.removeFromUserPlaylist(relativePath ?? ""),
-        }),
-      );
+    /** Player bar: track may be outside the current list (index -1). */
+    openTrackCtxMenu(btn: HTMLElement, relativePath: string | undefined): void {
+      const s = getState();
+      if (!s || !relativePath) return;
+      const i = indexOfPath(s.filteredItems, relativePath);
+      openMenuFor(i >= 0 ? s.filteredItems[i] : s.allItems.find((t) => t.relative_path === relativePath), i, btn);
     },
     revealInExplorer: (relativePath: string | undefined) => reveal(relativePath),
     renderPlayerRating: (s: number) => renderPlayerRating(s, ratingHooks()),
@@ -215,10 +288,13 @@ export function createLibraryWiring(cfg: LibraryCfg, deps: () => LibraryDeps) {
     setInlineRating: (i: number, s: number) => setInlineRating(i, s, ratingHooks()),
     loadFavorites: () => void loadFavorites(favHooks()),
     updateFavoriteButtons,
-    toggleFavorite: (item: Parameters<typeof toggleFavorite>[0], btn: HTMLElement | null) =>
-      toggleFavorite(item, btn, favHooks()),
+    /** Title/artist changed outside the edit modal: keep the player bar in sync. */
+    syncPlayerText(relativePath: string): void {
+      const s = getState();
+      const t = s && isCurrentTrack(relativePath) ? s.filteredItems[s.currentIndex] : null;
+      if (t) setPlayerText(t.title || "", t.artist || "");
+    },
     initEditModalRatingEvents: () => initEditModalRatingEvents(editHooks()),
-    openEditModal: (i: number) => openEditModal(i, editHooks()),
     closeEditModal,
     submitEditModal: () => submitEditModal(editHooks()),
     loadFavoritesOrder: () => loadOrder(FAVORITES_ORDER_KEY),

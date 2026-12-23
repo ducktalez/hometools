@@ -75,10 +75,15 @@ _STR_FIELDS = {"title", "artist", "genre", "relative_path", "language", "subtitl
 _NUM_FIELDS = {"rating", "duration", "season", "episode", "bitrate", "file_size"}
 
 
+def _added_at(item: dict[str, Any]) -> float:
+    """First-seen time; ``mtime`` when unknown."""
+    return float(item.get("added_at") or item.get("mtime") or 0.0)
+
+
 def _get_field(item: dict[str, Any], field: str) -> Any:
     """Read *field* from an item dict (MediaItem.to_dict() shape)."""
     if field == "added_at":
-        return float(item.get("mtime") or 0.0)
+        return _added_at(item)
     if field == "is_favorite":
         # Not part of MediaItem; resolved by caller via context.
         return None
@@ -288,7 +293,7 @@ def _apply_sort(items: list[dict[str, Any]], sort_key: str) -> list[dict[str, An
         if base == "rating":
             return sorted(items, key=lambda x: float(x.get("rating") or 0.0), reverse=reverse)
         if base == "added_at":
-            return sorted(items, key=lambda x: float(x.get("mtime") or 0.0), reverse=reverse)
+            return sorted(items, key=_added_at, reverse=reverse)
         if base == "duration":
             return sorted(items, key=lambda x: float(x.get("duration") or 0.0), reverse=reverse)
         return items

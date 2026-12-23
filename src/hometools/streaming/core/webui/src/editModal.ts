@@ -1,13 +1,13 @@
 /**
- * Metadata edit modal (title/artist/album + rating stars).
- * (renderEditModalRating,
- * _initEditModalRatingEvents, openEditModal, closeEditModal, submitEditModal).
- * `_editModalRating` was private to this block -> module-private here.
+ * Metadata edit modal: tags, BPM, rating, filename. Works from every view
+ * (kebab, player bar). Only changed fields are written (`metadataSave.ts`).
  */
 
 import { getState } from "./stateBridge";
 import { apiUrl } from "./apiPaths";
 import { editModalRatingStars, toggleEditRating } from "./playerControls";
+import { fieldError, isCurrentTrack, patchTrack, saveBpm, saveTags, TAG_FIELDS, type TagField } from "./metadataSave";
+import { editValue, fileExt } from "./inlineEdit";
 
 export interface EditModalHooks {
   metadataEditEnabled: boolean;
@@ -19,9 +19,12 @@ export interface EditModalHooks {
   renderPlayerRating(stars: number): void;
   rebuildShuffleQueue(idx: number): void;
   setPlayerText(title: string, artist: string): void;
+  saveCatalogCache(): void;
+  renameFile(relativePath: string, newName: string): Promise<string | null>;
 }
 
 let _editModalRating = 0;
+let _item: CatalogItem | null = null;
 
 function input(id: string): HTMLInputElement | null {
   return document.getElementById(id) as HTMLInputElement | null;
@@ -65,33 +68,30 @@ export function initEditModalRatingEvents(h: EditModalHooks): void {
   });
 }
 
-export function openEditModal(idx: number, h: EditModalHooks): void {
-  const s = getState();
-  if (!s || !h.metadataEditEnabled) return;
-  const t = s.filteredItems[idx];
+const FORM_FIELDS = [...TAG_FIELDS, "bpm", "name"] as const;
+type FormField = (typeof FORM_FIELDS)[number];
+
+function initialValue(field: FormField, t: CatalogItem): string {
+  if (field === "bpm") return t.bpm ? String(Math.round(t.bpm)) : "";
+  return editValue(field, t, t.relative_path);
+}
+
+const fieldInput = (field: FormField): HTMLInputElement | null => input("edit-modal-" + field + "-input");
+
+export function openEditModal(t: CatalogItem | null | undefined, h: EditModalHooks): void {
   const backdrop = document.getElementById("edit-modal-backdrop");
-  if (!t || !backdrop) return;
-  const titleIn = input("edit-modal-title-input");
-  const artistIn = input("edit-modal-artist-input");
-  const albumIn = input("edit-modal-album-input");
-  const pathIn = input("edit-modal-path");
-  const idxIn = input("edit-modal-idx");
-  if (!titleIn || !artistIn || !albumIn || !pathIn || !idxIn) return;
-  titleIn.value = t.title || "";
-  artistIn.value = t.artist || "";
-  albumIn.value = "";
-  pathIn.value = t.relative_path || "";
-  idxIn.value = String(idx);
+  if (!t || !backdrop || !h.metadataEditEnabled) return;
+  _item = t;
+  FORM_FIELDS.forEach((f) => {
+    const el = fieldInput(f);
+    if (el) el.value = initialValue(f, t);
+  });
   const ratingField = document.getElementById("edit-modal-rating-field");
-  if (h.ratingWriteEnabled) {
-    if (ratingField) ratingField.style.display = "";
-    renderEditModalRating(t.rating || 0, h);
-  } else if (ratingField) {
-    ratingField.style.display = "none";
-  }
+  if (ratingField) ratingField.style.display = h.ratingWriteEnabled ? "" : "none";
+  if (h.ratingWriteEnabled) renderEditModalRating(t.rating || 0, h);
   backdrop.removeAttribute("hidden");
   document.body.classList.add("modal-open");
-  titleIn.focus();
+  fieldInput("title")?.focus();
 }
 
 export function closeEditModal(): void {
@@ -100,60 +100,76 @@ export function closeEditModal(): void {
   document.body.classList.remove("modal-open");
 }
 
-export function submitEditModal(h: EditModalHooks): void {
-  const s = getState();
-  if (!s) return;
-  const path = input("edit-modal-path")?.value || "";
-  const idx = parseInt(input("edit-modal-idx")?.value || "-1", 10);
-  const title = (input("edit-modal-title-input")?.value || "").trim();
-  const artist = (input("edit-modal-artist-input")?.value || "").trim();
-  const album = (input("edit-modal-album-input")?.value || "").trim();
-  const saveBtn = document.getElementById("edit-modal-save-btn") as HTMLButtonElement | null;
-  if (!path) return;
-  if (saveBtn) saveBtn.disabled = true;
-
-  const t = s.filteredItems[idx];
-  const oldRating = t ? Math.round(t.rating || 0) : 0;
-  const newRating = _editModalRating;
-  const ratingChanged = h.ratingWriteEnabled && newRating !== oldRating;
-
-  const post = (url: string, body: unknown) =>
-    fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-
-  const metaPromise = post(apiUrl("metadataEdit"), { path, title, artist, album: album || null }).then((r) => r.json());
-  const ratingPromise = ratingChanged
-    ? post(apiUrl("rating"), { path, rating: newRating }).then((r) => (r.ok ? r.json() : null))
-    : Promise.resolve(null);
-
-  Promise.all([metaPromise, ratingPromise])
-    .then(([d, rd]: [{ ok?: boolean }, { ok?: boolean; rating?: number } | null]) => {
-      if (saveBtn) saveBtn.disabled = false;
-      if (!d.ok) {
-        h.toast("Fehler beim Speichern");
-        return;
-      }
-      const ratingOk = !!(rd && rd.ok);
-      const updates: Partial<CatalogItem> = { title, artist };
-      if (ratingOk) updates.rating = rd!.rating;
-      if (s.filteredItems[idx]) s.filteredItems[idx] = { ...s.filteredItems[idx], ...updates } as CatalogItem;
-      for (let i = 0; i < s.allItems.length; i++) {
-        if (s.allItems[i].relative_path === path) {
-          s.allItems[i] = { ...s.allItems[i], ...updates } as CatalogItem;
-          break;
-        }
-      }
-      closeEditModal();
-      h.applyFilter();
-      if (idx === s.currentIndex) {
-        h.setPlayerText(title, artist);
-        if (ratingOk) h.renderPlayerRating(rd!.rating || 0);
-      }
-      if (ratingOk && s.shuffleMode === "weighted") h.rebuildShuffleQueue(s.currentIndex);
-      h.toast("Gespeichert \u2713");
-    })
-    .catch(() => {
-      if (saveBtn) saveBtn.disabled = false;
-      h.toast("Netzwerkfehler beim Speichern");
-    });
+/** Trimmed form values that differ from the item. */
+function changedFields(t: CatalogItem): Partial<Record<FormField, string>> {
+  const out: Partial<Record<FormField, string>> = {};
+  FORM_FIELDS.forEach((f) => {
+    const el = fieldInput(f);
+    if (!el) return;
+    const v = el.value.trim();
+    if (v !== initialValue(f, t)) out[f] = v;
+  });
+  return out;
 }
 
+export async function submitEditModal(h: EditModalHooks): Promise<void> {
+  const s = getState();
+  const t = _item;
+  if (!s || !t) return;
+  const path = t.relative_path;
+  const { bpm, name, ...tags } = changedFields(t);
+  const invalid = Object.entries({ ...tags, ...(name === undefined ? {} : { name }) })
+    .map(([f, v]) => fieldError(f, v as string))
+    .find(Boolean);
+  const bpmValue = Number((bpm || "").replace(",", "."));
+  if (invalid || (bpm !== undefined && !(bpmValue > 0))) {
+    h.toast(invalid || "Bitte einen g\u00fcltigen BPM-Wert eingeben");
+    return;
+  }
+  const saveBtn = document.getElementById("edit-modal-save-btn") as HTMLButtonElement | null;
+  if (saveBtn) saveBtn.disabled = true;
+
+  const newRating = _editModalRating;
+  const ratingChanged = h.ratingWriteEnabled && newRating !== Math.round(t.rating || 0);
+  const saveRating = (): Promise<boolean> =>
+    fetch(apiUrl("rating"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path, rating: newRating }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { ok?: boolean; rating?: number } | null) => {
+        if (!d || !d.ok) return false;
+        patchTrack(path, { rating: d.rating ?? newRating });
+        return true;
+      })
+      .catch(() => false);
+
+  // Sequential: all of these rewrite the same file.
+  let ok = true;
+  if (Object.keys(tags).length) ok = !!(await saveTags(path, tags as Partial<Record<TagField, string>>));
+  if (ok && bpm !== undefined) ok = (await saveBpm(path, bpmValue)) !== null;
+  if (ok && ratingChanged) ok = await saveRating();
+  let finalPath = path;
+  let renamed = true;
+  if (ok && name !== undefined) {
+    const p = await h.renameFile(path, name + fileExt(path)); // toasts by itself
+    renamed = !!p;
+    finalPath = p || path;
+  }
+
+  if (saveBtn) saveBtn.disabled = false;
+  // Partial success possible: keep dialog open, but show what was stored.
+  const stored = s.allItems.find((x) => x.relative_path === finalPath) || t;
+  _item = stored;
+  if (ok && renamed) closeEditModal();
+  h.saveCatalogCache();
+  h.applyFilter();
+  if (isCurrentTrack(finalPath)) {
+    h.setPlayerText(stored.title || "", stored.artist || "");
+    if (ratingChanged) h.renderPlayerRating(stored.rating || 0);
+  }
+  if (ratingChanged && s.shuffleMode === "weighted") h.rebuildShuffleQueue(s.currentIndex);
+  if (!ok) h.toast("Fehler beim Speichern");
+  else if (renamed && name === undefined) h.toast("Gespeichert");
+}

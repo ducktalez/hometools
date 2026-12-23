@@ -1,5 +1,6 @@
 /** Test helpers: fake window.htState + item factory (node env, no DOM). */
 import type { HtState } from "../src/stateBridge";
+import type { ActionEnv } from "../src/trackActions";
 
 export type Item = CatalogItem;
 
@@ -39,3 +40,21 @@ export function removeState(): void {
   (globalThis as unknown as { window: object }).window = {};
 }
 
+/** Action environment: audio, all standard buttons, edit mode off. */
+export function env(over: Partial<ActionEnv> = {}): ActionEnv {
+  return {
+    isVideo: false,
+    metadataEdit: true,
+    playlists: true,
+    manualPlaylist: false,
+    display: { active: true, downloads: true, favorites: true, queue: true, playlists: true, reveal: false },
+    edit: { active: false, metadata: true, ratings: true, bpm: true, move: true, remove: true },
+    ...over,
+  };
+}
+
+/** Same with edit mode on. */
+export function editEnv(over: Partial<ActionEnv> = {}): ActionEnv {
+  const e = env(over);
+  return { ...e, edit: { ...e.edit, active: true } };
+}

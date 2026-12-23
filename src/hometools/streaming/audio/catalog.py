@@ -5,8 +5,8 @@ filter logic is shared with the video streaming component.
 
 INSTRUCTIONS (local):
 - ``AudioTrack`` is a legacy alias for ``MediaItem``. Use ``MediaItem`` in new code.
-- ``build_audio_index`` uses ``audiofile_assume_artist_title`` from the tools
-  package — if that function changes, the catalog output changes.
+- ``build_audio_index`` uses ``read_track_info`` from the tools package
+  (one mutagen read per file) — if that changes, the catalog output changes.
 - Re-exports from core (``sort_tracks``, ``query_tracks``, ``list_artists``)
   are renamed wrappers so audio-specific call sites read naturally.
 - Thumbnail lookups are **non-blocking**: ``build_audio_index`` only checks
@@ -22,7 +22,8 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from hometools.audio.metadata import audiofile_assume_artist_title, get_audio_file_info, get_bpm, get_genre, get_rating_stars
+from hometools.audio.metadata import read_track_info
+from hometools.streaming.core.added_at import AddedAtTracker
 from hometools.streaming.core.catalog import list_artists
 from hometools.streaming.core.catalog import query_items as query_tracks
 from hometools.streaming.core.catalog import sort_items as sort_tracks
@@ -79,6 +80,7 @@ def build_audio_index(
     scan_elapsed = time.monotonic() - scan_t0
     tracks: list[MediaItem] = []
     cached_thumbnails = 0
+    added_at = AddedAtTracker(cache_dir, "audio")
 
     total_files = len(audio_files)
     progress_step = max(25, total_files // 200) if total_files else 1
@@ -93,7 +95,7 @@ def build_audio_index(
 
     for file_index, audio_file in enumerate(audio_files):
         relative_path = safe_resolve(audio_file).relative_to(root).as_posix()
-        artist, title = audiofile_assume_artist_title(audio_file)
+        info = read_track_info(audio_file)
 
         thumbnail_url = ""
         thumbnail_lg_url = ""
@@ -106,18 +108,6 @@ def build_audio_index(
             if thumb_lg is not None:
                 thumbnail_lg_url = f"/thumb?path={encode_relative_path(relative_path)}&size=lg"
 
-        # Rating: format-aware (MP3 POPM, M4A freeform atom, FLAC Vorbis comment)
-        stars = get_rating_stars(audio_file)
-
-        # Genre tag
-        genre = get_genre(audio_file)
-
-        # BPM tag (beats per minute; 0.0 = unknown/not analyzed)
-        bpm = get_bpm(audio_file)
-
-        # Duration and bitrate (best-effort via mutagen)
-        duration, bitrate = get_audio_file_info(audio_file)
-
         try:
             stat = audio_file.stat()
             file_mtime = stat.st_mtime
@@ -129,25 +119,30 @@ def build_audio_index(
         tracks.append(
             MediaItem(
                 relative_path=relative_path,
-                title=title,
-                artist=artist,
+                title=info.title,
+                artist=info.artist,
                 stream_url=f"/audio/stream?path={encode_relative_path(relative_path)}",
                 media_type="audio",
                 thumbnail_url=thumbnail_url,
-                rating=stars,
+                rating=info.rating,
                 mtime=file_mtime,
                 thumbnail_lg_url=thumbnail_lg_url,
-                genre=genre,
+                genre=info.genre,
                 file_size=file_size,
-                duration=duration,
-                bitrate=bitrate,
-                bpm=bpm,
+                duration=info.duration,
+                bitrate=info.bitrate,
+                bpm=info.bpm,
+                album=info.album,
+                year=info.year,
+                sample_rate=info.sample_rate,
+                added_at=added_at.stamp(relative_path, audio_file),
             )
         )
 
         if (file_index % progress_step) == 0:
             _progress(file_index + 1, total_files, "metadata")
 
+    added_at.save()
     _progress(total_files, total_files, "finalizing")
 
     elapsed = time.monotonic() - t0

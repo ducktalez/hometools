@@ -1,34 +1,22 @@
 /* ── Inline track rating stars ── */
-.track-inline-rating {
-  display: none; align-items: center; gap: 0px; flex-shrink: 0; margin-left: 4px;
-}
-body.tool-inline-ratings .track-inline-rating { display: flex; }
+.track-inline-rating { display: inline-flex; align-items: center; width: 90px; flex-shrink: 0; }
 .track-inline-rating-star {
-  background: none; border: none; padding: 1px; cursor: pointer; color: #555;
-  width: 18px; height: 18px; flex-shrink: 0;
+  background: none; border: none; padding: 0; color: #555;
+  width: 18px; height: 24px; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
   transition: color 0.1s; -webkit-tap-highlight-color: transparent;
 }
-.track-inline-rating-star svg { width: 13px; height: 13px; }
+.track-inline-rating-star svg { width: 13px; height: 13px; pointer-events: none; }
 .track-inline-rating-star.active { color: #ffd700; }
-.track-inline-rating-star:hover { color: #ffd700; }
-/* Hide other track buttons when inline ratings active (reduce clutter) */
-body.tool-inline-ratings .track-dl-btn,
-body.tool-inline-ratings .track-pin-btn,
-body.tool-inline-ratings .track-edit-btn,
-body.tool-inline-ratings .track-playlist-btn,
-body.tool-inline-ratings .track-queue-btn { display: none; }
-/* Hide individual button groups via tools toggles */
-body.tool-hide-downloads .track-dl-btn { display: none; }
-body.tool-hide-playlists .track-playlist-btn { display: none; }
+button.track-inline-rating-star { cursor: pointer; }
+button.track-inline-rating-star:hover { color: #ffd700; }
 /* ── Duplicate detection badges ── */
 .dupe-badge {
-  display: none; font-size: 0.6rem; color: #000; background: #f5a623;
+  display: inline-flex; font-size: 0.6rem; color: #000; background: #f5a623;
   padding: 1px 4px 1px 6px; border-radius: 8px; margin-left: 6px; vertical-align: middle;
-  font-weight: 600; letter-spacing: 0.02em; white-space: nowrap;
+  font-weight: 600; letter-spacing: 0.02em; white-space: nowrap; flex-shrink: 0;
   align-items: center; gap: 2px;
 }
-body.tool-show-duplicates .dupe-badge { display: inline-flex; }
 /* Inline delete button — lives inside .dupe-badge pill */
 .track-delete-btn {
   background: none; border: none; color: #000; cursor: pointer;
@@ -102,51 +90,6 @@ body.tool-show-duplicates .dupe-badge { display: inline-flex; }
   transition: opacity 0.12s;
 }
 .dupe-panel-play-all:hover { opacity: 0.85; }
-.dupe-show-link {
-  display: none; font-size: 0.72rem; color: var(--accent); cursor: pointer;
-  margin-top: 2px; background: none; border: none; padding: 0;
-  text-decoration: underline;
-}
-.dupe-show-link:hover { color: var(--warn); }
-/* ── File-Mover (inline move-to-folder widget) ── */
-.track-move-widget {
-  display: none; align-items: center; gap: 4px; margin-left: auto; flex-shrink: 0;
-  font-size: 0.68rem; padding: 2px 0;
-}
-body.tool-show-file-mover .track-move-widget { display: flex; }
-body.tool-show-file-mover .track-dl-btn,
-body.tool-show-file-mover .track-pin-btn,
-body.tool-show-file-mover .track-edit-btn,
-body.tool-show-file-mover .track-playlist-btn,
-body.tool-show-file-mover .track-queue-btn { display: none; }
-.move-quick-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; flex-shrink: 1;
-  max-width: 160px;
-}
-.move-quick-btn {
-  background: var(--surface2); color: var(--sub); border: 1px solid transparent;
-  border-radius: 4px; padding: 1px 6px; cursor: pointer; font-size: 0.62rem;
-  white-space: nowrap; max-width: 78px; overflow: hidden; text-overflow: ellipsis;
-  line-height: 1.35; transition: background 0.1s, border-color 0.12s, color 0.12s;
-  text-align: left;
-}
-.move-quick-btn:hover { background: var(--accent); color: #000; border-color: var(--accent); }
-.move-quick-btn.is-current { border-color: var(--accent); color: var(--accent); pointer-events: none; opacity: 0.5; }
-.move-folder-select {
-  background: var(--surface2); color: var(--text); border: 1px solid #444;
-  border-radius: 6px; padding: 2px 6px; font-size: 0.75rem; cursor: pointer;
-  max-width: 140px; flex-shrink: 1;
-}
-.move-folder-select:focus { border-color: var(--accent); outline: none; }
-.move-delete-btn {
-  background: none; border: none; color: var(--sub); cursor: pointer;
-  border-left: 1px solid #444; padding: 2px 6px 2px 8px;
-  font-size: 0.62rem; display: flex; align-items: center; gap: 3px;
-  border-radius: 0 4px 4px 0; white-space: nowrap; flex-shrink: 0;
-  transition: color 0.12s, background 0.12s;
-}
-.move-delete-btn svg { width: 11px; height: 11px; flex-shrink: 0; }
-.move-delete-btn:hover { color: #e57373; background: rgba(229,115,115,0.08); }
 #global-search-input {
   flex: 1; padding: 8px 12px; border-radius: 8px;
   border: 1px solid var(--border); background: var(--surface2); color: var(--text);
@@ -159,14 +102,17 @@ body.tool-show-file-mover .track-queue-btn { display: none; }
   font-size: 1.2rem; padding: 4px 8px; line-height: 1;
 }
 .global-search-clear:hover { color: var(--text); }
-/* Search results: folder path shown under artist */
-.search-result-folder { font-size: 0.7rem; color: var(--sub); opacity: 0.7; margin-top: 1px; }
+/* Folder path next to artist (search, or column "Ordner" chosen) */
+.search-result-folder {
+  font-size: 0.7rem; color: var(--sub); opacity: 0.7; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 /* Folder/series matches inside the global-search result list */
 .search-folder-item { background: rgba(255,255,255,0.02); }
-.search-folder-item .track-number {
-  color: var(--accent, #1db954); display: flex; align-items: center; justify-content: center;
+.search-folder-item .track-num {
+  color: var(--accent); display: flex; align-items: center; justify-content: center;
 }
-.search-folder-item .track-number svg { width: 14px; height: 14px; fill: currentColor; }
+.search-folder-item .track-num svg { width: 14px; height: 14px; fill: currentColor; }
 .search-folder-item .track-artist { color: var(--accent, #1db954); font-weight: 500; }
 .search-folder-count { color: var(--sub); font-weight: 400; font-size: 0.85em; }
 .offline-folder-card { cursor: pointer; }
@@ -356,6 +302,7 @@ body.modal-open { overflow: hidden; }
   background: var(--surface);
   border-bottom: 1px solid #333; flex-shrink: 0;
   overflow: hidden;
+  flex-wrap: wrap;
   max-height: 100px;
   transition: max-height 0.22s ease, padding-top 0.22s ease, padding-bottom 0.22s ease, border-bottom-width 0.22s ease;
 }
@@ -376,7 +323,7 @@ body.modal-open { overflow: hidden; }
 /* Header global search (right-aligned in the header) — layout only */
 .header-search { margin-left: auto; flex: 0 1 200px; min-width: 80px; }
 /* search-wrap: stretchy input with embedded count label on the right */
-.search-wrap { position: relative; flex: 1 1 0; min-width: 0; }
+.search-wrap { position: relative; flex: 1 1 0; min-width: 11rem; }
 .search-wrap #search-input { width: 100%; box-sizing: border-box; padding-right: 4.5rem; }
 .track-count {
   position: absolute; right: 0.75rem; top: 50%; transform: translateY(-50%);
@@ -404,6 +351,7 @@ body.modal-open { overflow: hidden; }
 .filter-chip:hover { border-color: var(--accent); color: var(--text); }
 .filter-chip.active { border-color: var(--accent); color: var(--accent); }
 .filter-chip svg { width: 11px; height: 11px; fill: currentColor; flex-shrink: 0; }
+#columns-btn svg { width: 13px; height: 13px; fill: none; }
 
 /* ── Combined "Filtern" popover (Bewertung + Favorit + Genre) ──
    Mirrors .ht-ctx-menu's fixed-position anchored-card look (see
@@ -445,12 +393,33 @@ body.modal-open { overflow: hidden; }
 }
 .filter-popover-reset:hover { border-color: var(--text); color: var(--text); }
 
-/* ── Item list ── */
-.track-list-wrap { flex: 1 1 0; overflow-y: auto; }
+/* Column picker: same card, scrollable checkbox list, chosen rows draggable by grip */
+.column-picker { min-width: 190px; max-height: calc(100vh - 8px); }
+.column-picker-list { display: flex; flex-direction: column; gap: 0.45rem; overflow-y: auto; min-height: 0; }
+.column-picker-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; user-select: none; }
+.column-picker-row label { flex: 1; }
+.column-picker-hint { font-size: 0.7rem; color: var(--sub); }
+.column-grip { display: flex; padding: 2px 4px; color: var(--sub); cursor: grab; touch-action: none; }
+.column-grip:hover { color: var(--accent); }
+.column-grip svg { width: 16px; height: 16px; }
+.column-picker-row.is-dragging, .track-table-header .th.is-dragging { opacity: 0.4; }
+.column-picker-row.drop-before { box-shadow: 0 -2px 0 var(--accent); }
+.column-picker-row.drop-after { box-shadow: 0 2px 0 var(--accent); }
+@media (max-width: 720px) { #columns-btn .chip-label { display: none; } }
+
+/* ── Item list ──
+   One row grid for every list: [num][thumb][info + meta | columns][tail].
+   Tail = [edit tools][standard actions][kebab], always at right edge.
+   Fixed row height: toggling buttons/edit mode must not move rows. */
+.track-list-wrap {
+  --act-btn: 32px; /* = BTN_W in trackLayout.ts */
+  flex: 1 1 0; overflow-y: auto; container-type: inline-size;
+}
 .track-list { list-style: none; }
 .track-item {
-  display: flex; align-items: center; gap: 0.75rem;
-  padding: 0.65rem max(1rem, var(--sar)) 0.65rem max(1rem, var(--sal));
+  display: grid; grid-template-columns: 48px 40px minmax(0, 1fr) auto auto;
+  align-items: center; column-gap: 10px;
+  height: 56px; padding: 0 max(12px, var(--sar)) 0 max(12px, var(--sal));
   cursor: pointer;
   border-bottom: 1px solid #222; transition: background 0.12s;
   -webkit-tap-highlight-color: transparent;
@@ -462,41 +431,49 @@ body.modal-open { overflow: hidden; }
    from the .active (currently playing) state. */
 .track-item.row-selected:not(.active) { background: rgba(255,255,255,0.06); }
 .track-num {
-  min-width: 26px; text-align: center; font-size: 0.78rem;
-  color: var(--sub); flex-shrink: 0; white-space: nowrap; padding-right: 4px;
+  text-align: center; font-size: 0.78rem; color: var(--sub); white-space: nowrap;
 }
-/* In a series folder (any item has season>0), fix the num column to S01E12 width */
-.track-list--series .track-num { width: 4rem; min-width: 4rem; }
 .track-item.active .num-text { display: none; }
-.track-info { flex: 1 1 0; min-width: 0; }
-/* Fixed visual order for trailing action buttons — keeps the reveal button
-   just left of the kebab menu while the rest of the optional tools buttons
-   can still appear/disappear without shifting the cluster unexpectedly.
-   DOM order stays as-is; only the visual flex order changes. */
-.track-num { order: 0; }
-.thumb-wrap.track-thumb-wrap { order: 1; }
-.track-info { order: 2; }
-.track-bpm-cell { order: 3; }
-.track-dl-btn { order: 4; }
-.track-pin-btn { order: 5; }
-.track-edit-btn { order: 6; }
-.track-playlist-btn { order: 7; }
-.track-queue-btn { order: 8; }
-.track-inline-rating { order: 9; }
-.track-move-widget { order: 10; }
-.track-reveal-btn { order: 11; }
-.track-kebab-btn { order: 12; }
+.track-info { min-width: 0; }
 
 .track-title {
-  font-size: 0.92rem; font-weight: 500;
+  font-size: 0.92rem; font-weight: 500; min-width: 0;
   display: flex; align-items: center; overflow: hidden; gap: 4px;
 }
 .track-title-text {
-  flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   user-select: text;
 }
+/* Empty/short editable title still needs a click target */
+.track-title-text.inline-editable { flex: 1 1 0; }
+.track-sub { display: flex; align-items: baseline; gap: 0.6rem; min-width: 0; margin-top: 2px; }
 .track-artist {
-  font-size: 0.8rem; color: var(--sub); margin-top: 2px;
+  font-size: 0.8rem; color: var(--sub); min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+.track-meta { display: flex; align-items: center; gap: 0.5rem; }
+.track-duration-cell {
+  min-width: 3.2rem; text-align: right; font-size: 0.78rem; color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
 
+/* Right edge */
+.track-tail, .track-tools, .track-actions { display: flex; align-items: center; justify-content: flex-end; }
+.track-act-btn {
+  background: none; border: none; color: var(--sub);
+  width: var(--act-btn); height: var(--act-btn); border-radius: 50%; padding: 0;
+  flex-shrink: 0; cursor: pointer; line-height: 1; opacity: 0.65;
+  display: flex; align-items: center; justify-content: center;
+  transition: color 0.15s, opacity 0.15s, background 0.15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.track-act-btn svg { width: 15px; height: 15px; pointer-events: none; }
+.track-act-btn:hover { opacity: 1; color: var(--accent); background: rgba(255,255,255,0.08); }
+.track-pin-btn.pinned, .track-queue-btn.in-queue { color: var(--accent); opacity: 1; }
+.track-trash-btn:hover { color: #ff6b6b; }
+
+/* Narrow (= NARROW_PX in trackLayout.ts): row keeps kebab only */
+@container (max-width: 719px) {
+  .track-tools, .track-act-btn:not(.track-kebab-btn) { display: none; }
+  .track-item:not(.table-mode *) .track-meta .meta-pill { display: none; }
+}

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 # ---------------------------------------------------------------------------
 # SVG Icons — inline SVGs render consistently on all platforms (no iOS emoji)
 # ---------------------------------------------------------------------------
@@ -95,6 +97,21 @@ SVG_SIDEBAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 SVG_TAG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.5" fill="currentColor"/></svg>'
 SVG_FILM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/></svg>'
 SVG_MUSIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>'
+
+
+def active_marker_css(svg: str) -> str:
+    """CSS replacing the playing track's number with *svg* in the accent colour."""
+    attrs = ' xmlns="http://www.w3.org/2000/svg" '
+    if "stroke=" not in svg:
+        attrs += 'fill="black" '
+    data = quote(svg.replace("<svg ", "<svg" + attrs, 1).replace("currentColor", "black"))
+    return (
+        ".track-item.active .track-num::before { content: ''; display: inline-block; width: 12px; height: 12px; "
+        f'background: var(--accent); -webkit-mask: url("data:image/svg+xml,{data}") center / contain no-repeat; '
+        f'mask: url("data:image/svg+xml,{data}") center / contain no-repeat; }}'
+    )
+
+
 # Language flag SVGs — small rectangular flags (18×12 viewBox)
 SVG_FLAG_DE = '<svg viewBox="0 0 18 12"><rect width="18" height="4" fill="#000"/><rect y="4" width="18" height="4" fill="#D00"/><rect y="8" width="18" height="4" fill="#FFCE00"/></svg>'
 SVG_FLAG_EN = '<svg viewBox="0 0 18 12"><rect width="18" height="12" fill="#012169"/><path d="M0,0L18,12M18,0L0,12" stroke="#fff" stroke-width="2"/><path d="M0,0L18,12M18,0L0,12" stroke="#C8102E" stroke-width="1"/><path d="M9,0V12M0,6H18" stroke="#fff" stroke-width="3.5"/><path d="M9,0V12M0,6H18" stroke="#C8102E" stroke-width="2"/></svg>'
@@ -106,3 +123,9 @@ SVG_FLAG_KO = '<svg viewBox="0 0 18 12"><rect width="18" height="12" fill="#fff"
 SVG_FLAG_ZH = '<svg viewBox="0 0 18 12"><rect width="18" height="12" fill="#DE2910"/><polygon points="3,1.5 3.6,3.3 5.4,3.3 3.9,4.3 4.5,6.1 3,5.1 1.5,6.1 2.1,4.3 0.6,3.3 2.4,3.3" fill="#FFDE00"/></svg>'
 SVG_FLAG_PT = '<svg viewBox="0 0 18 12"><rect width="7" height="12" fill="#006600"/><rect x="7" width="11" height="12" fill="#FF0000"/><circle cx="7" cy="6" r="2.5" fill="#FFCC00"/></svg>'
 SVG_FLAG_RU = '<svg viewBox="0 0 18 12"><rect width="18" height="4" fill="#fff"/><rect y="4" width="18" height="4" fill="#0039A6"/><rect y="8" width="18" height="4" fill="#D52B1E"/></svg>'
+
+SVG_BPM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3h8l4 18H4z"/><line x1="12" y1="16" x2="18" y2="6"/><line x1="6" y1="16" x2="18" y2="16"/></svg>'
+SVG_BOLT = '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="13,2 4,14 11,14 9,22 20,9 13,9"/></svg>'
+SVG_COLUMNS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="1"/><line x1="9" y1="4" x2="9" y2="20"/><line x1="15" y1="4" x2="15" y2="20"/></svg>'
+SVG_GRIP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="5" y1="9" x2="19" y2="9"/><line x1="5" y1="15" x2="19" y2="15"/></svg>'
+SVG_SORT_DIR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6,15 12,9 18,15"/></svg>'

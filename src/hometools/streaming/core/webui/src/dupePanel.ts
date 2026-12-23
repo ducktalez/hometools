@@ -109,7 +109,7 @@ export interface PlayDuplicatesHooks {
   toast(msg: string): void;
   closePanel(): void;
   destroyPlaylistDragDrop(): void;
-  enterTrackListView(opts: { title: string; collapseFilterBar: boolean; resetIndex: boolean }): void;
+  enterTrackListView(opts: { title: string; resetIndex: boolean }): void;
   rebuildShuffleQueue(startIndex: number): void;
   /** URL restore: open even without groups, a catalog refresh fills the list. */
   allowEmpty?: boolean;
@@ -136,7 +136,6 @@ export function playDuplicates(dupeMap: DupeMap, h: PlayDuplicatesHooks): void {
   st.playlistItems = dupeItems as unknown as CatalogItem[];
   h.enterTrackListView({
     title: dupeListTitle(keys.length),
-    collapseFilterBar: true,
     resetIndex: true,
   });
   if (st.shuffleMode) h.rebuildShuffleQueue(0);

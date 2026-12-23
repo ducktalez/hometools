@@ -1,15 +1,20 @@
 # Implementation Plan / Backlog
 
 ### Quick Fixes Audio-server
-- „Im Ordner anzeigen" + „Papierkorb" ins `...`-Menü statt eigener Buttons
 - BPM-Anzeige zu groß, Farbe + Balken zeigen dieselbe Info redundant an. Vorschlag für kompakteres Design? (Evtl. auch bpm/10 graue Balken unterhalb der Zahl - wie bei einer drum-machine. Oder andere Idee?)
-- Einheitliche Track-Row: Liste/Detail × Tools an/aus = heute 4 Höhen -> eine Basis, Höhe fix beim Tools-Toggle. Links Nr + Cover, Mitte view-spezifisch, rechts aktive Standardaktionen (Download/Favorit/...), ganz rechts `...`
+
+- Der Organizer soll direkten Einfluss auf die Dateien haben (löschen möglich, Metadaten/Bewertungen ändern, ...). Bisher
 
 ### Web UI: app.ts typisieren
 
 `app.ts` nutzt noch viele `any` + late-bound `var`-Wrapper. Schrittweise typisieren, Wrapper durch direkte Wiring-Deps ersetzen. Vite 6+/vitest 4+ Update wegen npm-audit-Hinweisen (siehe `webui/README.md`).
 
 Restliche Endpoint-Pfade (recent, lyrics, playlists, bpm) noch per cfg durchgereicht — auf `apiUrl()` aus `apiPaths.ts` umstellen, `*_API_PATH`-Konstanten in `app.ts` entfernen.
+
+### Web UI: Listen + Verdrahtung schlanker
+- [ ] Detailansicht: weitere gewählte Spalten zeigen (Album, Jahr, Genre, Endung, Hz, ...), bisher nur „Ordner“ (`trackLayout.ts::trackLayout`, `trackRows.ts`); danach Hinweis im Spalten-Picker weg
+- [ ] Hooks nicht mehr durchreichen: `app.ts` + `*Wiring.ts` geben dieselben Funktionen über 2–3 Ebenen weiter; Module direkt importieren (Muster: `editSettings.ts`, `trackLayout.ts`)
+- [ ] Python-Tests, die TS-/CSS-Quelltext per String vergleichen, durch Vitest-/UI-Tests ersetzen (Umbenennung bricht sonst Tests ohne Fehler)
 
 ### Momente für Audio/Video
 - Speicher pro Server: Shadow-Cache-JSON (`<cache>/moments/{audio,video}.json`), nicht Organizer-DB
@@ -59,11 +64,6 @@ Restliche Endpoint-Pfade (recent, lyrics, playlists, bpm) noch per cfg durchgere
 - iOS Background Video Playback → [plans/background_video_playback.md](plans/background_video_playback.md)
 - `_library_tools.py` (~2300 Zeilen) weiter splitten, sobald sichere Grenze gefunden
 - `test_streaming_player_ui.py` (~2100 Zeilen) thematisch splitten
-
-
-## Mobile Features (postponed)
-
-- Native iOS Apps (WebView-Wrapper) → [plans/native_app_plan.md](plans/native_app_plan.md)
 
 ## Design Discussions
 
@@ -123,12 +123,9 @@ Geklärt: kein Home-Emoji; Filtern (Rating+Favorit+Genre) ein Popover-Button;
 Video-3-Wege-Toggle vorbereitet, keine Priorität.
 
 Offen:
-1. Sortieren als eigene Komponente (aktuell ad hoc pro Aufrufer)
-2. Listen-Item-Templates (Folder/Playlist/Smart-Playlist/Duplicate-Card, Track-Row rows|table)
-3. Track-Count-als-Refresh-Button
-4. Video-Parity-Tests
-5. `_applyTrackViewMode`s Tabellen-Header-Inject-Hack aufräumen
-   (totes `folder-filter-bar`-Div bereits entfernt, 2026-08-08)
+1. Karten-Templates (Folder/Playlist/Smart-Playlist/Duplicate-Card) analog Track-Row
+2. Track-Count-als-Refresh-Button
+3. Video-Parity-Tests
 
 
 ### Smart-Playlist-Kaskaden (Phase 2)
@@ -140,15 +137,6 @@ Bei Bedarf: Graph `pl_id → referenzierte pl_ids`, DFS-Zyklencheck, topologisch
 sortiert auswerten, Tiefenlimit ~5, Memoization pro Refresh-Zyklus.
 Trade-off: Komplexität/UX (Zyklus-Fehlermeldung) vs. Power-User-Nutzen.
 
-### `added_at`-Feld auf MediaItem (Phase 2)
-
-**Status:** offen. Smart Playlists nutzen `mtime` als Proxy für „hinzugefügt"
-— Tag-Edits/Resync setzen das zurück.
-
-Vorschlag: `first_seen_at: float`, beim ersten Index-Build gesetzt, nie
-überschrieben; `catalog.py` übernimmt Wert aus vorigem Snapshot. Fallback
-auf `mtime` bei Cache-Wipe.
-
 ### Skip-Intro Phase 2: Audio-Fingerprinting
 
 **Status:** offen. Phase 1: manuelle Marker, YAML-Overrides, ffprobe-Kapitel
@@ -159,3 +147,7 @@ Fingerprinting (chromaprint/fpcalc, vgl. Jellyfin Intro Skipper) — pro
 Staffel gemeinsames Audiosegment über Episoden suchen. Rechenintensiv →
 Daemon-Thread, persistenter Cache, optionales `HOMETOOLS_INTRO_FINGERPRINT`-Flag.
 Trade-off: hoher CPU/IO-Aufwand vs. Komfort ganz ohne manuelle Pflege.
+
+### Totes Offline-Panel
+
+- [ ] `#offline-library` wird nie mehr eingeblendet ("Downloads" öffnet Track-Liste). Speicherbelegung, Sortierung, Persistenz, Aufräumen unerreichbar: in Downloads-Ansicht holen oder Panel entfernen.

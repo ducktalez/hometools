@@ -199,7 +199,7 @@
     "/api/audio/metadata/edit": {
       "post": {
         "summary": "Audio Metadata Edit",
-        "description": "Write text tags (title / artist / album) to an audio file.\n\nBody: ``{\"path\": \"...\", \"title\": \"...\", \"artist\": \"...\", \"album\": \"...\"}``\nMissing / null fields are left unchanged.\nReturns ``{\"ok\": bool, \"entry_ids\": [...]}`` with one audit entry per changed field.",
+        "description": "Write text tags (title / artist / album / genre / year) to an audio file.\n\nBody: ``{\"path\": \"...\", \"title\": \"...\", \"genre\": \"...\", ...}``\nMissing / null fields are left unchanged, ``\"\"`` removes the tag\n(not allowed for the title).\nReturns ``{\"ok\": bool, \"entry_ids\": [...], \"item\": {...}}`` with one audit\nentry per changed field and the resulting catalog fields.",
         "operationId": "audio_metadata_edit_api_audio_metadata_edit_post",
         "requestBody": {
           "content": {

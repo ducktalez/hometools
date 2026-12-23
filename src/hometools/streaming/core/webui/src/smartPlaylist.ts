@@ -124,7 +124,7 @@ export function smartCompile(pat: unknown): RegExp | null {
  * synthetic/derived fields (`added_at`, `is_favorite`, `in_folder`) that
  * don't exist as-is on `MediaItem`. */
 export function smartGetField(it: CatalogItem, field: string, savedFavorites: Record<string, boolean>): unknown {
-  if (field === "added_at") return Number(it.mtime || 0);
+  if (field === "added_at") return Number(it.added_at || it.mtime || 0);
   if (field === "is_favorite") {
     return !!(savedFavorites && savedFavorites[it.relative_path]);
   }
@@ -255,7 +255,7 @@ export function smartApplySort(items: CatalogItem[], sortKey: string | undefined
   let keyFn: ((x: CatalogItem) => string | number) | null = null;
   if (base === "title") keyFn = (x) => String(x.title || "").toLowerCase();
   if (base === "rating") keyFn = (x) => Number(x.rating || 0);
-  if (base === "added_at") keyFn = (x) => Number(x.mtime || 0);
+  if (base === "added_at") keyFn = (x) => Number(x.added_at || x.mtime || 0);
   if (base === "duration") keyFn = (x) => Number(x.duration || 0);
   if (!keyFn) return items;
   const fn = keyFn;

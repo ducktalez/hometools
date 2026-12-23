@@ -6,10 +6,10 @@ import { bootstrapApp } from "./bootstrap";
 import { cleanFolderName, renderBreadcrumb as renderBreadcrumbImpl } from "./breadcrumb";
 import { loadInitialCatalog as loadInitialCatalogImpl } from "./catalogFetch";
 import { refreshCurrentView } from "./viewRefresh";
-import { locallyDeletedPaths, clearLocallyDeleted, clearPlaceholders, withPlaceholders } from "./removedItems";
+import { locallyDeletedPaths, clearLocallyDeleted, clearPlaceholders } from "./removedItems";
 import { itemsUnder as itemsUnderImpl } from "./catalogQuery";
 import { createCatalogWiring } from "./catalogWiring";
-import { TRACK_TABLE_HEADER_HTML } from "./chromeHtml";
+import { closeColumnPicker, toggleColumnPicker } from "./columnPicker";
 import { getDom } from "./dom";
 import { currentDupeIndex } from "./dupeState";
 import { invalidateFolderCache } from "./folderCache";
@@ -40,7 +40,7 @@ import { clearProgressFor as clearProgressForImpl, getProgressPath, loadAndSeekP
 import { initQueueController } from "./queueController";
 import { createRouter } from "./router";
 import { initNavButtons } from "./navHistory";
-import { createSearchFilterWiring } from "./searchFilterWiring";
+import { createSearchFilterWiring, hasOwnOrder } from "./searchFilterWiring";
 import { hideScrub, initSpritePreview, loadSpriteData as loadSpriteDataImpl, showScrub } from "./spritePreview";
 import { initSwipeGestures } from "./swipe";
 import { initTabResume } from "./tabResume";
@@ -49,6 +49,8 @@ import { showToast } from "./toast";
 import { initEditModalEvents, initToolbar } from "./toolbarUi";
 import { isToolsPanelOpen } from "./toolsPanel";
 import { createTrackRenderWiring } from "./trackRenderWiring";
+import { ensureSortOption, moveColumn, nextSort, tableHeaderHtml } from "./trackColumns";
+import { initTrackLayout, layoutKey, trackLayout } from "./trackLayout";
 import { applyFolderViewMode, applyTrackViewMode, isTrackViewVisible, toggleTrackViewMode } from "./trackViewMode";
 import { initCastButton, initFullscreenButton } from "./videoButtons";
 import { initVideoOverlay, openVideoOverlay as openVideoOverlayImpl, showVidControls, syncMiniBar } from "./videoOverlay";
@@ -164,7 +166,12 @@ export function startApp(): void {
   var filterCombinedBtn = _dom.filterCombinedBtn;
   var filterHiddenBtn = _dom.filterHiddenBtn;
   
-  var _view = initViewState(player.tagName === 'VIDEO');
+  // Icons of the track action registry (trackActions.ts).
+  var IC_ACTIONS = {
+    dl: IC_DL, pin: IC_PIN, queue: IC_QUEUE, playlist: IC_PLAYLIST, folder: ICONS.FOLDER,
+    edit: IC_EDIT, move: ICONS.MOVE, trash: IC_TRASH, bpm: ICONS.BPM
+  };
+  var _view = initViewState();
   
   
   var folderGrid   = _dom.folderGrid;
@@ -397,14 +404,53 @@ export function startApp(): void {
   function _trackViewHooks(): any {
     return {
       trackList: trackList, trackView: trackView, viewToggle: viewToggle,
-      isVideoMode: isVideoMode, tableHeaderHtml: TRACK_TABLE_HEADER_HTML,
+      template: function() { return trackLayout().template; },
+      headerHtml: function() {
+        return tableHeaderHtml(trackLayout().cols, {
+          isVideo: isVideoMode, sort: sortField.value,
+          icChevron: ICONS.SORT_DIR
+        });
+      },
+      onSort: function(id: string) {
+        var next = nextSort(sortField.value, id, hasOwnOrder());
+        ensureSortOption(sortField, next, isVideoMode);
+        sortField.value = next;
+        sortField.dispatchEvent(new Event('change'));
+      },
+      onMoveColumn: function(id: string, targetId: string, after: boolean) {
+        moveColumn(id, targetId, after, isVideoMode);
+        applyFilter(true);
+      },
       icList: IC_LIST, icTable: IC_TABLE,
       getMode: function() { return _view.trackViewMode; },
       setMode: function(m: any) { _view.trackViewMode = m; },
-      rerender: function() { renderTracks(withPlaceholders(_pb.playlistItems.length ? _pb.playlistItems : _pb.filteredItems), true); }
+      rerender: function() { applyFilter(true); }
     };
   }
-  function _toggleTrackViewMode(): any { toggleTrackViewMode(_trackViewHooks()); }
+  function _openColumnPicker(btn: any): any {
+    toggleColumnPicker(btn, {
+      isVideo: isVideoMode, table: _isTable(), icGrip: ICONS.GRIP,
+      onChange: function() { if (_isTrackViewVisible()) applyFilter(true); }
+    });
+  }
+  var _isTable = function(): boolean { return _view.trackViewMode === 'table'; };
+  initTrackLayout({
+    isVideo: isVideoMode, metadataEdit: !!METADATA_EDIT_ENABLED, playlists: !!PLAYLISTS_ENABLED,
+    manualPlaylist: function() { return !_pb.globalSearchActive && !!_plw && _isManualPlaylistView(); },
+    table: _isTable,
+    width: function() { return trackView.clientWidth || window.innerWidth; }
+  });
+  // Width decides which columns/buttons fit; rebuild rows only when that set changes.
+  var _lastLayoutKey = layoutKey(trackLayout());
+  window.addEventListener('resize', function() {
+    var l = trackLayout(), key = layoutKey(l);
+    var changed = key !== _lastLayoutKey;
+    _lastLayoutKey = key;
+    if (!_isTrackViewVisible()) return;
+    if (changed) { closeColumnPicker(); applyFilter(true); }
+    else if (l.table) _applyTrackViewMode();
+  });
+  function _toggleTrackViewMode(): any { closeColumnPicker(); toggleTrackViewMode(_trackViewHooks()); }
   function _applyTrackViewMode(): any { applyTrackViewMode(_trackViewHooks()); }
   function _isTrackViewVisible(): any { return isTrackViewVisible(trackView); }
   function applyViewMode(): any {
@@ -415,7 +461,7 @@ export function startApp(): void {
     }
     applyFolderViewMode({
       folderGrid: folderGrid, viewToggle: viewToggle, icList: IC_LIST, icGrid: IC_GRID,
-      toolActive: _anyToolActive(), viewMode: _view.viewMode
+      viewMode: _view.viewMode
     });
   }
 
@@ -435,7 +481,7 @@ export function startApp(): void {
     rootLabel: originalTitle
   }, function() {
     return {
-      esc: escHtml, toast: showToast, toolActive: _anyToolActive, contentsAt: contentsAt,
+      esc: escHtml, toast: showToast, contentsAt: contentsAt,
       loadRecentlyPlayed: loadRecentlyPlayed, openOfflineLibrary: openOfflineLibrary,
       updateOfflineFolderCount: updateOfflineFolderCount, triggerSilentRefresh: _triggerSilentRefresh,
       destroyPlaylistDragDrop: destroyPlaylistDragDrop,
@@ -462,22 +508,20 @@ export function startApp(): void {
 
   
   var _sfw = createSearchFilterWiring({
-    itemNoun: ITEM_NOUN, filePlaceholder: FILE_PLACEHOLDER,
+    filePlaceholder: FILE_PLACEHOLDER,
     icons: {
       folderPlay: IC_FOLDER_PLAY, filter: IC_FILTER, eye: IC_EYE,
       starFilled: IC_STAR_FILLED, starEmpty: IC_STAR_EMPTY,
-      trash: IC_TRASH, dl: IC_DL, pin: IC_PIN, edit: IC_EDIT,
-      playlist: IC_PLAYLIST, queue: IC_QUEUE, dots: IC_DOTS
+      dots: IC_DOTS, bolt: ICONS.BOLT, ...IC_ACTIONS
     },
     debugFilter: DEBUG_FILTER, batchSize: _RENDER_BATCH_SIZE, isVideoMode: isVideoMode,
-    metadataEditEnabled: !!METADATA_EDIT_ENABLED, playlistsEnabled: !!PLAYLISTS_ENABLED,
+    playlistsEnabled: !!PLAYLISTS_ENABLED,
     bpmMin: BPM_MIN, bpmMax: BPM_MAX
   }, function() {
     return {
       effectiveThreshold: function() { return _effectiveThreshold; },
       showHidden: function() { return _view.showHidden; },
       viewMode: function() { return _view.viewMode; },
-      trackViewMode: function() { return _view.trackViewMode; },
       getFilter: function() { return { rating: _view.filterRating, fav: _view.filterFav, genre: _view.filterGenre }; },
       setFilter: function(p: any) {
         if (p.rating !== undefined) _view.filterRating = p.rating;
@@ -486,23 +530,19 @@ export function startApp(): void {
       },
       locallyDeleted: function() { return locallyDeletedPaths; },
       esc: escHtml, fmtTime: fmtTime, toast: showToast,
-      anyToolActive: _anyToolActive, toolFlags: _toolFlags,
       currentDupeIndex: function() { return currentDupeIndex(); },
-      renderBpmPill: renderBpmPill, renderInlineRating: renderInlineRating, renderMoveWidget: renderMoveWidget,
+      renderBpmPill: renderBpmPill, renderInlineRating: renderInlineRating,
       showFolderView: showFolderView, showPlaylist: showPlaylist, enterTrackListView: _enterTrackListView,
-      playItem: playItem, contentsAt: contentsAt, itemsUnder: itemsUnder, renderTracks: renderTracks,
+      contentsAt: contentsAt, itemsUnder: itemsUnder, renderTracks: renderTracks,
       updateFavoriteButtons: updateFavoriteButtons, updateAllDownloadButtons: updateAllDownloadButtons,
       updateQueueButtons: updateQueueButtons, initPlaylistDragDrop: initPlaylistDragDrop,
       renderFilterPopoverBody: _renderFilterPopoverBody,
       routerUpdate: function() { if (_router) _router.update(); },
-      getAllFolders: _getAllFolders, moveFileToFolder: moveFileToFolder,
-      deleteTrackFromList: _deleteTrackFromList, openTrackCtxMenu: _openTrackCtxMenu,
-      setInlineRating: setInlineRating, openBpmAdjustMenu: _openBpmAdjustMenu,
-      deleteTrackDownload: deleteTrackDownload, cancelDownload: cancelDownload,
-      downloadTrack: downloadTrack, toggleFavorite: toggleFavorite, openEditModal: openEditModal,
-      loadUserPlaylists: loadUserPlaylists, openPlaylistModal: openPlaylistModal,
-      removeFromQueue: removeFromQueue, addToQueue: addToQueue,
-      revealInExplorer: _revealInExplorer, playTrack: playTrack,
+      openTrackCtxMenu: _openTrackCtxMenu, setInlineRating: setInlineRating,
+      runAction: function(id: string, index: number, btn: HTMLElement) { _lw.runAction(id, index, btn); },
+      openTrackMenu: function(index: number, btn: HTMLElement) { _lw.openTrackMenu(index, btn); },
+      playTrack: playTrack,
+      onTagsSaved: function(rp: string) { _lw.syncPlayerText(rp); _saveCatalogCache(_pb.allItems); },
       renameFile: function(rp: string, newName: string) { return _lw.renameFile(rp, newName); }
     };
   });
@@ -536,12 +576,13 @@ export function startApp(): void {
       effectiveThreshold: function() { return _effectiveThreshold; },
       showHidden: function() { return _view.showHidden; },
       stopRenderObserver: _stopRenderObserver, startWindowedRender: _startWindowedRender,
+      leadingRows: function() { return _sfw.searchFolderRows(); },
       markActive: markActive, openTrackPicker: openTrackPicker,
       applyFilter: applyFilter, showFolderView: showFolderView, showPlaylist: showPlaylist,
       playItem: playItem, enterTrackListView: _enterTrackListView,
       destroyPlaylistDragDrop: destroyPlaylistDragDrop, applyViewMode: applyViewMode,
-      updatePlayerBarActions: updatePlayerBarActions, invalidateDupeMap: _invalidateDupeMap,
       refreshCatalog: refreshCatalog, playDuplicates: playDuplicates, closeDupePanel: closeDupePanel,
+      syncHeader: _applyTrackViewMode,
       routerUpdate: function() { if (_router) _router.update(); }
     };
   });
@@ -555,31 +596,35 @@ export function startApp(): void {
   function downloadTrack(streamUrl?: any, title?: any, btn?: any, meta?: any): any { _trw.downloadTrack(streamUrl, title, btn, meta); }
   function deleteTrackDownload(streamUrl?: any, btn?: any): any { _trw.deleteTrackDownload(streamUrl, btn); }
   function playOfflineOrStream(streamUrl?: any): any { return _trw.playOfflineOrStream(streamUrl); }
-  function _anyToolActive(): any { return _trw.anyToolActive(); }
   function _toolFlags(): any { return _trw.toolFlags(); }
   function openToolsPanel(): any { _trw.openToolsPanel(); }
   _trw.start();
-  function renderInlineRating(t?: any, idx?: any): any { return _trw.renderInlineRating(t, idx); }
+  function renderInlineRating(t?: any, editable?: any): any { return _trw.renderInlineRating(t, editable); }
   
   function setInlineRating(idx?: any, stars?: any): any { _lw.setInlineRating(idx, stars); }
-  function _openBpmAdjustMenu(idx?: any, btnEl?: any): any { _trw.openBpmAdjustMenu(idx, btnEl); }
 
   var IC_DUPLICATE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
 
   
   var _lw = createLibraryWiring({
+    itemNoun: ITEM_NOUN, icActions: IC_ACTIONS,
     filePlaceholder: FILE_PLACEHOLDER,
     ratingWriteEnabled: !!RATING_WRITE_ENABLED, metadataEditEnabled: !!METADATA_EDIT_ENABLED,
     icPlay: IC_PLAY, icDuplicate: IC_DUPLICATE, icTrash: IC_TRASH,
-    icFolderOpen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
     icStarFilled: IC_STAR_FILLED, icStarEmpty: IC_STAR_EMPTY
   }, function() {
     return {
       esc: escHtml, toast: showToast, applyFilter: applyFilter, markActive: markActive,
       refreshView: _refreshView, showPlaylist: showPlaylist, playTrack: playTrack, itemsUnder: itemsUnder,
       destroyPlaylistDragDrop: destroyPlaylistDragDrop, enterTrackListView: _enterTrackListView,
-      saveCatalogCache: _saveCatalogCache, isManualPlaylistView: _isManualPlaylistView,
+      saveCatalogCache: _saveCatalogCache,
       removeFromUserPlaylist: removeFromUserPlaylist,
+      downloadState: function(url: string) { return _trw.downloadState(url); },
+      downloadTrack: downloadTrack, cancelDownload: cancelDownload, deleteTrackDownload: deleteTrackDownload,
+      addToQueue: addToQueue, removeFromQueue: removeFromQueue,
+      openBpmMenu: function(item: CatalogItem, btn: HTMLElement) { _trw.openBpmAdjustMenu(item, btn); },
+      loadUserPlaylists: loadUserPlaylists, openPlaylistModal: openPlaylistModal,
+      onFavoritesChanged: function() { if (_nav) _nav.refresh(); },
       filterFavActive: function() { return !!_view.filterFav; }
     };
   });
@@ -614,12 +659,7 @@ export function startApp(): void {
     if (_nav) _nav.refresh();
   }
   function _removeGoneTrack(relativePath?: any): any { _lw.removeGoneTrack(relativePath); }
-  function _deleteTrackFromList(filteredIdx?: any): any { _lw.deleteTrackFromList(filteredIdx); }
-  function _getAllFolders(): any { return _lw.getAllFolders(); }
-  function renderMoveWidget(t?: any, idx?: any): any { return _lw.renderMoveWidget(t, idx); }
-  function moveFileToFolder(idx?: any, targetFolder?: any): any { _lw.moveFileToFolder(idx, targetFolder); }
-  function _openTrackCtxMenu(btn?: any, relativePath?: any, title?: any): any { _lw.openTrackCtxMenu(btn, relativePath, title); }
-  function _revealInExplorer(relativePath?: any): any { _lw.revealInExplorer(relativePath); }
+  function _openTrackCtxMenu(btn?: any, relativePath?: any): any { _lw.openTrackCtxMenu(btn, relativePath); }
 
   
   
@@ -729,9 +769,7 @@ export function startApp(): void {
   
   function loadFavorites(): any { _lw.loadFavorites(); }
   function updateFavoriteButtons(): any { _lw.updateFavoriteButtons(); }
-  function toggleFavorite(item?: any, btn?: any): any { _lw.toggleFavorite(item, btn); if (_nav) _nav.refresh(); }
   _lw.initEditModalRatingEvents();
-  function openEditModal(idx?: any): any { _lw.openEditModal(idx); }
   function closeEditModal(): any { _lw.closeEditModal(); }
   function submitEditModal(): any { _lw.submitEditModal(); }
 
@@ -742,9 +780,8 @@ export function startApp(): void {
   initToolbar({
     viewToggle: viewToggle, searchInput: searchInput, sortField: sortField,
     filterCombinedBtn: filterCombinedBtn, filterHiddenBtn: filterHiddenBtn,
-    isVideoMode: isVideoMode,
+    columnsBtn: _dom.columnsBtn, toggleColumnPicker: _openColumnPicker,
     isTrackViewVisible: _isTrackViewVisible, toggleTrackViewMode: _toggleTrackViewMode,
-    anyToolActive: _anyToolActive,
     getViewMode: function() { return _view.viewMode; },
     setViewMode: function(m: any) { _view.viewMode = m; },
     getShowHidden: function() { return _view.showHidden; },

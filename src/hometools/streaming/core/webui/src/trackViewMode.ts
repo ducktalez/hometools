@@ -4,13 +4,17 @@
  */
 
 import { viewToggleView } from "./chromeHtml";
+import { initColumnDrag } from "./columnDrag";
 
 export interface TrackViewModeHooks {
   trackList: HTMLElement;
   trackView: HTMLElement | null;
   viewToggle: HTMLElement | null;
-  isVideoMode: boolean;
-  tableHeaderHtml: string;
+  /** Column widths + header markup of the current layout. */
+  template(): string;
+  headerHtml(): string;
+  onSort(columnId: string): void;
+  onMoveColumn(id: string, targetId: string, after: boolean): void;
   icList: string;
   icTable: string;
   getMode(): string;
@@ -22,8 +26,11 @@ export function isTrackViewVisible(trackView: HTMLElement | null): boolean {
   return !!trackView && !trackView.classList.contains("view-hidden");
 }
 
+let _dragCleanup: (() => void) | null = null;
+
+/** Idempotent; called before every list render so header and rows share one layout. */
 export function applyTrackViewMode(h: TrackViewModeHooks): void {
-  const tableMode = h.getMode() === "table" && !h.isVideoMode;
+  const tableMode = h.getMode() === "table";
   h.trackList.classList.toggle("table-mode", tableMode);
   let hdr = document.getElementById("track-table-header");
   if (tableMode) {
@@ -31,17 +38,26 @@ export function applyTrackViewMode(h: TrackViewModeHooks): void {
       hdr = document.createElement("div");
       hdr.id = "track-table-header";
       hdr.className = "track-table-header";
-      hdr.innerHTML = h.tableHeaderHtml;
+      hdr.addEventListener("click", (e) => {
+        const id = (e.target as Element).closest<HTMLElement>("[data-sort]")?.dataset.sort;
+        if (id) h.onSort(id);
+      });
+      _dragCleanup?.();
+      _dragCleanup = initColumnDrag({ root: hdr, item: ".th", handle: ".th", axis: "x", onDrop: h.onMoveColumn });
       h.trackList.parentNode?.insertBefore(hdr, h.trackList);
     }
+    const html = h.headerHtml();
+    if (hdr.innerHTML !== html) hdr.innerHTML = html;
+    h.trackView?.style.setProperty("--track-cols", h.template());
   } else if (hdr) {
+    _dragCleanup?.();
+    _dragCleanup = null;
     hdr.remove();
   }
   if (h.viewToggle && isTrackViewVisible(h.trackView)) {
-    const v = viewToggleView(tableMode, h.isVideoMode);
+    const v = viewToggleView(tableMode);
     h.viewToggle.innerHTML = v.useListIcon ? h.icList : h.icTable;
     h.viewToggle.title = v.title;
-    h.viewToggle.classList.toggle("view-toggle-locked", v.locked);
   }
 }
 
@@ -63,31 +79,20 @@ export interface FolderViewModeHooks {
   viewToggle: HTMLElement;
   icList: string;
   icGrid: string;
-  toolActive: boolean;
   viewMode: string;
 }
 
-/** Folder-grid list/grid mode + toggle button state (tools lock list view). */
+/** Folder-grid list/grid mode + toggle button state. */
 export function applyFolderViewMode(h: FolderViewModeHooks): void {
   const g = h.folderGrid.classList;
   const t = h.viewToggle;
-  if (h.toolActive) {
+  if (h.viewMode === "list") {
     g.add("list-mode");
-    g.add("filenames-mode");
-    t.innerHTML = h.icList;
-    t.title = "Tools aktiv \u2014 Listenansicht mit Dateinamen";
-    t.classList.add("view-toggle-locked");
-  } else if (h.viewMode === "list") {
-    g.add("list-mode");
-    g.remove("filenames-mode");
     t.innerHTML = h.icGrid;
     t.title = "Listenansicht \u2014 Klick f\u00fcr Kachelansicht";
-    t.classList.remove("view-toggle-locked");
   } else {
     g.remove("list-mode");
-    g.remove("filenames-mode");
     t.innerHTML = h.icList;
     t.title = "Kachelansicht \u2014 Klick f\u00fcr Listenansicht";
-    t.classList.remove("view-toggle-locked");
   }
 }

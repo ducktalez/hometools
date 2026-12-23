@@ -1,3 +1,5 @@
+import { columnById, compareByColumn, parseSort } from "./trackColumns";
+
 /**
  * Catalog filtering by path prefix.
  *
@@ -64,6 +66,14 @@ export function sortTracks(
   sortBy: string,
   hasCustomPlaylist: boolean
 ): CatalogItem[] {
+  // Header sorts: "<column>[:desc]". Plain title/artist keep their series-aware order below.
+  const spec = parseSort(sortBy);
+  const col = columnById(spec.id);
+  if (col && (spec.desc || (spec.id !== "title" && spec.id !== "artist"))) {
+    return items
+      .slice()
+      .sort((a, b) => compareByColumn(col, spec.desc, a, b) || (a.title || "").localeCompare(b.title || ""));
+  }
   return items.slice().sort((a, b) => {
     const sa = (a.season as number) || 0;
     const sb = (b.season as number) || 0;

@@ -1,64 +1,54 @@
-/* Track detail/table view (audio only), track-list action buttons (download,
-   pin, kebab, reveal, edit), shared kebab-menu / path-modal overlays.
-   Ported verbatim from server_utils/css/_table_view.py::render_table_view_css(). */
-.track-duration-cell, .track-genre-cell { display: none; }
-/* Single source for column widths — header and rows must share it, and the
-   column count must match the row's visible children (num, thumb, title,
-   artist, duration, genre, bpm, rating, reveal, kebab = 10), otherwise the
-   trailing cells wrap into a 2nd row under the number. */
+/* Table view (grid from trackLayout.ts), row states, shared kebab-menu /
+   path-modal overlays. Row base + buttons: trackList.css. */
 .track-table-header, .track-list.table-mode .track-item {
-  --track-table-cols: 2.5rem 2.75rem 2fr 1.3fr 4rem 6rem 3.5rem 5.5rem 1.75rem 1.75rem;
-  display: grid;
-  grid-template-columns: var(--track-table-cols);
-  gap: 0.6rem; align-items: center;
+  grid-template-columns: var(--track-cols, 48px 34px minmax(0, 1fr) auto);
 }
 .track-table-header {
-  padding: 0.5rem max(1rem, var(--sar)) 0.5rem max(1rem, var(--sal));
-  font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.04em;
-  color: var(--sub); border-bottom: 1px solid #333;
+  display: grid; align-items: center; column-gap: 10px;
+  height: 30px; padding: 0 max(12px, var(--sar)) 0 max(12px, var(--sal));
+  font-size: 0.72rem; color: var(--sub); border-bottom: 1px solid #333;
   position: sticky; top: 0; background: var(--surface); z-index: 5;
+  user-select: none; touch-action: pan-y; /* column drag */
 }
-.track-list.table-mode { }
-.track-list.table-mode .track-item {
-  padding-top: 0.4rem; padding-bottom: 0.4rem;
+.track-table-header[hidden] { display: none; }
+.track-table-header .th {
+  display: flex; align-items: center; gap: 3px; min-width: 0; height: 100%;
+  background: none; border: none; padding: 0; font: inherit; color: inherit; text-align: left;
 }
-.track-list.table-mode .thumb-wrap.track-thumb-wrap { width: 32px; height: 32px; order: 1; }
-.track-list.table-mode .track-info { display: contents; }
-.track-list.table-mode .track-title { order: 2; margin: 0; }
-.track-list.table-mode .track-artist { order: 3; margin: 0; }
-.track-list.table-mode .track-duration-cell {
-  display: block; order: 4; font-size: 0.78rem; color: var(--sub);
-}
-.track-list.table-mode .track-genre-cell {
-  display: block; order: 5; font-size: 0.78rem; color: var(--sub);
+.track-table-header .th > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-table-header button.th { cursor: pointer; }
+.track-table-header button.th:hover, .track-table-header .is-sorted { color: var(--text); }
+.track-table-header .th.cell-right { justify-content: flex-end; }
+.track-table-header .th.cell-center { justify-content: center; }
+.th-dir { display: inline-flex; flex-shrink: 0; }
+.th-dir svg { width: 10px; height: 10px; }
+.th.is-desc .th-dir { transform: rotate(180deg); }
+.track-table-header .th.drop-before { box-shadow: -4px 0 0 -2px var(--accent); }
+.track-table-header .th.drop-after { box-shadow: 4px 0 0 -2px var(--accent); }
+.track-list.table-mode .track-item { height: 40px; }
+.track-list.table-mode .thumb-wrap.track-thumb-wrap { width: 32px; height: 32px; }
+.track-list.table-mode .track-title { font-size: 0.86rem; }
+.track-list.table-mode .rating-bar { display: none; }
+.track-cell:not(.track-title) {
+  font-size: 0.78rem; color: var(--sub); min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.track-list.table-mode .track-bpm-cell { order: 6; justify-content: center; margin-left: 0; }
-.track-list.table-mode .track-inline-rating { display: flex !important; order: 7; margin-left: 0; }
-.track-list.table-mode .rating-bar { display: none; }
-.track-list.table-mode .track-dl-btn,
-.track-list.table-mode .track-pin-btn,
-.track-list.table-mode .track-queue-btn,
-.track-list.table-mode .track-playlist-btn,
-.track-list.table-mode .track-edit-btn,
-.track-list.table-mode .track-move-widget { display: none; }
-.track-list.table-mode .track-reveal-btn { order: 8; }
-.track-list.table-mode .track-kebab-btn { order: 9; }
-/* Inline-editable title/artist cells (tools mode): locked until slow second click */
-.track-list.table-mode .track-item.row-selected .inline-editable:hover {
-  cursor: text; border-radius: 3px; box-shadow: 0 0 0 1px #444;
+.track-cell.cell-right { text-align: right; font-variant-numeric: tabular-nums; }
+.track-cell.cell-center { text-align: center; }
+.track-cell.inline-editable { min-height: 1.4em; line-height: 1.4; }
+/* Inline-editable cells (edit mode): locked until slow second click */
+.track-item.row-selected .inline-editable:hover {
+  cursor: text; border-radius: 3px; box-shadow: inset 0 0 0 1px #444;
 }
 .inline-editable[contenteditable="true"] {
-  cursor: text; border-radius: 3px; outline: none; user-select: text;
-  box-shadow: 0 0 0 1px var(--accent); background: rgba(255,255,255,0.04);
+  cursor: text; border-radius: 3px; outline: none; user-select: text; text-overflow: clip;
+  box-shadow: inset 0 0 0 1px var(--accent); background: rgba(255,255,255,0.04);
 }
-.track-meta {
-  font-size: 0.68rem; color: #666;
-  white-space: nowrap; flex-shrink: 0;
-}
+/* Passive rows (gap / removed / debug): info spans the rest, no buttons */
+.track-item[aria-disabled="true"] .track-info { grid-column: 3 / -1; }
 /* missing episode placeholder */
 .track-item.missing-episode {
-  opacity: 0.6; pointer-events: none; min-height: 32px;
+  opacity: 0.6; pointer-events: none;
   border-bottom: 1px solid #1a1a1a;
   background: repeating-linear-gradient(45deg, transparent, transparent 9px,
     rgba(207,102,121,0.06) 9px, rgba(207,102,121,0.06) 18px);
@@ -68,9 +58,8 @@
 .track-item.missing-episode .track-artist { color: #888; }
 /* debug-filtered items (shown dimmed with filter reason) */
 .track-item.debug-filtered {
-  opacity: 0.35; pointer-events: none;
+  opacity: 0.35; pointer-events: none; height: auto; min-height: 56px; padding-block: 4px;
 }
-.track-item.debug-filtered .track-info { position: relative; }
 .debug-reason {
   font-size: 0.7rem; color: #e57373; font-style: italic; margin-top: 2px;
 }
@@ -108,74 +97,35 @@
 }
 /* conversion badge for non-native formats */
 .convert-badge {
-  display: inline-block; font-size: 0.65rem; color: #f5a623;
-  margin-left: 5px; vertical-align: middle; opacity: 0.8;
-  title: attr(data-tip);
+  display: inline-flex; flex-shrink: 0; color: #f5a623; opacity: 0.8;
 }
-.track-dl-btn {
-  background: none; border: 1px solid #555; color: var(--sub);
-  border-radius: 50%; width: 30px; height: 30px;
-  cursor: pointer; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
-  -webkit-tap-highlight-color: transparent;
-  padding: 0; line-height: 1; font-size: 0.7rem;
-}
-.track-dl-btn svg { width: 16px; height: 16px; fill: currentColor; pointer-events: none; }
-.track-dl-btn:hover { color: var(--accent); border-color: var(--accent); }
-.track-dl-btn.cached {
-  color: var(--accent); border-color: var(--accent);
-  background: rgba(29, 185, 84, 0.12);
-}
+.convert-badge svg { width: 11px; height: 11px; }
+/* Download states (base look: .track-act-btn) */
+.track-dl-btn { font-size: 0.62rem; }
+.track-dl-btn.cached { color: var(--accent); opacity: 1; }
 .track-dl-btn.downloading {
-  color: #ffcc00; border-color: #ffcc00; font-size: 0.65rem;
-  cursor: pointer;
+  color: #ffcc00; opacity: 1;
+  animation: dl-pulse 1.2s ease-in-out infinite;
 }
 @keyframes dl-pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
-.track-dl-btn.downloading { animation: dl-pulse 1.2s ease-in-out infinite; }
-.track-pin-btn {
-  background: none; border: 1px solid #555; color: var(--sub);
-  border-radius: 50%; width: 28px; height: 28px;
-  cursor: pointer; flex-shrink: 0; margin-left: 4px;
-  display: flex; align-items: center; justify-content: center;
-  transition: color 0.15s, border-color 0.15s;
-  -webkit-tap-highlight-color: transparent;
-  padding: 0; line-height: 1;
-}
-/* Three-dot kebab menu button */
-.track-kebab-btn {
-  background: none; border: none; color: var(--sub);
-  border-radius: 50%; width: 28px; height: 28px; padding: 0;
-  cursor: pointer; flex-shrink: 0; margin-left: 2px;
-  display: flex; align-items: center; justify-content: center;
-  opacity: 0.55; transition: opacity 0.15s, background 0.15s;
-  -webkit-tap-highlight-color: transparent;
-}
-.track-kebab-btn:hover { opacity: 1; background: rgba(255,255,255,0.1); }
-.track-kebab-btn svg { width: 14px; height: 14px; pointer-events: none; }
-/* "Im Explorer anzeigen" button in track list — always visible, right-aligned after trash */
-.track-reveal-btn {
-  background: none; border: none; color: var(--sub);
-  border-radius: 50%; width: 28px; height: 28px; padding: 0;
-  cursor: pointer; flex-shrink: 0; margin-left: 2px;
-  display: flex; align-items: center; justify-content: center;
-  opacity: 0.45; transition: opacity 0.15s, background 0.15s;
-  -webkit-tap-highlight-color: transparent;
-}
-.track-reveal-btn:hover { opacity: 1; background: rgba(255,255,255,0.1); }
-.track-reveal-btn svg { width: 14px; height: 14px; pointer-events: none; fill: none; stroke: currentColor; stroke-width: 2; }
 /* Generic three-dot / kebab dropdown menu — shared by every kebab menu
    in the UI (track rows, player bar, playlist cards, …) so they all look
    and behave the same. */
 .ht-ctx-menu {
   position: fixed; z-index: 9999;
   background: #1e1e1e; border: 1px solid #333; border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.45); min-width: 190px; overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45); min-width: 190px;
+  max-height: calc(100vh - 8px); overflow-y: auto;
 }
+.ht-ctx-heading {
+  padding: 8px 14px 4px; border-top: 1px solid #333; margin-top: 4px;
+  font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--sub);
+}
+.ht-ctx-heading:first-child { border-top: none; margin-top: 0; }
 .ht-ctx-item {
   display: flex; align-items: center; gap: 8px;
   width: 100%; padding: 10px 14px;
-  background: none; border: none; color: var(--fg);
+  background: none; border: none; color: var(--text);
   cursor: pointer; font-size: 0.875rem; text-align: left;
   -webkit-tap-highlight-color: transparent;
 }
@@ -201,7 +151,7 @@
 }
 .path-modal-revealed { color: var(--accent); font-weight: 600; text-transform: none; letter-spacing: 0; }
 .path-modal-path {
-  font-family: monospace; font-size: 0.82rem; color: var(--fg);
+  font-family: monospace; font-size: 0.82rem; color: var(--text);
   background: #111; border: 1px solid #2a2a2a; border-radius: 6px;
   padding: 10px 12px; word-break: break-all; margin-bottom: 14px;
   user-select: all; -webkit-user-select: all;
@@ -216,22 +166,4 @@
   background: none; border: 1px solid #444; color: var(--sub);
   border-radius: 6px; padding: 7px 14px; font-size: 0.82rem; cursor: pointer;
 }
-.path-modal-close:hover { border-color: #666; color: var(--fg); }
-.track-pin-btn svg { width: 14px; height: 14px; fill: currentColor; pointer-events: none; }
-.track-pin-btn:hover { color: var(--accent); border-color: var(--accent); }
-.track-pin-btn.pinned {
-  color: var(--accent); border-color: var(--accent);
-  background: rgba(29, 185, 84, 0.12);
-}
-.track-edit-btn {
-  background: none; border: 1px solid #555; color: var(--sub);
-  border-radius: 50%; width: 28px; height: 28px;
-  cursor: pointer; flex-shrink: 0; margin-left: 4px;
-  display: flex; align-items: center; justify-content: center;
-  transition: color 0.15s, border-color 0.15s;
-  -webkit-tap-highlight-color: transparent;
-  padding: 0; line-height: 1;
-}
-.track-edit-btn svg { width: 14px; height: 14px; fill: currentColor; pointer-events: none; }
-.track-edit-btn:hover { color: var(--accent); border-color: var(--accent); }
-
+.path-modal-close:hover { border-color: #666; color: var(--text); }

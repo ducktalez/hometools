@@ -5,15 +5,17 @@ import { applyFolderViewMode } from "../src/trackViewMode";
 
 afterEach(() => vi.unstubAllGlobals());
 
-function setup(mode: string, video = false, visible = true) {
+function setup(mode: string, visible = true) {
   const store: Record<string, string> = {};
   vi.stubGlobal("localStorage", { setItem: (k: string, v: string) => (store[k] = v) });
   let hdr: { id: string; className: string; innerHTML: string; remove(): void } | null = null;
+  let click: (e: unknown) => void = () => {};
   const inserted = vi.fn();
+  const cols = vi.fn();
   vi.stubGlobal("document", {
     getElementById: () => hdr,
     createElement: () => {
-      hdr = { id: "", className: "", innerHTML: "", remove: () => (hdr = null) };
+      hdr = { id: "", className: "", innerHTML: "", addEventListener: (t: string, f: (e: unknown) => void) => { if (t === "click") click = f; }, removeEventListener: vi.fn(), remove: () => (hdr = null) } as never;
       return hdr;
     },
   });
@@ -27,24 +29,26 @@ function setup(mode: string, video = false, visible = true) {
       classList: { toggle: (c: string, on: boolean) => (on ? tl.add(c) : tl.delete(c)) },
       parentNode: { insertBefore: inserted },
     },
-    trackView: { classList: { contains: (c: string) => tv.has(c) } },
+    trackView: { classList: { contains: (c: string) => tv.has(c) }, style: { setProperty: cols } },
     viewToggle: {
       innerHTML: "",
       title: "",
       classList: { toggle: (c: string, on: boolean) => (on ? vt.add(c) : vt.delete(c)) },
     },
-    isVideoMode: video,
-    tableHeaderHtml: "<hdr>",
+    headerHtml: () => "<hdr>",
+    template: () => "1px 2px",
+    onSort: vi.fn(),
+    onMoveColumn: vi.fn(),
     icList: "LIST",
     icTable: "TABLE",
     getMode: () => m,
     setMode: (x: string) => (m = x),
     rerender: vi.fn(),
   } as unknown as TrackViewModeHooks;
-  return { h, tl, store, inserted, mode: () => m };
+  return { h, tl, store, inserted, cols, click: (d: object) => click({ target: { closest: () => ({ dataset: d }) } }), mode: () => m };
 }
 
-function fv(toolActive: boolean, viewMode: string) {
+function fv(viewMode: string) {
   const g = new Set<string>();
   const t = new Set<string>();
   const toggle = { innerHTML: "", title: "", classList: { add: (c: string) => t.add(c), remove: (c: string) => t.delete(c) } };
@@ -53,7 +57,6 @@ function fv(toolActive: boolean, viewMode: string) {
     viewToggle: toggle as unknown as HTMLElement,
     icList: "LIST",
     icGrid: "GRID",
-    toolActive,
     viewMode,
   });
   return { g, t, toggle };
@@ -70,11 +73,13 @@ describe("trackViewMode", () => {
     applyTrackViewMode(t.h);
     expect(t.tl.has("table-mode")).toBe(true);
     expect(t.inserted).toHaveBeenCalled();
+    expect(t.cols).toHaveBeenCalledWith("--track-cols", "1px 2px");
   });
-  it("video never table", () => {
-    const t = setup("table", true);
+  it("header: click sorts", () => {
+    const t = setup("table");
     applyTrackViewMode(t.h);
-    expect(t.tl.has("table-mode")).toBe(false);
+    t.click({ sort: "album" });
+    expect(t.h.onSort).toHaveBeenCalledWith("album");
   });
   it("toggle flips, persists, rerenders", () => {
     const t = setup("rows");
@@ -86,20 +91,13 @@ describe("trackViewMode", () => {
 });
 
 describe("applyFolderViewMode", () => {
-  it("tools lock list + filenames", () => {
-    const r = fv(true, "grid");
-    expect(r.g.has("list-mode") && r.g.has("filenames-mode")).toBe(true);
-    expect(r.t.has("view-toggle-locked")).toBe(true);
-    expect(r.toggle.innerHTML).toBe("LIST");
-  });
   it("list mode shows grid icon", () => {
-    const r = fv(false, "list");
+    const r = fv("list");
     expect(r.g.has("list-mode")).toBe(true);
-    expect(r.g.has("filenames-mode")).toBe(false);
     expect(r.toggle.innerHTML).toBe("GRID");
   });
   it("grid mode clears list-mode", () => {
-    const r = fv(false, "grid");
+    const r = fv("grid");
     expect(r.g.size).toBe(0);
     expect(r.toggle.innerHTML).toBe("LIST");
   });

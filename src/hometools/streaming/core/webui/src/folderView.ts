@@ -40,8 +40,7 @@ export interface FolderViewHooks {
   esc(s: unknown): string;
   toast(msg: string): void;
   /** Card option bag (view mode, flags, placeholders, badge renderers). */
-  cardOpts(showOrigNames: boolean): FolderCardOpts;
-  toolActive(): boolean;
+  cardOpts(): FolderCardOpts;
   contentsAt(path: string): FolderContents;
   destroyPlaylistDragDrop(): void;
   enterFolderGridView(opts: { trackCount?: string; contentHtml?: string }): void;
@@ -194,7 +193,6 @@ export function showFolderView(h: FolderViewHooks): void {
 
   const c = h.contentsAt(st.currentPath);
   const isRoot = !st.currentPath;
-  const showOrigNames = h.toolActive();
   const isVideo = h.itemNoun === "video";
 
   /* Extra library folders (video) */
@@ -258,7 +256,7 @@ export function showFolderView(h: FolderViewHooks): void {
     });
   }
 
-  const opts = h.cardOpts(showOrigNames);
+  const opts = h.cardOpts();
   c.folders.forEach((f) => (html += folderCardHtml(f, opts)));
   c.files.forEach((it, i) => (html += fileCardHtml(it, i, opts)));
   h.folderGrid.innerHTML = html;

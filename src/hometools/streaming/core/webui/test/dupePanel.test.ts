@@ -41,7 +41,6 @@ describe("playDuplicates", () => {
     expect(s.playlistItems.map((i) => i.relative_path)).toEqual(["a", "b"]);
     expect(h.enterTrackListView).toHaveBeenCalledWith({
       title: "Duplikate (1 Gruppen)",
-      collapseFilterBar: true,
       resetIndex: true,
     });
     expect(h.rebuildShuffleQueue).not.toHaveBeenCalled();

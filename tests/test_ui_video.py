@@ -238,30 +238,22 @@ def test_video_indexeddb_initialized(page, video_server_url):
 # ---------------------------------------------------------------------------
 
 
-def test_video_offline_button_exists(page, video_server_url):
-    """The downloaded pill should be present."""
+def test_video_offline_entry_exists(page, video_server_url):
+    """The sidebar should offer the offline library."""
     page.goto(video_server_url)
-    page.wait_for_load_state("domcontentloaded")
 
-    assert page.locator("#downloaded-pill").count() == 1
+    page.locator("#nav-sidebar").get_by_text("Downloads", exact=True).wait_for(timeout=10_000)
 
 
-def test_video_offline_panel_opens_on_click(page, video_server_url):
-    """Clicking the downloaded pill should open the offline library panel."""
+def test_video_offline_entry_opens_downloads(page, video_server_url):
+    """Clicking the sidebar entry should open the downloads list."""
     page.goto(video_server_url)
-    page.wait_for_function(
-        "document.querySelectorAll('.folder-card, .track-item').length > 0",
-        timeout=10_000,
-    )
+    entry = page.locator("#nav-sidebar").get_by_text("Downloads", exact=True)
+    entry.wait_for(timeout=10_000)
 
-    is_hidden = page.evaluate("document.getElementById('offline-library').hidden")
-    assert is_hidden, "Offline panel should start hidden"
+    entry.click()
 
-    page.locator("#downloaded-pill").click()
-    page.wait_for_timeout(300)
-
-    is_hidden_after = page.evaluate("document.getElementById('offline-library').hidden")
-    assert not is_hidden_after, "Offline panel should be visible after click"
+    page.locator("#breadcrumb").get_by_text("Downloaded").wait_for(timeout=5_000)
 
 
 # ---------------------------------------------------------------------------

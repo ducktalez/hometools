@@ -1,196 +1,145 @@
 /**
- * Side effects on the rest of the app come in via `ToolsPanelHooks`.
+ * Header pills + menus "Layout" (display) and "Tools" (library, edit tools).
+ * Content comes from `settingsRegistry.ts`; here only open/close, pill dots
+ * and applying changes. Both pills are independent.
  */
 
 import { getState } from "./stateBridge";
-import { ensureDupeIndex, dupeCount } from "./dupeState";
-
-export interface ToolFlags {
-  active?: boolean;
-  inlineRatings?: boolean;
-  downloads?: boolean;
-  playlists?: boolean;
-  duplicates?: boolean;
-  fileMover?: boolean;
-  bpmCalc?: boolean;
-  autoRefresh?: string;
-}
+import { dupeCount } from "./dupeState";
+import { displayFlags, setDisplayFlag } from "./displaySettings";
+import { setToolFlag, toolFlag } from "./editSettings";
+import {
+  isBlocked, SETTING_BLOCKS, settingById, settingsMenuHtml, type MenuId, type SettingAction, type SettingEnv,
+} from "./settingsRegistry";
 
 export interface ToolsPanelHooks {
+  env: SettingEnv;
   folderGrid: HTMLElement | null;
   showFolderView(): void;
   applyViewMode(): void;
   applyFilter(force?: boolean): void;
-  updatePlayerBarActions(): void;
-  /** app `_invalidateDupeMap` (also resets the render guard). */
-  invalidateDupeMap(): void;
   refreshCatalog(): void;
   playDuplicates(): void;
   closeDupePanel(): void;
   routerUpdate(): void;
 }
 
-const STORAGE_KEY = "ht-tools";
-const BODY_CLASSES = [
-  "tool-inline-ratings",
-  "tool-hide-downloads",
-  "tool-hide-playlists",
-  "tool-show-duplicates",
-  "tool-show-file-mover",
-  "tool-bpm-calc",
-];
+const MENUS: MenuId[] = ["layout", "tools"];
 
-let _state: ToolFlags = loadFlags();
 let _hooks: ToolsPanelHooks | null = null;
 
-function loadFlags(): ToolFlags {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-/** Live flags object (read-only by convention). */
-export function toolFlags(): ToolFlags {
-  return _state;
-}
-
-export function anyToolActive(): boolean {
-  return !!_state.active && (!!_state.inlineRatings || !!_state.duplicates || !!_state.fileMover);
-}
-
 const el = (id: string): HTMLElement | null => document.getElementById(id);
+const backdropOf = (menu: MenuId): HTMLElement | null => el(menu + "-panel-backdrop");
 
 export function isToolsPanelOpen(): boolean {
-  const b = el("tools-panel-backdrop");
+  const b = backdropOf("tools");
   return !!b && !b.hasAttribute("hidden");
 }
 
-function updateActivateBtn(): void {
-  const isOn = !!_state.active;
+function syncPill(menu: MenuId, on: boolean, title: string): void {
+  el(menu + "-pill-wrap")?.classList.toggle("has-active", on);
+  const dot = el(menu + "-pill-toggle");
+  if (!dot) return;
+  dot.classList.toggle("active", on);
+  dot.setAttribute("aria-pressed", String(on));
+  dot.title = title;
+}
+
+/** Pills, checkboxes and edit button follow the stored values. */
+function syncControls(): void {
+  const shown = displayFlags().active;
+  const edit = toolFlag("active");
+  const editTitle = edit ? "Edit-Modus deaktivieren" : "Edit-Modus aktivieren";
+  syncPill("layout", shown, shown ? "Direkte Buttons ausblenden" : "Direkte Buttons einblenden");
+  syncPill("tools", edit, editTitle);
   const all = el("tools-activate-all");
   if (all) {
-    all.textContent = isOn ? "Tool-Modus deaktivieren" : "Tool-Modus aktivieren";
-    all.classList.toggle("tools-activate-all--active", isOn);
-    all.title = isOn ? "Tool-Modus ausschalten" : "Tool-Modus mit den konfigurierten Einstellungen aktivieren";
+    all.textContent = editTitle;
+    all.classList.toggle("tools-activate-all--active", edit);
   }
-  const toggle = el("tools-pill-toggle");
-  if (toggle) {
-    toggle.classList.toggle("active", isOn);
-    toggle.title = isOn ? "Tool-Modus deaktivieren" : "Tool-Modus aktivieren";
-  }
-  const wrap = el("tools-pill-wrap");
-  if (wrap) wrap.classList.toggle("has-active", anyToolActive());
+  SETTING_BLOCKS.forEach((b) =>
+    b.entries.forEach((e) => {
+      const cb = e.kind === "toggle" ? (el(e.id) as HTMLInputElement | null) : null;
+      if (e.kind !== "toggle" || !cb) return;
+      cb.checked = e.get();
+      cb.disabled = isBlocked(e);
+      cb.closest(".tools-item")?.classList.toggle("is-blocked", cb.disabled);
+    })
+  );
 }
 
-function setChecked(id: string, on: boolean): void {
-  const cb = el(id) as HTMLInputElement | null;
-  if (cb) cb.checked = on;
-}
-
-function rerenderCurrentView(h: ToolsPanelHooks): void {
-  const st = getState();
-  if (h.folderGrid && !h.folderGrid.classList.contains("view-hidden")) {
-    h.showFolderView();
-  } else if (st && st.inPlaylist) {
+/** Sync controls and re-render the current view. */
+function applySettings(): void {
+  const h = _hooks;
+  if (!h) return;
+  syncControls();
+  if (h.folderGrid && !h.folderGrid.classList.contains("view-hidden")) h.showFolderView();
+  else if (getState()?.inPlaylist) {
     h.applyViewMode();
     h.applyFilter();
   }
 }
 
-/** Sync body classes + checkboxes with the flags and re-render the current view. */
-export function applyToolState(): void {
-  const h = _hooks;
-  if (!h) return;
-  updateActivateBtn();
-  /* Legacy body classes persisted by older versions */
-  document.body.classList.remove("tool-refresh-off", "tool-refresh-in-pill");
-  const pill = el("tools-pill");
-  if (!_state.active) {
-    BODY_CLASSES.forEach((c) => document.body.classList.remove(c));
-    if (pill) pill.classList.remove("has-active");
-    rerenderCurrentView(h);
-    return;
+function openMenu(menu: MenuId): void {
+  backdropOf(menu)?.removeAttribute("hidden");
+  const st = getState();
+  const desc = menu === "tools" ? el("tools-dupe-list-desc") : null;
+  if (desc && st && st.allItems.length > 0) {
+    const n = dupeCount(st.allItems);
+    desc.textContent = n > 0 ? n + " Duplikat-Gruppe" + (n !== 1 ? "n" : "") : "Keine Duplikate gefunden";
   }
-  const body = document.body.classList;
-  const flag = (cls: string, on: boolean, checkId: string): void => {
-    body.toggle(cls, on);
-    setChecked(checkId, on);
-  };
-  flag("tool-inline-ratings", !!_state.inlineRatings, "tool-inline-ratings");
-  /* downloads/playlists default to ON; only an explicit false hides them */
-  flag("tool-hide-downloads", _state.downloads === false, "tool-downloads");
-  setChecked("tool-downloads", _state.downloads !== false);
-  flag("tool-hide-playlists", _state.playlists === false, "tool-playlists");
-  setChecked("tool-playlists", _state.playlists !== false);
-  flag("tool-show-duplicates", !!_state.duplicates, "tool-duplicates");
-  flag("tool-show-file-mover", !!_state.fileMover, "tool-file-mover");
-  flag("tool-bpm-calc", !!_state.bpmCalc, "tool-bpm-calc");
-  const any = anyToolActive();
-  el("tools-pill-wrap")?.classList.toggle("has-active", any);
-  if (pill) pill.classList.toggle("has-active", any);
-  rerenderCurrentView(h);
-  h.updatePlayerBarActions();
+  _hooks?.routerUpdate();
 }
 
-function saveToolState(): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(_state));
-  } catch {
-    /* quota / private mode */
-  }
-  applyToolState();
+function closeMenu(menu: MenuId): void {
+  backdropOf(menu)?.setAttribute("hidden", "");
+  _hooks?.routerUpdate();
 }
 
 export function openToolsPanel(): void {
-  const h = _hooks;
-  const backdrop = el("tools-panel-backdrop");
-  if (backdrop) backdrop.removeAttribute("hidden");
-  const st = getState();
-  const link = el("dupe-show-link");
-  /* Always show dupe count when panel opens — even if the toggle is off */
-  if (link && st && st.allItems.length > 0) {
-    const dc = dupeCount(st.allItems);
-    link.textContent =
-      dc > 0 ? dc + " Duplikat-Gruppe" + (dc !== 1 ? "n" : "") + " \u2014 Liste anzeigen" : "Keine Duplikate gefunden";
-    link.style.display = "inline-block";
-  }
-  if (h) h.routerUpdate();
+  openMenu("tools");
 }
 
 export function closeToolsPanel(): void {
-  const backdrop = el("tools-panel-backdrop");
-  if (backdrop) backdrop.setAttribute("hidden", "");
-  if (_hooks) _hooks.routerUpdate();
+  closeMenu("tools");
 }
 
-/** Prepare/release the dupe index when the tool mode or the dupes toggle changes. */
-function syncDupeIndex(h: ToolsPanelHooks): void {
-  const st = getState();
-  if (_state.active && _state.duplicates && st) ensureDupeIndex(st.allItems);
-  if (!_state.active) h.invalidateDupeMap();
+function toggleEdit(): void {
+  setToolFlag("active", !toolFlag("active"));
+  applySettings();
 }
 
-function toggleActive(h: ToolsPanelHooks): void {
-  _state.active = !_state.active;
-  syncDupeIndex(h);
-  saveToolState();
-  const st = getState();
-  if (st && st.inPlaylist) h.applyFilter();
+function runAction(action: SettingAction, h: ToolsPanelHooks): void {
+  if (action === "toggleEdit") {
+    toggleEdit();
+    return;
+  }
+  closeToolsPanel();
+  if (action === "refreshCatalog") h.refreshCatalog();
+  else h.playDuplicates();
 }
 
-/** Bind a checkbox to one flag; re-render the track list afterwards. */
-function bindFlag(id: string, key: "inlineRatings" | "downloads" | "playlists" | "fileMover" | "bpmCalc", rerender: boolean): void {
-  const cb = el(id) as HTMLInputElement | null;
-  if (!cb) return;
-  cb.addEventListener("change", () => {
-    _state[key] = cb.checked;
-    saveToolState();
-    const st = getState();
-    if (rerender && st && st.inPlaylist && _hooks) _hooks.applyFilter();
+function initMenu(menu: MenuId, h: ToolsPanelHooks): void {
+  const body = el(menu + "-menu-body");
+  if (body) {
+    body.innerHTML = settingsMenuHtml(menu, h.env);
+    body.addEventListener("change", (e) => {
+      const cb = e.target as HTMLInputElement;
+      const entry = settingById(cb.id);
+      if (entry?.kind !== "toggle") return;
+      entry.set(cb.checked);
+      applySettings();
+    });
+    body.addEventListener("click", (e) => {
+      const btn = (e.target as Element).closest<HTMLElement>("[data-setting-action]");
+      if (btn) runAction(btn.dataset.settingAction as SettingAction, h);
+    });
+  }
+  el(menu + "-pill")?.addEventListener("click", () => openMenu(menu));
+  el(menu + "-panel-close")?.addEventListener("click", () => closeMenu(menu));
+  const backdrop = backdropOf(menu);
+  backdrop?.addEventListener("click", (e) => {
+    if (e.target === backdrop) closeMenu(menu);
   });
 }
 
@@ -198,67 +147,21 @@ let _initialized = false;
 
 export function initToolsPanel(h: ToolsPanelHooks): void {
   _hooks = h;
-  if (_initialized) {
-    applyToolState();
-    return;
+  if (!_initialized) {
+    _initialized = true;
+    MENUS.forEach((m) => initMenu(m, h));
+    el("layout-pill-toggle")?.addEventListener("click", () => {
+      setDisplayFlag("active", !displayFlags().active);
+      applySettings();
+    });
+    el("tools-pill-toggle")?.addEventListener("click", toggleEdit);
+
+    el("dupe-panel-close")?.addEventListener("click", h.closeDupePanel);
+    el("dupe-panel-play-all")?.addEventListener("click", h.playDuplicates);
+    const dupeBackdrop = el("dupe-panel-backdrop");
+    dupeBackdrop?.addEventListener("click", (e) => {
+      if (e.target === dupeBackdrop) h.closeDupePanel();
+    });
   }
-  _initialized = true;
-
-  el("tools-pill")?.addEventListener("click", openToolsPanel);
-  el("tools-pill-toggle")?.addEventListener("click", (e) => {
-    e.stopPropagation(); /* don't bubble to tools-pill-wrap / tools-pill */
-    toggleActive(h);
-  });
-  el("tools-panel-close")?.addEventListener("click", closeToolsPanel);
-  const backdrop = el("tools-panel-backdrop");
-  backdrop?.addEventListener("click", (e) => {
-    if (e.target === backdrop) closeToolsPanel();
-  });
-
-  el("dupe-panel-close")?.addEventListener("click", h.closeDupePanel);
-  el("dupe-panel-play-all")?.addEventListener("click", h.playDuplicates);
-  const dupeBackdrop = el("dupe-panel-backdrop");
-  dupeBackdrop?.addEventListener("click", (e) => {
-    if (e.target === dupeBackdrop) h.closeDupePanel();
-  });
-
-  bindFlag("tool-inline-ratings", "inlineRatings", true);
-  bindFlag("tool-downloads", "downloads", false);
-  bindFlag("tool-playlists", "playlists", false);
-  bindFlag("tool-file-mover", "fileMover", true);
-  bindFlag("tool-bpm-calc", "bpmCalc", true);
-
-  const dup = el("tool-duplicates") as HTMLInputElement | null;
-  dup?.addEventListener("change", () => {
-    _state.duplicates = dup.checked;
-    const st = getState();
-    if (dup.checked) {
-      if (st) ensureDupeIndex(st.allItems);
-    } else {
-      h.invalidateDupeMap();
-    }
-    saveToolState();
-    if (st && st.inPlaylist) h.applyFilter();
-  });
-
-  el("dupe-show-link")?.addEventListener("click", (e) => {
-    e.preventDefault();
-    closeToolsPanel();
-    h.playDuplicates();
-  });
-  el("tools-global-refresh-btn")?.addEventListener("click", () => {
-    closeToolsPanel();
-    h.refreshCatalog();
-  });
-  el("tools-activate-all")?.addEventListener("click", () => toggleActive(h));
-
-  applyToolState();
+  applySettings();
 }
-
-/** Test hook: reset module state. */
-export function _resetToolsPanelForTest(): void {
-  _state = loadFlags();
-  _hooks = null;
-  _initialized = false;
-}
-

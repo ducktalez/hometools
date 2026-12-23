@@ -14,6 +14,8 @@ export interface FavoritesHooks {
   toast(msg: string): void;
   applyFilter(): void;
   filterFavActive(): boolean;
+  /** Saved set changed (nav sidebar). */
+  onChanged(): void;
 }
 
 export function updateFavoriteButtons(): void {
@@ -43,7 +45,6 @@ export function loadFavorites(h: FavoritesHooks): Promise<void> {
 
 export function toggleFavorite(
   item: { relative_path?: string; title?: string } | null,
-  btn: HTMLElement | null,
   h: FavoritesHooks
 ): void {
   const s = getState();
@@ -51,16 +52,15 @@ export function toggleFavorite(
   const rp = item.relative_path;
   if (s.savedFavorites[rp]) {
     fetch(h.apiBase + "/shortcuts?id=" + encodeURIComponent(rp), { method: "DELETE" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then(() => {
+      .then((r) => {
+        if (!r.ok) throw new Error(String(r.status));
         delete s.savedFavorites[rp];
-        if (btn) {
-          btn.classList.remove("pinned");
-          btn.title = "Favorit";
-        }
+        updateFavoriteButtons();
+        h.onChanged();
+        if (h.filterFavActive() && s.inPlaylist) h.applyFilter();
         h.toast("Favorit entfernt");
       })
-      .catch(() => {});
+      .catch(() => h.toast("Favorit konnte nicht entfernt werden"));
     return;
   }
   fetch(h.apiBase + "/shortcuts", {
@@ -72,13 +72,11 @@ export function toggleFavorite(
       icon: "/thumb?path=" + encodeURIComponent(rp),
     }),
   })
-    .then((r) => (r.ok ? r.json() : null))
-    .then(() => {
+    .then((r) => {
+      if (!r.ok) throw new Error(String(r.status));
       s.savedFavorites[rp] = true;
-      if (btn) {
-        btn.classList.add("pinned");
-        btn.title = "Favorit entfernen";
-      }
+      updateFavoriteButtons();
+      h.onChanged();
       h.toast("Als Favorit gespeichert");
       const nav = navigator as Navigator & { maxTouchPoints?: number };
       if (nav.share && ("ontouchstart" in window || (nav.maxTouchPoints || 0) > 0)) {

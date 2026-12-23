@@ -41,18 +41,40 @@ describe("saveInlineTableEdit", () => {
   });
 
   it("success: posts payload, updates item + cell", async () => {
-    const t = item("a.mp3", { title: "Old" }) as unknown as Record<string, unknown>;
-    installState({ filteredItems: [t as never] });
+    const s = installState({ filteredItems: [item("a.mp3", { title: "Old" })] });
     const f = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) }));
     vi.stubGlobal("fetch", f);
-    const hh = h();
+    const hh = { ...h(), onTagsSaved: vi.fn() };
     const c = cell();
     saveInlineTableEdit(c as never, hh);
     await flush();
     expect(JSON.parse((f.mock.calls[0] as unknown as [string, { body: string }])[1].body)).toEqual({ path: "a.mp3", title: "New title" });
-    expect(t.title).toBe("New title");
+    expect(s.filteredItems[0].title).toBe("New title");
+    expect(hh.onTagsSaved).toHaveBeenCalledWith("a.mp3");
     expect(c.textContent).toBe("New title");
     expect(hh.toast).toHaveBeenCalledWith("Gespeichert");
+  });
+
+  it("optional field may be emptied", async () => {
+    const s = installState({ filteredItems: [item("a.mp3", { genre: "Rock" } as never)] });
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, item: { genre: "" } }) })));
+    const c = cell({ field: "genre" }, "  ");
+    saveInlineTableEdit(c as never, h());
+    await flush();
+    expect(s.filteredItems[0].genre).toBe("");
+    expect(c.textContent).toBe("");
+  });
+
+  it("invalid year reverts without fetch", () => {
+    installState({ filteredItems: [item("a.mp3", { year: "1999" } as never)] });
+    const f = vi.fn();
+    vi.stubGlobal("fetch", f);
+    const hh = h();
+    const c = cell({ field: "year" }, "abc");
+    saveInlineTableEdit(c as never, hh);
+    expect(c.textContent).toBe("1999");
+    expect(f).not.toHaveBeenCalled();
+    expect(hh.toast).toHaveBeenCalled();
   });
 
   it("server error reverts", async () => {

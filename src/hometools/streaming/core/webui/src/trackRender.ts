@@ -8,12 +8,11 @@
 
 import { getState } from "./stateBridge";
 import { ensureDupeIndex } from "./dupeState";
-import { anyToolActive, toolFlags } from "./toolsPanel";
+import { layoutKey, trackLayout } from "./trackLayout";
 import { getProgressPath } from "./progress";
 import { updateResumeIndex, type RemovedRow } from "./removedItems";
 import { rebuildShuffleQueue } from "./shuffle";
 import { emptyManualPlaylistId, emptyPlaylistHtml, ADD_BTN_ID } from "./trackPicker";
-import { tableTitleLabel } from "./chromeHtml";
 
 export interface FilterSnapshot {
   rating: number;
@@ -33,8 +32,12 @@ export interface RenderTracksHooks {
   showHidden(): boolean;
   stopRenderObserver(): void;
   startWindowedRender(rows: CatalogItem[]): void;
+  /** Extra rows above the tracks (folder hits of the global search). */
+  leadingRows(): HTMLElement[];
   markActive(): void;
   openTrackPicker(playlistId: string): void;
+  /** Sync table header/column widths with the current layout. */
+  syncHeader(): void;
 }
 
 type Track = RemovedRow & { _debugReason?: string; _hiddenShown?: boolean };
@@ -75,17 +78,11 @@ export function renderGuardKey(
   ].join("\x00");
 }
 
-/** Tool state baked into row HTML (filenames, table edit, BPM calc, dupe badges). */
-export function toolsGuardKey(): string {
-  const t = toolFlags();
-  return [anyToolActive(), !!t.active, !!t.bpmCalc, !!t.duplicates].map((b) => (b ? "1" : "0")).join("");
-}
-
 export function renderTracks(tracks: Track[], force: boolean | undefined, h: RenderTracksHooks): void {
   const st = getState();
   if (!st) return;
-  /* Ensure dupe data is available when the dupe tool is active */
-  if (toolFlags().duplicates) ensureDupeIndex(st.allItems);
+  const layout = trackLayout();
+  if (layout.dupes) ensureDupeIndex(st.allItems);
   /* Debug-dimmed items stay out of filteredItems / shuffle */
   const rows = h.debugFilter ? tracks.filter((t) => !t._debugReason) : tracks;
   /* Placeholders are rendered only, never playable */
@@ -96,8 +93,13 @@ export function renderTracks(tracks: Track[], force: boolean | undefined, h: Ren
 
   const hiddenShown = realTracks.filter((t) => !!t._hiddenShown).length;
   const visible = realTracks.length - hiddenShown;
-  if (h.trackCount) h.trackCount.textContent = visible + " " + (visible !== 1 ? h.itemNoun + "s" : h.itemNoun);
+  const lead = h.leadingRows();
+  if (h.trackCount) {
+    h.trackCount.textContent =
+      (lead.length ? lead.length + " Ordner \u00b7 " : "") + visible + " " + (visible !== 1 ? h.itemNoun + "s" : h.itemNoun);
+  }
 
+  h.syncHeader(); // before guard: sort marker can change alone
   const key = renderGuardKey(
     st.currentPlaylistId,
     st.currentPath,
@@ -108,7 +110,7 @@ export function renderTracks(tracks: Track[], force: boolean | undefined, h: Ren
     h.effectiveThreshold(),
     h.showHidden(),
     st.justRatedPath,
-    toolsGuardKey()
+    layoutKey(layout) + (st.globalSearchActive ? "\x00search" : "")
   );
   if (!force && key === _rgKey && h.trackList.children.length > 0) {
     h.markActive(); /* nothing visually changed — refresh highlight only */
@@ -116,16 +118,13 @@ export function renderTracks(tracks: Track[], force: boolean | undefined, h: Ren
   }
   _rgKey = key;
 
-  const colTitle = typeof document !== "undefined" ? document.getElementById("ht-col-title") : null;
-  if (colTitle) colTitle.textContent = tableTitleLabel(anyToolActive());
-
   h.stopRenderObserver();
   h.trackList.innerHTML = "";
-  /* Series lists get a fixed-width .track-num that fits "S01E12" */
-  h.trackList.classList.toggle("track-list--series", tracks.some((t) => (t.season || 0) > 0));
+  lead.forEach((li) => h.trackList.appendChild(li));
 
   if (!tracks.length) {
-    const emptyPlId = emptyManualPlaylistId();
+    if (lead.length) return;
+    const emptyPlId = st.globalSearchActive ? "" : emptyManualPlaylistId();
     if (emptyPlId) {
       h.trackList.innerHTML = emptyPlaylistHtml();
       const addBtn = document.getElementById(ADD_BTN_ID);

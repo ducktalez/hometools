@@ -1,7 +1,5 @@
 /**
  * Persistence stays with the writers (popover / toolbar / view toggles).
- *
- * (always undefined there), so video could start in table mode.
  */
 
 export type FolderViewMode = "list" | "grid";
@@ -25,8 +23,8 @@ function read(storage: Pick<Storage, "getItem">, key: string): string | null {
   }
 }
 
-/** Build initial state from localStorage. `isVideoMode` forbids table view. */
-export function initViewState(isVideoMode: boolean, storage: Pick<Storage, "getItem"> = localStorage): ViewState {
+/** Build initial state from localStorage. */
+export function initViewState(storage: Pick<Storage, "getItem"> = localStorage): ViewState {
   const vm = read(storage, "ht-view-mode");
   const tvm = read(storage, "ht-track-view-mode");
   return {
@@ -35,6 +33,6 @@ export function initViewState(isVideoMode: boolean, storage: Pick<Storage, "getI
     filterGenre: read(storage, "ht-filter-genre") || "",
     showHidden: read(storage, "ht-show-hidden") !== "0",
     viewMode: vm === "list" || vm === "grid" ? vm : "list",
-    trackViewMode: tvm === "table" && !isVideoMode ? "table" : "rows",
+    trackViewMode: tvm === "table" ? "table" : "rows",
   };
 }

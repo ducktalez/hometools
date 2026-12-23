@@ -161,14 +161,9 @@ export function moveFileToFolder(idx: number, targetFolder: string, h: LibraryOp
       addPlaceholder("moved", newPath);
       for (let i = 0; i < s.allItems.length; i++) {
         if (s.allItems[i].relative_path === t.relative_path) {
-          s.allItems[i] = Object.assign({}, s.allItems[i], {
-            relative_path: newPath,
-            stream_url: String(s.allItems[i].stream_url).replace(
-              encodeURIComponent(t.relative_path),
-              encodeURIComponent(newPath)
-            ),
-            artist: targetFolder,
-          });
+          // Folder name is only the stand-in for a missing artist tag.
+          const byFolder = !s.allItems[i].artist || s.allItems[i].artist === currentFolderOf(t);
+          s.allItems[i] = Object.assign(withNewPath(s.allItems[i], newPath), byFolder ? { artist: targetFolder } : {});
           break;
         }
       }

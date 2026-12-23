@@ -13,10 +13,9 @@ export interface ToolbarHooks {
   sortField: HTMLElement | null;
   filterCombinedBtn: HTMLElement | null;
   filterHiddenBtn: HTMLElement | null;
-  isVideoMode: boolean;
+  columnsBtn: HTMLElement | null;
   isTrackViewVisible(): boolean;
   toggleTrackViewMode(): void;
-  anyToolActive(): boolean;
   getViewMode(): string;
   setViewMode(m: string): void;
   getShowHidden(): boolean;
@@ -25,6 +24,7 @@ export interface ToolbarHooks {
   applyFilter(): void;
   showFolderView(): void;
   toggleFilterPopover(btn: HTMLElement): void;
+  toggleColumnPicker(btn: HTMLElement): void;
   updateFilterChips(): void;
   routerUpdate(): void;
 }
@@ -40,11 +40,9 @@ function lsSet(k: string, v: string): void {
 /** Folder-grid <-> list toggle (or table toggle inside track view). */
 export function onViewToggle(h: ToolbarHooks): void {
   if (h.isTrackViewVisible()) {
-    if (h.isVideoMode) return; // detail/table view is audio-only
     h.toggleTrackViewMode();
     return;
   }
-  if (h.anyToolActive()) return; // locked while tools active
   const next = h.getViewMode() === "list" ? "grid" : "list";
   h.setViewMode(next);
   lsSet("ht-view-mode", next);
@@ -81,6 +79,9 @@ export function initToolbar(h: ToolbarHooks): void {
     e.stopPropagation();
     h.toggleFilterPopover(combined);
   });
+
+  const columns = h.columnsBtn;
+  columns?.addEventListener("click", () => h.toggleColumnPicker(columns));
 
   h.filterHiddenBtn?.addEventListener("click", () => {
     const v = !h.getShowHidden();

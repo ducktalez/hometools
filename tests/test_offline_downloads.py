@@ -205,11 +205,11 @@ class TestTrackDownloadButtons:
     def test_js_dl_btn_toggle_behavior(self):
         """Clicking a cached button should delete, clicking uncached should download, clicking downloading should cancel."""
         js = _js()
-        ts = _webui_src("trackListDelegation.ts")
+        ts = _webui_src("trackActions.ts")
         assert "deleteTrackDownload" in js
         assert "downloadTrack" in js
-        assert 'classList.contains("cached")' in ts
-        assert 'classList.contains("downloading")' in ts
+        assert 'state === "ready"' in ts
+        assert 'state === "active"' in ts
         assert "cancelDownload" in js
 
     def test_js_init_download_db_called_at_startup(self):

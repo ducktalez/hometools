@@ -42,6 +42,10 @@ class MediaItem:
     intro_start: float = 0.0  # series intro start in seconds (0.0 = unset)
     intro_end: float = 0.0  # series intro end in seconds (0.0 = no skippable intro)
     bpm: float = 0.0  # beats per minute (audio only; 0.0 = unknown/not analyzed)
+    album: str = ""  # album tag (audio only)
+    year: int = 0  # release year (audio only; 0 = unknown)
+    sample_rate: int = 0  # audio sample rate in Hz (0 = unknown)
+    added_at: float = 0.0  # first seen in library (Unix timestamp, 0.0 = unknown)
 
     def to_dict(self) -> dict[str, str]:
         """Return a JSON-serializable representation."""
